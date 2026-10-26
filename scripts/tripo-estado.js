@@ -89,7 +89,7 @@ function locationOf(runa) {
 }
 
 // Lo que tapa el mapa con una pantalla del juego: el inventario, una tienda, el
-// ranking, la wallet, los controles o un desafio que llega. La pagina la muestra
+// ranking, la wallet, los controles, las habilidades o un desafio que llega. La pagina la muestra
 // entera. El desafio que uno mando no tapa nada: se sigue caminando.
 function overlayOf(runa) {
   if (runa.title) return 'title'
@@ -97,6 +97,8 @@ function overlayOf(runa) {
   if (runa.inventoryOpen) return 'inventory'
   if (runa.walletOpen) return 'wallet'
   if (runa.rankingOpen) return 'ranking'
+  // Las habilidades (tecla C): la pagina las muestra en su panel (habilidades.js).
+  if (runa.skillsOpen) return 'skills'
   if (runa.shop) return 'shop'
   // La lista de piedras de viaje: la pagina la muestra en su mapa (atlas.js).
   if (runa.travelOpen) return 'travel'
@@ -758,6 +760,12 @@ function live(runa) {
     players: playersOf(runa, arena),
     invite: inviteOf(runa),
     pvp: { ...sheet.pvp },
+    // L8: los puntos libres y las tres activas de la pelea en curso (o contra el
+    // Coloso), como las dibuja la terminal (Runa.skillBar).
+    skills: {
+      free: sheet.skillPoints || 0,
+      bar: (typeof runa.skillBar === 'function' && !runa.title && runa.skillBar()) || []
+    },
     lastDuel: runa.lastDuelResult ? { ...runa.lastDuelResult } : null
   }
 }
