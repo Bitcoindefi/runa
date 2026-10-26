@@ -142,7 +142,8 @@ test('atlas: live state names the region, target and route', (t) => {
   t.is(first.region, game.walker.mapId)
   t.is(first.target.kind, 'giver', 'a new hero is sent to the king')
   t.is(first.route[first.route.length - 1].to, 'castle', 'the route ends at the castle')
-  t.is(first.discovered, null, 'no fog of war in this step')
+  t.alike(first.discovered.waystones, ['runa-plaza'], 'a new hero knows the stone at home')
+  t.alike(first.discovered.fog, {}, 'and has not explored anything foggy yet')
   t.alike(first.players, {}, 'no other players offline')
 
   game.walker.placeAt('castle', KING.x, KING.y + 1)

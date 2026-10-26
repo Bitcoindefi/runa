@@ -72,6 +72,7 @@ require('./sonido.test.js')
 require('./vecinos.test.js')
 require('./balance.test.js')
 require('./reglas.test.js')
+require('./viaje.test.js')
 
 function press(game, name) {
   return game.onKey({ type: 'key', is: (...keys) => keys.includes(name) })

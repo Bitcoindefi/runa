@@ -7,13 +7,14 @@
 
 const { items, foes, zones } = require('../lib/content.js')
 const { MAPS, TILES } = require('../lib/map.js')
-const { Field, BARBARIAN_SETTLEMENTS, vdist } = require('../lib/field.js')
+const { Field, FIELD, BARBARIAN_SETTLEMENTS, vdist } = require('../lib/field.js')
 const { DUNGEON, floorRows } = require('../lib/dungeon.js')
 const { campRows } = require('../lib/barbarian-camp.js')
 const { BOSS_ZONE, volcanicRows } = require('../lib/boss-zone.js')
 const { FRAME_TICKS } = require('../lib/world-boss-event.js')
 const { COMBAT_RULES, turnLimit } = require('../lib/combat-rules.js')
 const { DUEL_BODY_GAP } = require('../lib/duel.js')
+const { WAYSTONES, BLOCK, TRAVEL_FEE, fogged } = require('../lib/discovery.js')
 
 const SLOTS = ['left_hand', 'right_hand', 'chest', 'head', 'boots']
 // Los mapas fijos del juego que la pagina arma en 3D.
@@ -97,14 +98,29 @@ function overlayOf(runa) {
   if (runa.walletOpen) return 'wallet'
   if (runa.rankingOpen) return 'ranking'
   if (runa.shop) return 'shop'
+  // La lista de piedras de viaje: la pagina la muestra en su mapa (atlas.js).
+  if (runa.travelOpen) return 'travel'
   if (runa.duelInvite && runa.duelInvite.direction === 'in') return 'duel'
   return null
 }
 
 // Lo que hay al lado para la tecla E, como lo decide enter() en game.js: una
-// salida, un NPC, el ranking y, si no, otro jugador para desafiar.
+// salida, un NPC, el ranking, una piedra de viaje y, si no, otro jugador para
+// desafiar. En la pradera solo la piedra de viaje (sin una guia al lado: E le
+// habla a ella).
 function nearOf(runa) {
-  if (runa.title || runa.field || (runa.duel && runa.duel.active)) return null
+  if (runa.title || (runa.duel && runa.duel.active)) return null
+  const waystone = () => {
+    const stone = typeof runa.nearbyWaystone === 'function' ? runa.nearbyWaystone() : null
+    return stone ? { kind: 'waystone', id: stone.id, name: stone.name } : null
+  }
+  const field = runa.field
+  if (field) {
+    if (field.mode !== 'field' || field.combat || !field.player) return null
+    const guide =
+      typeof field.guideAt === 'function' && field.guideAt(field.player.x, field.player.y, 2)
+    return guide ? null : waystone()
+  }
   const action = runa.walker.action()
   if (action) return { kind: action.kind, to: action.to || null, shop: action.shop || null }
   const npc = runa.nearbyNpc()
@@ -113,6 +129,8 @@ function nearOf(runa) {
   if (landmark && landmark.action && landmark.action.kind === 'ranking') {
     return { kind: 'ranking', name: landmark.name }
   }
+  const stone = waystone()
+  if (stone) return stone
   const peer = runa.nearbyPlayer()
   if (peer) return { kind: 'player', id: peer.id, name: peer.name }
   return null
@@ -561,9 +579,64 @@ function playersByRegion(runa) {
   return counts
 }
 
+// Las medidas de cada region que tiene piedras de viaje, para ubicarlas en la
+// pestana Reino (u, v de 0 a 1 dentro de su caja).
+function regionSize(region) {
+  if (region === 'field') return { width: FIELD.width, height: FIELD.height }
+  const map = MAPS[region]
+  return map ? { width: map.width, height: map.height } : { width: 1, height: 1 }
+}
+
+// Las regiones con niebla que dibuja la pestana Reino: la pradera, los pisos de
+// la cripta y los campamentos (lib/discovery.js fogged).
+const FOGGY = [
+  'field',
+  ...Array.from({ length: DUNGEON.floors }, (_, i) => 'crypt-' + (i + 1)),
+  ...BARBARIAN_SETTLEMENTS.map((camp) => 'camp:' + camp.id)
+].filter(fogged)
+
+// Lo descubierto, armado una vez por revision del atlas (lib/discovery.js): la
+// pagina lo pide en cada cuadro y la niebla solo cambia al caminar.
+const discoveredCache = new WeakMap()
+function discoveredOf(atlas) {
+  if (!atlas) return { revision: 0, block: BLOCK, waystones: [], fog: {}, foggy: FOGGY }
+  const cached = discoveredCache.get(atlas)
+  if (cached && cached.revision === atlas.revision) return cached
+  const saved = atlas.toJSON()
+  const value = {
+    revision: atlas.revision,
+    block: BLOCK,
+    waystones: saved.waystones,
+    fog: saved.fog,
+    foggy: FOGGY
+  }
+  discoveredCache.set(atlas, value)
+  return value
+}
+
+// Las piedras de viaje para la pagina: donde esta cada una (celda y u, v en su
+// region), si ya se descubrio y si el heroe esta parado en ella.
+function waystonesOf(runa, known) {
+  const here = typeof runa.nearbyWaystone === 'function' ? runa.nearbyWaystone() : null
+  return WAYSTONES.map((stone) => {
+    const size = regionSize(stone.region)
+    return {
+      id: stone.id,
+      name: stone.name,
+      region: stone.region,
+      x: stone.x,
+      y: stone.y,
+      u: (stone.x + 0.5) / size.width,
+      v: (stone.y + 0.5) / size.height,
+      known: known.includes(stone.id),
+      here: !!here && here.id === stone.id
+    }
+  })
+}
+
 // El atlas de un juego en marcha, para el minimapa y el mapa de la pagina: la
-// region, los campamentos, el objetivo de la historia y el camino hasta el.
-// discovered queda en null: la niebla de guerra no esta en este paso.
+// region, los campamentos, el objetivo de la historia y el camino hasta el, lo
+// descubierto (piedras de viaje y niebla) y si se puede viajar desde aca.
 function atlasOf(runa, story = runa.storySummary()) {
   if (runa.title) return null
   const region = regionOf(runa)
@@ -574,6 +647,9 @@ function atlasOf(runa, story = runa.storySummary()) {
   const camps = campsOf(runa)
   const target = storyTarget(story, region, camps, at, boss)
   const graph = gateGraph()
+  const atlas = runa.player && runa.player.atlas
+  const discovered = discoveredOf(atlas)
+  const blocked = typeof runa.travelBlocked === 'function' ? runa.travelBlocked() : null
   return {
     region,
     camps,
@@ -584,7 +660,18 @@ function atlasOf(runa, story = runa.storySummary()) {
     exits: graph[region] || [],
     links: linksOf(graph),
     players: playersByRegion(runa),
-    discovered: null
+    discovered,
+    // La niebla de esta region ('' si nunca se entro), o null si no tiene.
+    fog: fogged(region) ? { code: discovered.fog[region] || '' } : null,
+    waystones: waystonesOf(runa, discovered.waystones),
+    // La lista de piedras abierta en el juego (M o E) y por que no se puede
+    // viajar desde aca (el texto en castellano: la pagina lo traduce).
+    travel: {
+      open: !!runa.travelOpen,
+      blocked: blocked ? blocked.reason : null,
+      text: blocked ? blocked.text : '',
+      fee: TRAVEL_FEE
+    }
   }
 }
 

@@ -91,6 +91,46 @@ export function tileColor(tile, ch, kind, mapId) {
   return '#3a3632'
 }
 
+// --- La niebla y las piedras de viaje -----------------------------------------
+//
+// La niebla llega como la guarda el juego (lib/discovery.js encodeFog): las
+// medidas en bloques y un bit por bloque en base64, '65x18:BASE64', el primero
+// en el bit bajo. Se decodifica aca de nuevo porque este archivo no carga el
+// juego; una prueba compara los dos.
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+
+/** @returns {{cols: number, rows: number, bits: Uint8Array}|null} */
+export function decodeFog(code) {
+  const match = /^(\d{1,4})x(\d{1,4}):([A-Za-z0-9+/]*)=*$/.exec(String(code || ''))
+  if (!match) return null
+  const cols = Number(match[1])
+  const rows = Number(match[2])
+  const size = Math.ceil((cols * rows) / 8)
+  const text = match[3]
+  const bits = new Uint8Array(Math.floor((text.length * 3) / 4))
+  let acc = 0
+  let have = 0
+  let at = 0
+  for (const ch of text) {
+    acc = (acc << 6) | B64.indexOf(ch)
+    have += 6
+    if (have >= 8) {
+      have -= 8
+      bits[at++] = (acc >> have) & 255
+    }
+  }
+  if (!cols || !rows || bits.length < size) return null
+  return { cols, rows, bits: bits.subarray(0, size) }
+}
+
+/** Si el bloque (bx, by) de una niebla decodificada ya se vio. */
+export function fogSeen(fog, bx, by) {
+  if (!fog || bx < 0 || by < 0 || bx >= fog.cols || by >= fog.rows) return false
+  const index = by * fog.cols + bx
+  return (fog.bits[index >> 3] & (1 << (index & 7))) !== 0
+}
+
 // El reino en la pestana Reino: cada region en su lugar (unidades de una caja
 // de 100 x 76). La pradera es la franja de abajo, con RUNA al oeste y NOX al
 // este; adentro van sus portones donde estan de verdad (celdas de 260 x 72).
