@@ -1,4 +1,4 @@
-# Combate: reglas L1 a L7, armas por tamano y barra de carga
+# Combate: reglas L1 a L8, armas por tamano y barra de carga
 
 Las reglas del combate viven en `lib/combat-rules.js`, cada una detras de una
 constante de `COMBAT_RULES`: volver a la regla de antes es cambiar un valor, sin
@@ -26,15 +26,17 @@ Hay tres relojes y los tres se nombran en segundos:
 | L5    | `B` es la retirada. Si el monstruo no alcanza o le faltan mas de `retreatSafeTicks` para pegar, sale limpia; si no, se lleva ese golpe entero y sale igual (si queda en pie). Sin azar: la barra del monstruo dice si conviene. Despues retrocede `retreatStep` celdas y nada lo ataca por contacto durante `retreatGrace` ticks del campo. La vida y las pociones se guardan, sin premio ni muerte. | `retreat: true`, `retreatSafeTicks: 8`, `retreatStep: 2`, `retreatGrace: 75`           | `retreat: false`                                    |
 | L6    | El golpe al Coloso respeta la recarga del arma (en el reloj del juego) y pega `(1 + atk) * bossStrikeScale`, menos la defensa del Coloso. Cada ataque del Coloso se carga `telegraph * bossTelegraphTicks` ticks (nunca menos que sus cuadros) y la pausa siguiente se acorta lo mismo, asi su ritmo no cambia.                                                                                      | `bossCooldown: true`, `bossStrikeScale: 2`, `bossTelegraphTicks: 10`, `bossMinGap: 12` | `bossCooldown: false`, `bossTelegraphTicks: 0`      |
 | L7    | El golpe del duelo se prepara `duelWindup` ticks del reloj del juego y cae en el tick ordenado que termina la carga, midiendo la distancia en ese momento: alejarse durante la carga del rival lo esquiva. La recarga empieza al apretar. Los dos lados anuncian la carga en sus stats y solo vale si coinciden; un par que no la conoce no manda nada y el duelo queda con golpe instantaneo.       | `duelWindup: 5` (0,33 s)                                                               | `duelWindup: 0`                                     |
+| L8    | Las habilidades (`docs/habilidades.md`): `1` arma la tecnica del arma (sube el proximo golpe, nunca contra un rival con la vida llena), `2` el golpe de escudo (frena la recarga del rival) y `3` el segundo aliento (cura, una vez por pelea). En el duelo van `1` y `2` solo si los dos lados las anuncian (`agreedSkills`), y el aliento nunca.                                                   | `skills: true`                                                                         | `skills: false`                                     |
 
 ### Teclas y botones
 
-| Accion        | Teclado (pagina y terminal)                         | Celular (grilla de botones)               |
-| ------------- | --------------------------------------------------- | ----------------------------------------- |
-| Atacar        | `F`, `Espacio`, `Enter` o un paso hacia el monstruo | Atacar (el boton grande)                  |
-| Pocion (L2)   | `P`                                                 | Pocion n (donde va Mochila)               |
-| Guardia (L4)  | `G`                                                 | Guardia (donde va Usar, arriba de Atacar) |
-| Retirada (L5) | `B`                                                 | Retirada (donde va Esc, en rojo)          |
+| Accion           | Teclado (pagina y terminal)                         | Celular (grilla de botones)               |
+| ---------------- | --------------------------------------------------- | ----------------------------------------- |
+| Atacar           | `F`, `Espacio`, `Enter` o un paso hacia el monstruo | Atacar (el boton grande)                  |
+| Pocion (L2)      | `P`                                                 | Pocion n (donde va Mochila)               |
+| Guardia (L4)     | `G`                                                 | Guardia (donde va Usar, arriba de Atacar) |
+| Retirada (L5)    | `B`                                                 | Retirada (donde va Esc, en rojo)          |
+| Habilidades (L8) | `1`, `2`, `3` (`C` las aprende fuera de la pelea)   | Hab: un anillo con las tres               |
 
 Las tres acciones solo aparecen en una pelea del campo (la pradera, la cripta y
 los campamentos), no en el duelo ni contra el Coloso. En la pagina salen en el

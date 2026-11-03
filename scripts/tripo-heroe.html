@@ -1436,6 +1436,7 @@
       import { createEffects } from './efectos.js'
       import { createMeadow, ChargeBar } from './pradera.js'
       import { createInventory } from './inventario.js'
+      import { createSkills } from './habilidades.js'
       import { createShowcase } from './vitrina.js'
       import {
         createMobile,
@@ -4919,6 +4920,20 @@
         models: () => models,
         loadGlb
       })
+      // Las habilidades (L8): el panel de la tecla C y las activas en la pelea,
+      // contra el Coloso y en el duelo, que salen como su tecla (en la pelea en
+      // 3D, en el proximo turno).
+      const skillsUi = createSkills({
+        L,
+        tr: (name) => tr(name),
+        inFight: (st) =>
+          fightIn3d(st) || !!st.arena || (st.field === 'boss' && !!st.boss && !st.boss.defeated),
+        act: (kind) => {
+          if (!session) return
+          if (fightIn3d(live || session.state())) meadow.order(kind)
+          else session.press(ACTION_KEYS[kind])
+        }
+      })
       const vitrina = createShowcase({
         scene,
         camera,
@@ -5146,6 +5161,7 @@
         if (title) title.show(false)
         if (vitrina) vitrina.show(false)
         if (inventory) inventory.sync(null, null)
+        if (skillsUi) skillsUi.sync(null, null)
         atlas.frame(null, null, null, true)
         waystones.sync(null, null)
         viewShift = 0
@@ -6048,7 +6064,9 @@
         // La pantalla de texto del juego, salvo lo que la pagina ya muestra: el
         // inventario (inventario.js) y el combate en 3D (pradera.js).
         // La lista de piedras de viaje del juego la muestra el mapa (atlas.js).
-        const panel = (inventory ? inventory.sync(st, session) : false) || atlas.handles(st)
+        const skillsUp = skillsUi ? skillsUi.sync(st, session) : false
+        const panel =
+          (inventory ? inventory.sync(st, session) : false) || skillsUp || atlas.handles(st)
         const combat = st.combat && !(meadow && meadow.handlesCombat(st))
         const text = st.title || st.naming || !at || (!!st.overlay && !panel) || combat
         setTerm(text || peek)

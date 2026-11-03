@@ -761,10 +761,12 @@ function live(runa) {
     invite: inviteOf(runa),
     pvp: { ...sheet.pvp },
     // L8: los puntos libres y las tres activas de la pelea en curso (o contra el
-    // Coloso), como las dibuja la terminal (Runa.skillBar).
+    // Coloso, o del duelo), como las dibuja la terminal (Runa.skillBar). En un
+    // duelo, `duel` dice si las activas quedaron acordadas con el rival.
     skills: {
       free: sheet.skillPoints || 0,
-      bar: (typeof runa.skillBar === 'function' && !runa.title && runa.skillBar()) || []
+      bar: (typeof runa.skillBar === 'function' && !runa.title && runa.skillBar()) || [],
+      duel: runa.duel && runa.duel.active && runa.duelCombat ? !!runa.duelCombat.skillsAgreed : null
     },
     lastDuel: runa.lastDuelResult ? { ...runa.lastDuelResult } : null
   }
