@@ -11,6 +11,11 @@
 //    zoom) y una leyenda; la pestana Reino pone cada region en su lugar, con las
 //    lineas de los portones de verdad, el camino al objetivo y cuantos jugadores
 //    de la sala hay en cada una.
+//  - Niebla y piedras de viaje: lo que no se exploro de la pradera, la cripta y
+//    los campamentos queda oscuro en el minimapa y en las dos pestanas, y cada
+//    piedra de viaje se marca encendida (descubierta) o apagada. Tocar una
+//    descubierta ofrece Viajar; E parado en una piedra abre lo mismo (el juego
+//    abre su lista, overlay 'travel', y la pagina la muestra aca).
 //
 // Todo sale del estado del juego (tripo-estado.js atlasOf: la region, los
 // portones, el objetivo y el camino) y de los datos del mapa 3D en pantalla
@@ -89,6 +94,46 @@ export function tileColor(tile, ch, kind, mapId) {
   }
   if (ch === ' ' || ch === undefined) return kind === 'map' ? '#4c7038' : '#6e685c'
   return '#3a3632'
+}
+
+// --- La niebla y las piedras de viaje -----------------------------------------
+//
+// La niebla llega como la guarda el juego (lib/discovery.js encodeFog): las
+// medidas en bloques y un bit por bloque en base64, '65x18:BASE64', el primero
+// en el bit bajo. Se decodifica aca de nuevo porque este archivo no carga el
+// juego; una prueba compara los dos.
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+
+/** @returns {{cols: number, rows: number, bits: Uint8Array}|null} */
+export function decodeFog(code) {
+  const match = /^(\d{1,4})x(\d{1,4}):([A-Za-z0-9+/]*)=*$/.exec(String(code || ''))
+  if (!match) return null
+  const cols = Number(match[1])
+  const rows = Number(match[2])
+  const size = Math.ceil((cols * rows) / 8)
+  const text = match[3]
+  const bits = new Uint8Array(Math.floor((text.length * 3) / 4))
+  let acc = 0
+  let have = 0
+  let at = 0
+  for (const ch of text) {
+    acc = (acc << 6) | B64.indexOf(ch)
+    have += 6
+    if (have >= 8) {
+      have -= 8
+      bits[at++] = (acc >> have) & 255
+    }
+  }
+  if (!cols || !rows || bits.length < size) return null
+  return { cols, rows, bits: bits.subarray(0, size) }
+}
+
+/** Si el bloque (bx, by) de una niebla decodificada ya se vio. */
+export function fogSeen(fog, bx, by) {
+  if (!fog || bx < 0 || by < 0 || bx >= fog.cols || by >= fog.rows) return false
+  const index = by * fog.cols + bx
+  return (fog.bits[index >> 3] & (1 << (index & 7))) !== 0
 }
 
 // El reino en la pestana Reino: cada region en su lugar (unidades de una caja
@@ -217,8 +262,16 @@ const MARK = {
   cleared: '#8a8478',
   foe: '#ff3a5a',
   player: '#58b4ff',
-  boss: '#ff7a2a'
+  boss: '#ff7a2a',
+  way: '#6fe3ff',
+  wayOff: '#7c8a8e',
+  fog: '#09090c'
 }
+
+// Lo oscura que queda la niebla sobre lo que no se exploro (0 a 1).
+const FOG_ALPHA = 0.88
+// El radio en px donde un toque elige una piedra: 44 px de diametro.
+const HIT_PX = 22
 
 const CSS = `
 :root { --mini: 132px; }
@@ -285,9 +338,37 @@ body:has(#minimap:not([hidden])) #gait { top: calc(16px + var(--mini) + 10px); }
   #atlas .atlas-legend { grid-template-columns: repeat(3, auto); right: 12px; left: 12px; }
   #atlas .atlas-hint { display: none; }
 }
+#atlas .atlas-ways {
+  display: flex; gap: 6px; align-items: center; padding: 0 12px 8px; overflow-x: auto;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-x;
+}
+#atlas .atlas-ways::-webkit-scrollbar { display: none; }
+#atlas .atlas-ways[hidden] { display: none; }
+#atlas .atlas-ways > span { font-size: 12px; color: var(--ui-label, #cfc4a4); white-space: nowrap; }
+#atlas .atlas-ways button { min-height: 44px; white-space: nowrap; flex: none; }
+#atlas .atlas-ways button.sel { border-color: ${MARK.way}; color: #d8faff; background: rgba(16, 52, 60, 0.92); }
+#atlas .atlas-ways button.here { opacity: 0.6; }
+#atlas .atlas-pick {
+  position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 1;
+  display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px;
+  max-width: calc(100% - 24px); box-sizing: border-box;
+  background: var(--panel, rgba(11, 11, 12, 0.92)); border: 1px solid ${MARK.way}; border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+}
+#atlas .atlas-pick[hidden] { display: none; }
+#atlas .atlas-pick .what { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+#atlas .atlas-pick .what b { color: #d8faff; font-weight: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#atlas .atlas-pick .what small { color: var(--ui-label, #cfc4a4); font-size: 12px; }
+#atlas .atlas-pick button { min-height: 44px; min-width: 44px; flex: none; }
+#atlas .atlas-pick button.go { background: rgba(16, 64, 74, 0.95); border-color: ${MARK.way}; color: #e6fbff; }
+#atlas .atlas-pick button:disabled { opacity: 0.5; cursor: default; }
+@media (pointer: coarse) {
+  #atlas button { min-height: 44px; }
+}
 @media (max-height: 520px) {
   #atlas .atlas-top { padding: 6px 10px; }
   #atlas .atlas-goal { padding-bottom: 4px; }
+  #atlas .atlas-ways { padding-bottom: 4px; }
   #atlas .atlas-legend { font-size: 11px; left: auto; right: 12px; bottom: auto; top: 8px; grid-template-columns: auto; opacity: 0.92; }
   #atlas .atlas-hint { display: none; }
 }
@@ -300,6 +381,9 @@ body:has(#minimap:not([hidden])) #gait { top: calc(16px + var(--mini) + 10px); }
  *   L(en, es), tr(text)  los textos de la pagina
  *   view()               { yaw, heroAt: {x, z} | null, facing } la camara y el heroe
  *   onOpen(), onClose()  la pagina suelta las teclas y el stick
+ *   travel(id)           opcional: viajar a una piedra (juego.js travel), devuelve
+ *                        { ok, reason, text } con el motivo ya traducido
+ *   closeTravel()        opcional: cerrar la lista de piedras del juego
  *
  * frame(st, data, toWorld, hidden) en cada cuadro: st es session.state(), data el mapa
  * 3D en pantalla (rows, tiles, width, height) o null, toWorld(x, y) el de ese
@@ -357,8 +441,30 @@ export function createAtlas(ctx) {
   legend.className = 'atlas-legend'
   const hint = document.createElement('div')
   hint.className = 'atlas-hint'
-  stage.append(canvas, legend, hint)
-  panel.append(bar, goal, stage)
+  // Las piedras de viaje descubiertas, como botones (tocar una la elige), y la
+  // barra que ofrece Viajar a la elegida.
+  const ways = document.createElement('div')
+  ways.className = 'atlas-ways'
+  ways.hidden = true
+  const pick = document.createElement('div')
+  pick.className = 'atlas-pick'
+  pick.hidden = true
+  const pickWhat = document.createElement('div')
+  pickWhat.className = 'what'
+  const pickName = document.createElement('b')
+  const pickNote = document.createElement('small')
+  pickWhat.append(pickName, pickNote)
+  const pickGo = document.createElement('button')
+  pickGo.type = 'button'
+  pickGo.className = 'go'
+  pickGo.addEventListener('click', () => travelTo(selected))
+  const pickClose = document.createElement('button')
+  pickClose.type = 'button'
+  pickClose.textContent = '×'
+  pickClose.addEventListener('click', () => choose(null))
+  pick.append(pickWhat, pickGo, pickClose)
+  stage.append(canvas, legend, hint, pick)
+  panel.append(bar, goal, ways, stage)
   document.body.append(panel)
   // Los textos fijos, en el idioma de ahora: se rearman al abrir el mapa y al
   // volver a mostrar el minimapa (el idioma se cambia desde la pausa).
@@ -369,9 +475,10 @@ export function createAtlas(ctx) {
     regionTab.textContent = L('Region', 'Region')
     kingdomTab.textContent = L('Kingdom', 'Reino')
     closer.textContent = L('Close (M)', 'Cerrar (M)')
+    pickClose.setAttribute('aria-label', L('Cancel', 'Cancelar'))
     hint.textContent = L(
-      'Drag to move, wheel or pinch to zoom · Tab switches · M or Esc closes',
-      'Arrastra para mover, rueda o pellizco para el zoom · Tab cambia · M o Esc cierra'
+      'Drag to move, wheel or pinch to zoom · Tap a waystone to travel · Tab switches · M or Esc closes',
+      'Arrastra para mover, rueda o pellizco para el zoom · Toca una piedra para viajar · Tab cambia · M o Esc cierra'
     )
   }
   fillChrome()
@@ -397,6 +504,15 @@ export function createAtlas(ctx) {
   // La vista de la pestana Region: centro en metros y px por metro (null:
   // encuadrar el mapa entero la proxima vez).
   let cam = null
+  // Abierto por la lista de piedras del juego (E en una piedra): al cerrarlo se
+  // cierra la lista, y si el juego la cierra (se viajo), se cierra el mapa.
+  let travelMode = false
+  // La piedra elegida (id) y lo que dijo el juego si no se pudo viajar.
+  let selected = null
+  let refusal = ''
+  // Donde quedo cada piedra dibujada en el lienzo grande, para los toques.
+  let wayHits = []
+  let waysKey = ''
 
   const dprNow = () => Math.min(MAX_DPR, devicePixelRatio || 1)
   const named = (id) => regionName(id, { L, tr, camps: (st && st.atlas && st.atlas.camps) || [] })
@@ -409,6 +525,84 @@ export function createAtlas(ctx) {
     return { ox: o.x, oz: o.z, sx: e.x - o.x || 0.5, sz: s.z - o.z || 1 }
   }
   const cellToWorld = (g, x, y) => [g.ox + x * g.sx, g.oz + y * g.sz]
+
+  // --- La niebla -------------------------------------------------------------
+
+  // La niebla de esta region: null si no tiene; una vacia si todavia no se
+  // entro (todo oscuro).
+  const NO_FOG = { cols: 0, rows: 0, bits: new Uint8Array(0) }
+  let fogFor = ''
+  let fogNow = null
+  function regionFog() {
+    const info = st && st.atlas && st.atlas.fog
+    if (!info) return null
+    if (info.code !== fogFor || !fogNow) {
+      fogFor = info.code
+      fogNow = decodeFog(info.code) || NO_FOG
+    }
+    return fogNow
+  }
+  const blockOf = () => (st && st.atlas && st.atlas.discovered && st.atlas.discovered.block) || 4
+  // Si la celda ya se vio (siempre, en una region sin niebla).
+  function seen(x, y) {
+    const fog = regionFog()
+    if (!fog) return true
+    const b = blockOf()
+    return fogSeen(fog, Math.floor(x / b), Math.floor(y / b))
+  }
+  // Un lienzo de cols x rows pixeles: oscuro donde no se exploro. Se agranda con
+  // suavizado, asi el borde de la niebla no queda en escalera.
+  const layers = new Map()
+  function fogLayer(code, cols, rows) {
+    const key = cols + 'x' + rows + ':' + code
+    let layer = layers.get(key)
+    if (layer) return layer
+    if (layers.size > 8) layers.clear()
+    const fog = decodeFog(code) || NO_FOG
+    layer = document.createElement('canvas')
+    layer.width = cols
+    layer.height = rows
+    const g = layer.getContext('2d')
+    const img = g.createImageData(cols, rows)
+    const dark = parseInt(MARK.fog.slice(1), 16)
+    for (let by = 0; by < rows; by++) {
+      for (let bx = 0; bx < cols; bx++) {
+        if (fogSeen(fog, bx, by)) continue
+        const i = (by * cols + bx) * 4
+        img.data[i] = (dark >> 16) & 255
+        img.data[i + 1] = (dark >> 8) & 255
+        img.data[i + 2] = dark & 255
+        img.data[i + 3] = Math.round(255 * FOG_ALPHA)
+      }
+    }
+    g.putImageData(img, 0, 0)
+    layers.set(key, layer)
+    return layer
+  }
+  // La niebla encima del fondo de la region, en metros (como el fondo).
+  function drawFog(g, d, g0, x0, y0, scale) {
+    const info = st && st.atlas && st.atlas.fog
+    if (!info) return
+    const b = blockOf()
+    const cols = Math.ceil(d.width / b)
+    const rows = Math.ceil(d.height / b)
+    g.save()
+    g.imageSmoothingEnabled = true
+    g.drawImage(
+      fogLayer(info.code || '', cols, rows),
+      x0,
+      y0,
+      cols * b * g0.sx * scale,
+      rows * b * g0.sz * scale
+    )
+    g.restore()
+  }
+
+  // --- Las piedras de viaje --------------------------------------------------
+
+  const waystones = () => (st && st.atlas && st.atlas.waystones) || []
+  const stoneById = (id) => waystones().find((stone) => stone.id === id) || null
+  const canTravel = () => typeof ctx.travel === 'function'
 
   // La capa de fondo: un pixel por celda, una vez por mapa.
   function baseLayer(d) {
@@ -526,6 +720,35 @@ export function createAtlas(ctx) {
     g.stroke()
     g.restore()
   }
+  // Una piedra de viaje: un circulo de runas con la piedra alta adentro.
+  // Encendida si se descubrio; con un aro dorado si esta elegida.
+  function rune(g, x, y, r, { known, here, picked }) {
+    const color = known ? MARK.way : MARK.wayOff
+    if (picked) {
+      g.beginPath()
+      g.arc(x, y, r * 1.9, 0, Math.PI * 2)
+      g.lineWidth = 2.5
+      g.strokeStyle = MARK.goal
+      g.stroke()
+    }
+    g.beginPath()
+    g.arc(x, y, r, 0, Math.PI * 2)
+    g.fillStyle = known ? 'rgba(8, 36, 44, 0.92)' : 'rgba(18, 18, 20, 0.85)'
+    g.fill()
+    g.lineWidth = here ? 2.6 : 1.6
+    g.strokeStyle = color
+    if (!known) g.setLineDash([2, 2])
+    g.stroke()
+    g.setLineDash([])
+    g.beginPath()
+    g.moveTo(x, y - r * 0.72)
+    g.lineTo(x + r * 0.42, y)
+    g.lineTo(x, y + r * 0.72)
+    g.lineTo(x - r * 0.42, y)
+    g.closePath()
+    g.fillStyle = color
+    g.fill()
+  }
 
   // Adonde apunta el objetivo en este mapa: el objetivo si esta aca, si no el
   // proximo porton del camino. null si no hay nada que marcar.
@@ -542,7 +765,7 @@ export function createAtlas(ctx) {
 
   // Todo lo que va arriba del fondo, con project(x, y) de celdas a pantalla.
   // scale: el tamano de las marcas; labels: los nombres de los portones.
-  function marks(g, d, place, { scale = 1, labels = false, ringPx = null } = {}) {
+  function marks(g, d, place, { scale = 1, labels = false, ringPx = null, hits = null } = {}) {
     const atlas = st.atlas
     const aim = aimOf(atlas)
     const t = atlas.target
@@ -559,8 +782,10 @@ export function createAtlas(ctx) {
     }
     const campOf = (id) => atlas.camps.find((c) => 'camp:' + c.id === id)
     for (const exit of atlas.exits) {
-      const [x, y] = place(exit.x, exit.y)
       const next = aim && !aim.goal && aim.x === exit.x && aim.y === exit.y
+      // Bajo la niebla no se ve el porton, salvo el proximo del camino.
+      if (!next && !seen(exit.x, exit.y)) continue
+      const [x, y] = place(exit.x, exit.y)
       const camp = exit.to.startsWith('camp:') ? campOf(exit.to) : null
       if (camp) tent(g, x, y, 5 * scale, camp.cleared ? MARK.cleared : MARK.camp)
       else diamond(g, x, y, (next ? 6 : 4.5) * scale, next ? MARK.next : MARK.exit)
@@ -579,8 +804,26 @@ export function createAtlas(ctx) {
       dot(g, x, y, 2.5 * scale, MARK.shop)
     }
     for (const foe of st.foes || []) {
+      if (!seen(foe.x, foe.y)) continue
       const [x, y] = place(foe.x, foe.y)
       dot(g, x, y, 2 * scale, MARK.foe, 'rgba(0,0,0,.6)')
+    }
+    // Las piedras de viaje de esta region. Una sin descubrir bajo la niebla no se
+    // ve; en RUNA y NOX, sin niebla, se ve apagada.
+    for (const stone of waystones()) {
+      if (stone.region !== atlas.region) continue
+      if (!stone.known && !seen(stone.x, stone.y)) continue
+      const [x, y] = place(stone.x, stone.y)
+      rune(g, x, y, 5.5 * scale, { ...stone, picked: stone.id === selected })
+      if (hits) hits.push({ id: stone.id, x, y })
+      if (labels && stone.known) {
+        g.font = `${Math.round(11 * scale)}px ui-monospace, monospace`
+        g.fillStyle = '#d8faff'
+        g.strokeStyle = 'rgba(0,0,0,.85)'
+        g.lineWidth = 3
+        g.strokeText(tr(stone.name), x + 9 * scale, y - 6 * scale)
+        g.fillText(tr(stone.name), x + 9 * scale, y - 6 * scale)
+      }
     }
     if (st.boss && !st.boss.defeated) {
       const [x, y] = place(st.boss.x, st.boss.y)
@@ -624,6 +867,7 @@ export function createAtlas(ctx) {
       JSON.stringify(atlas.target),
       atlas.route && atlas.route[0] ? atlas.route[0].to : '',
       atlas.camps.map((c) => (c.cleared ? 1 : 0)).join(''),
+      atlas.discovered ? atlas.discovered.revision : 0,
       data.id
     ].join('|')
     if (key === miniKey) return
@@ -655,6 +899,8 @@ export function createAtlas(ctx) {
       data.width * g0.sx,
       data.height * g0.sz
     )
+    g.globalAlpha = 1
+    drawFog(g, data, g0, g0.ox - g0.sx / 2, g0.oz - g0.sz / 2, 1)
     g.restore()
     const tf = viewTransform({ cx: hero.x, cz: hero.z, k, yaw, ox: r, oy: r })
     const place = (x, y) => tf.project(...cellToWorld(g0, x, y))
@@ -726,6 +972,7 @@ export function createAtlas(ctx) {
     const rect = stage.getBoundingClientRect()
     const g = fit(canvas, rect.width, rect.height)
     g.clearRect(0, 0, rect.width, rect.height)
+    wayHits = []
     if (!data || !st || !st.atlas || st.atlas.region !== data.id) {
       g.fillStyle = '#7a7a72'
       g.font = '14px ui-monospace, monospace'
@@ -744,6 +991,7 @@ export function createAtlas(ctx) {
     const [x0, y0] = tf.project(g0.ox - g0.sx / 2, g0.oz - g0.sz / 2)
     g.imageSmoothingEnabled = false
     g.drawImage(baseLayer(data), x0, y0, data.width * g0.sx * cam.k, data.height * g0.sz * cam.k)
+    drawFog(g, data, g0, x0, y0, cam.k)
     g.strokeStyle = '#3a3a36'
     g.lineWidth = 1
     g.strokeRect(x0, y0, data.width * g0.sx * cam.k, data.height * g0.sz * cam.k)
@@ -769,7 +1017,8 @@ export function createAtlas(ctx) {
     marks(g, data, place, {
       scale: 1.2,
       labels: true,
-      ringPx: t && t.radius ? t.radius * g0.sx * cam.k : null
+      ringPx: t && t.radius ? t.radius * g0.sx * cam.k : null,
+      hits: wayHits
     })
     const f = view.facing
     let fa = -Math.PI / 2
@@ -784,8 +1033,12 @@ export function createAtlas(ctx) {
     const rect = stage.getBoundingClientRect()
     const g = fit(canvas, rect.width, rect.height)
     g.clearRect(0, 0, rect.width, rect.height)
+    wayHits = []
     const atlas = st && st.atlas
     if (!atlas) return
+    const found = atlas.discovered || { fog: {}, foggy: [], block: 4 }
+    // Una region con niebla donde todavia no se entro: la caja queda apagada.
+    const unexplored = (id) => (found.foggy || []).includes(id) && !(found.fog || {})[id]
     const pad = 16
     const legendRoom = rect.width < rect.height ? 70 : 0
     const k = Math.min(
@@ -848,9 +1101,33 @@ export function createAtlas(ctx) {
               : CAMP_BOX.camp
             : 'rgba(24, 22, 18, 0.92)'
       g.fillRect(x, y, w, h)
+      const dark = !camp && unexplored(id)
+      if (dark) {
+        g.fillStyle = 'rgba(9, 9, 12, 0.8)'
+        g.fillRect(x, y, w, h)
+        g.setLineDash([4, 3])
+      }
       g.lineWidth = here ? 3 : 1.2
       g.strokeStyle = here ? MARK.hero : onRoute.has(id) ? MARK.next : '#6a5a3a'
       g.strokeRect(x, y, w, h)
+      g.setLineDash([])
+    }
+    // La niebla de la pradera, bloque por bloque, dentro de su caja.
+    {
+      const m = KINGDOM.meadow
+      const b = found.block || 4
+      const cols = Math.ceil(m.cols / b)
+      const rows = Math.ceil(m.rows / b)
+      const layer = fogLayer((found.fog || {}).field || '', cols, rows)
+      const [mx, my] = P(m.x, m.y)
+      g.save()
+      g.beginPath()
+      g.rect(mx, my, m.w * k, m.h * k)
+      g.clip()
+      g.imageSmoothingEnabled = true
+      g.globalAlpha = 0.85
+      g.drawImage(layer, mx, my, ((cols * b) / m.cols) * m.w * k, ((rows * b) / m.rows) * m.h * k)
+      g.restore()
     }
     // Lo que hay adentro de la pradera: la cripta y el portal, como en el juego.
     // Van antes de los nombres para no taparlos.
@@ -911,6 +1188,28 @@ export function createAtlas(ctx) {
         g.fillText(String(count), x + w - 2, y + 2.5)
       }
     }
+    // Las piedras de viaje: las de la pradera donde estan, las de RUNA y NOX en
+    // su lugar dentro de la caja. Una sin descubrir bajo la niebla no se ve.
+    const meadowFog = decodeFog((found.fog || {}).field) || NO_FOG
+    const b0 = found.block || 4
+    for (const stone of waystones()) {
+      let at = null
+      if (stone.region === 'field') {
+        if (
+          !stone.known &&
+          !fogSeen(meadowFog, Math.floor(stone.x / b0), Math.floor(stone.y / b0))
+        ) {
+          continue
+        }
+        at = P(...Object.values(meadowPoint(stone.x, stone.y)))
+      } else {
+        const sb = box(stone.region)
+        if (!sb) continue
+        at = P(sb.x + stone.u * sb.w, sb.y + stone.v * sb.h)
+      }
+      rune(g, at[0], at[1], 6.5, { ...stone, picked: stone.id === selected })
+      wayHits.push({ id: stone.id, x: at[0], y: at[1] })
+    }
     // El heroe en su region y el objetivo.
     const hereBox = box(atlas.region)
     if (hereBox) {
@@ -946,7 +1245,9 @@ export function createAtlas(ctx) {
             ['camp', L('Camp', 'Campamento'), 'tri'],
             ['cleared', L('Cleared camp', 'Campamento despejado'), 'tri'],
             ['foe', L('Monster', 'Monstruo')],
-            ['player', L('Player', 'Jugador')]
+            ['player', L('Player', 'Jugador')],
+            ['way', L('Waystone', 'Piedra de viaje')],
+            ['wayOff', L('Waystone, not found', 'Piedra sin descubrir')]
           ]
         : [
             ['hero', L('You are here', 'Estas aca')],
@@ -954,7 +1255,9 @@ export function createAtlas(ctx) {
             ['next', L('Route', 'Camino')],
             ['player', L('Players in the region', 'Jugadores en la region')],
             ['camp', L('Camp', 'Campamento'), 'box', CAMP_BOX.camp],
-            ['cleared', L('Cleared camp', 'Campamento despejado'), 'box', CAMP_BOX.cleared]
+            ['cleared', L('Cleared camp', 'Campamento despejado'), 'box', CAMP_BOX.cleared],
+            ['way', L('Waystone', 'Piedra de viaje')],
+            ['fog', L('Unexplored', 'Sin explorar'), 'box', '#26262c']
           ]
     legend.replaceChildren(
       ...items.map(([mark, text, square, color]) => {
@@ -971,7 +1274,7 @@ export function createAtlas(ctx) {
   function fillHeader() {
     const atlas = st && st.atlas
     const here = atlas ? named(atlas.region) : ''
-    title.textContent = here
+    title.textContent = travelMode ? L('Travel', 'Viajar') + ' · ' + here : here
     if (!atlas || !atlas.target) {
       goal.textContent = ''
       return
@@ -989,6 +1292,112 @@ export function createAtlas(ctx) {
     } else if (atlas.target.region === atlas.region) goal.append(' · ' + L('It is here', 'Es aca'))
   }
 
+  // --- Elegir una piedra y viajar ------------------------------------------
+
+  function choose(id) {
+    selected = id && stoneById(id) ? id : null
+    refusal = ''
+    fillPick()
+    fillWays()
+    fullDirty = true
+  }
+
+  // La barra de la piedra elegida: su nombre, si se puede viajar (o por que no)
+  // y el boton Viajar.
+  function fillPick() {
+    const stone = selected ? stoneById(selected) : null
+    pick.hidden = !stone || !opened
+    if (!stone) return
+    const travel = (st && st.atlas && st.atlas.travel) || {}
+    let note = ''
+    let can = canTravel()
+    if (!stone.known) {
+      note = L('Not found yet: walk to it first', 'Sin descubrir: primero hay que llegar caminando')
+      can = false
+    } else if (stone.here) {
+      note = L('You are here', 'Estas aca')
+      can = false
+    } else if (refusal) {
+      note = refusal
+      can = false
+    } else if (travel.blocked) {
+      note = tr(travel.text)
+      can = false
+    } else if (travel.fee > 0) {
+      note = L(`Costs ${travel.fee} gold`, `Cuesta ${travel.fee} de oro`)
+    } else note = L('Free fast travel', 'Viaje rapido gratis')
+    if (pickName.textContent !== tr(stone.name)) pickName.textContent = tr(stone.name)
+    if (pickNote.textContent !== note) pickNote.textContent = note
+    pickGo.textContent = L('Travel', 'Viajar')
+    pickGo.disabled = !can
+    pickGo.hidden = !canTravel() || !stone.known
+  }
+
+  // Viajar a la piedra id con las reglas del juego; si no se puede, la barra
+  // dice por que.
+  function travelTo(id) {
+    if (!id || !canTravel()) return false
+    const result = ctx.travel(id) || { ok: false, text: '' }
+    if (result.ok) {
+      close()
+      return true
+    }
+    refusal = result.text || L('You cannot travel now', 'Ahora no se puede viajar')
+    fillPick()
+    return false
+  }
+
+  // Los botones de las piedras descubiertas, para elegir sin apuntar en el mapa.
+  function fillWays() {
+    const list = canTravel() ? waystones().filter((stone) => stone.known) : []
+    const key = [
+      L('en', 'es'),
+      list.map((stone) => stone.id + (stone.here ? '*' : '')).join(','),
+      selected
+    ].join('|')
+    if (key === waysKey) return
+    waysKey = key
+    ways.hidden = !list.length
+    const label = document.createElement('span')
+    label.textContent = L('Waystones:', 'Piedras:')
+    ways.replaceChildren(
+      label,
+      ...list.map((stone) => {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.dataset.way = stone.id
+        b.textContent = tr(stone.name) + (stone.here ? ' · ' + L('here', 'aca') : '')
+        if (stone.id === selected) b.classList.add('sel')
+        if (stone.here) b.classList.add('here')
+        b.addEventListener('click', () => {
+          choose(stone.id)
+          // Una piedra de otra region se ve en la pestana Reino.
+          if (tab === 'region' && (!data || stone.region !== data.id)) show('kingdom')
+        })
+        return b
+      })
+    )
+  }
+
+  // Un toque en el lienzo (sin arrastrar): la piedra mas cercana a HIT_PX o
+  // menos se elige; lejos de todas, se suelta la elegida.
+  function tapAt(clientX, clientY) {
+    const r = canvas.getBoundingClientRect()
+    const x = clientX - r.left
+    const y = clientY - r.top
+    let best = null
+    let bestD = HIT_PX
+    for (const hit of wayHits) {
+      const d = Math.hypot(hit.x - x, hit.y - y)
+      if (d <= bestD) {
+        best = hit
+        bestD = d
+      }
+    }
+    choose(best ? best.id : null)
+    return best ? best.id : null
+  }
+
   function paintFull() {
     if (!opened) return
     if (tab === 'region') paintRegion()
@@ -1002,15 +1411,24 @@ export function createAtlas(ctx) {
     fullDirty = true
   }
 
-  function open(which = tab) {
-    if (opened) return show(which)
+  function open(which = tab, travel = false) {
+    if (opened) {
+      if (travel) travelMode = true
+      return show(which)
+    }
     opened = true
+    travelMode = !!travel
     panel.hidden = false
     cam = null
     fullKey = ''
+    waysKey = ''
+    selected = null
+    refusal = ''
     fillChrome()
     show(which)
     fillHeader()
+    fillWays()
+    fillPick()
     if (ctx.onOpen) ctx.onOpen()
   }
 
@@ -1019,6 +1437,12 @@ export function createAtlas(ctx) {
     opened = false
     panel.hidden = true
     pointers.clear()
+    downAt.clear()
+    selected = null
+    pick.hidden = true
+    // Abierto por la lista del juego: cerrar el mapa la cierra.
+    if (travelMode && ctx.closeTravel) ctx.closeTravel()
+    travelMode = false
     if (ctx.onClose) ctx.onClose()
     return true
   }
@@ -1026,8 +1450,11 @@ export function createAtlas(ctx) {
   // --- Arrastrar, pellizcar y la rueda ------------------------------------
 
   const pointers = new Map()
+  // Donde empezo cada dedo: si se suelta casi en el mismo lugar es un toque.
+  const downAt = new Map()
   canvas.addEventListener('pointerdown', (event) => {
     event.preventDefault()
+    downAt.set(event.pointerId, { x: event.clientX, y: event.clientY, many: pointers.size > 0 })
     // Un puntero que ya no existe no se captura: igual cuenta para arrastrar.
     try {
       canvas.setPointerCapture(event.pointerId)
@@ -1054,8 +1481,18 @@ export function createAtlas(ctx) {
     }
     fullDirty = true
   })
-  const lift = (event) => pointers.delete(event.pointerId)
-  canvas.addEventListener('pointerup', lift)
+  const lift = (event) => {
+    pointers.delete(event.pointerId)
+    downAt.delete(event.pointerId)
+  }
+  canvas.addEventListener('pointerup', (event) => {
+    const start = downAt.get(event.pointerId)
+    const alone = pointers.size <= 1
+    lift(event)
+    if (!start || start.many || !alone) return
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) return
+    tapAt(event.clientX, event.clientY)
+  })
   canvas.addEventListener('pointercancel', lift)
   canvas.addEventListener(
     'wheel',
@@ -1116,6 +1553,10 @@ export function createAtlas(ctx) {
       miniKey = ''
       cam = null
     }
+    // La lista de piedras del juego (E en una piedra, o M en la pantalla de
+    // texto) se muestra aca, en la pestana Reino.
+    const travel = state && state.atlas && state.atlas.travel
+    if (travel && travel.open && canTravel() && !state.duel && !opened) open('kingdom', true)
     const showMini = !!data && !hidden && !opened
     if (mini.hidden === showMini) {
       mini.hidden = !showMini
@@ -1125,8 +1566,20 @@ export function createAtlas(ctx) {
     if (showMini) paintMini(now)
     if (opened) {
       // Un duelo que empieza o un menu que aparece (un desafio que llega) lo
-      // cierran: el mapa no tapa la pelea ni se traga las teclas.
-      if (!state || state.title || !state.atlas || state.duel || state.overlay) {
+      // cierran: el mapa no tapa la pelea ni se traga las teclas. La lista de
+      // piedras es la excepcion: es este mismo mapa.
+      if (
+        !state ||
+        state.title ||
+        !state.atlas ||
+        state.duel ||
+        (state.overlay && state.overlay !== 'travel')
+      ) {
+        close()
+        return
+      }
+      // El juego cerro su lista (se viajo o se cerro con Esc): el mapa tambien.
+      if (travelMode && !(travel && travel.open)) {
         close()
         return
       }
@@ -1140,12 +1593,17 @@ export function createAtlas(ctx) {
         Math.round(((view.heroAt && view.heroAt.z) || 0) * 4),
         JSON.stringify(state.atlas.target),
         JSON.stringify(state.atlas.players),
-        (state.foes || []).length
+        (state.foes || []).length,
+        state.atlas.discovered ? state.atlas.discovered.revision : 0,
+        travel ? travel.blocked : '',
+        (state.atlas.waystones || []).map((stone) => (stone.here ? 1 : 0)).join('')
       ].join('|')
       if (key !== fullKey && now - fullAt >= MINI_MS) {
         fullKey = key
         fullAt = now
         fillHeader()
+        fillWays()
+        fillPick()
         fullDirty = true
       }
       if (fullDirty) {
@@ -1174,6 +1632,7 @@ export function createAtlas(ctx) {
     if (!down) return true
     if (k === 'm' || k === 'Escape') close()
     else if (k === 'Tab') show(tab === 'region' ? 'kingdom' : 'region')
+    else if (k === 'Enter' && selected) travelTo(selected)
     else if (cam && tab === 'region') {
       const step = 60 / cam.k
       const pan = {
@@ -1202,13 +1661,26 @@ export function createAtlas(ctx) {
     open,
     close,
     isOpen: () => opened,
+    // Si la pagina deja que el mapa muestre la pantalla del juego (la lista de
+    // piedras de viaje), en vez de la pantalla de texto.
+    handles: (state) =>
+      !!(state && state.overlay === 'travel' && state.atlas && canTravel() && !state.duel),
     // Para las pruebas en el navegador (window.runaPage).
     debug: () => ({
       open: opened,
       tab,
       mini: !mini.hidden,
       region: st && st.atlas ? st.atlas.region : null,
-      zoom: cam ? cam.k : null
+      zoom: cam ? cam.k : null,
+      travel: travelMode,
+      selected,
+      refusal,
+      ways: ways.hidden ? 0 : ways.querySelectorAll('button').length,
+      // Donde quedo cada piedra en el lienzo (px de la pantalla), para tocarla.
+      hits: (() => {
+        const r = canvas.getBoundingClientRect()
+        return wayHits.map((hit) => ({ id: hit.id, x: r.left + hit.x, y: r.top + hit.y }))
+      })()
     })
   }
 }

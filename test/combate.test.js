@@ -316,7 +316,15 @@ test('combate: las acciones van en el proximo turno, antes que el ataque', (t) =
   pace.order('potion')
   pace.release()
   t.absent(pace.ready(5), 'la pausa la olvida')
-  t.alike(combate.ACTION_KEYS, { attack: 'f', potion: 'p', guard: 'g', retreat: 'b' })
+  t.alike(combate.ACTION_KEYS, {
+    attack: 'f',
+    potion: 'p',
+    guard: 'g',
+    retreat: 'b',
+    tech: '1',
+    bash: '2',
+    wind: '3'
+  })
 })
 
 test('combate: el turno dura en la pagina lo que duro en el juego', (t) => {

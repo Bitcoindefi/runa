@@ -45,6 +45,8 @@ const MODULES = {
   // Los campamentos barbaros en 3D: otro lugar de adentro de la pradera.
   'campamento.js': path.join(__dirname, 'tripo-campamento.js'),
   'inventario.js': path.join(__dirname, 'tripo-inventario.js'),
+  // Las habilidades (L8): el panel de la tecla C y las activas en la pelea.
+  'habilidades.js': path.join(__dirname, 'tripo-habilidades.js'),
   // La red de seguridad para telefonos (atras, guardar al ocultar, WebGL
   // perdido, teclado): .mjs para que las pruebas lo carguen en Bare.
   'movil.js': path.join(__dirname, 'tripo-movil.mjs'),
@@ -54,6 +56,8 @@ const MODULES = {
   // El minimapa y el mapa de la region: .mjs para que las pruebas lo carguen
   // en Bare.
   'atlas.js': path.join(__dirname, 'tripo-atlas.mjs'),
+  // Las piedras de viaje en 3D: el circulo de runas y la piedra que flota.
+  'piedras.js': path.join(__dirname, 'tripo-piedras.js'),
   // Los otros jugadores entre una pose y la siguiente: .mjs para que las
   // pruebas lo carguen en Bare.
   'jugadores.js': path.join(__dirname, 'tripo-jugadores.mjs'),

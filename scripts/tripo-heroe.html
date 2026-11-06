@@ -1443,6 +1443,7 @@
       import { createEffects } from './efectos.js'
       import { createMeadow, ChargeBar } from './pradera.js'
       import { createInventory } from './inventario.js'
+      import { createSkills } from './habilidades.js'
       import { createShowcase } from './vitrina.js'
       import {
         createMobile,
@@ -1471,6 +1472,7 @@
       import { createMusic } from './musica.js'
       import { BOSS, BOSS_WINDUP, LOW } from './voces.js'
       import { createAtlas } from './atlas.js'
+      import { createWaystones } from './piedras.js'
       import { createTrack, placeOf as peerPlace, nearest, RIGS, CLIPS } from './jugadores.js'
 
       // Runa en 2.5D. Desde el menu de titulo se elige como estar en el mundo:
@@ -5045,6 +5047,20 @@
         models: () => models,
         loadGlb
       })
+      // Las habilidades (L8): el panel de la tecla C y las activas en la pelea,
+      // contra el Coloso y en el duelo, que salen como su tecla (en la pelea en
+      // 3D, en el proximo turno).
+      const skillsUi = createSkills({
+        L,
+        tr: (name) => tr(name),
+        inFight: (st) =>
+          fightIn3d(st) || !!st.arena || (st.field === 'boss' && !!st.boss && !st.boss.defeated),
+        act: (kind) => {
+          if (!session) return
+          if (fightIn3d(live || session.state())) meadow.order(kind)
+          else session.press(ACTION_KEYS[kind])
+        }
+      })
       const vitrina = createShowcase({
         scene,
         camera,
@@ -5260,8 +5276,13 @@
           mover.held.clear()
           mover.fingers.clear()
           if (meadow) meadow.attack('cancel')
-        }
+        },
+        // Las piedras de viaje: tocar una en el mapa ofrece Viajar (juego.js travel).
+        travel: (id) => (session ? session.travel(id) : null),
+        closeTravel: () => session && session.travelClose()
       })
+      // Las piedras de viaje en 3D (piedras.js), en el mapa que se ve.
+      const waystones = createWaystones()
 
       // Cada pantalla deja todo como lo encontro: la de la que se sale se apaga
       // entera antes de prender la otra.
@@ -5270,7 +5291,9 @@
         if (title) title.show(false)
         if (vitrina) vitrina.show(false)
         if (inventory) inventory.sync(null, null)
+        if (skillsUi) skillsUi.sync(null, null)
         atlas.frame(null, null, null, true)
+        waystones.sync(null, null)
         viewShift = 0
         shiftView()
         camera.updateProjectionMatrix()
@@ -6192,12 +6215,16 @@
         if (meadow && world && at && world.map === at.map) meadow.update(time, dt, st, world)
         // La pantalla de texto del juego, salvo lo que la pagina ya muestra: el
         // inventario (inventario.js) y el combate en 3D (pradera.js).
-        const panel = inventory ? inventory.sync(st, session) : false
+        // La lista de piedras de viaje del juego la muestra el mapa (atlas.js).
+        const skillsUp = skillsUi ? skillsUi.sync(st, session) : false
+        const panel =
+          (inventory ? inventory.sync(st, session) : false) || skillsUp || atlas.handles(st)
         const combat = st.combat && !(meadow && meadow.handlesCombat(st))
         const text = st.title || st.naming || !at || (!!st.overlay && !panel) || combat
         setTerm(text || peek)
         playBox.hidden = termShown
         const shownMap = world && at && world.map === at.map ? world : null
+        waystones.sync(shownMap, st, time)
         atlas.frame(
           st,
           shownMap && shownMap.data,
@@ -6390,6 +6417,8 @@
         else if (st.near && st.near.kind === 'npc')
           hint = use + L('talk to ', 'hablar con ') + tr(st.near.name)
         else if (st.near && st.near.kind === 'ranking') hint = use + L('leaderboard', 'ranking')
+        else if (st.near && st.near.kind === 'waystone')
+          hint = use + L('travel from ', 'viajar desde ') + tr(st.near.name)
         else if (st.boss && !st.boss.defeated)
           hint = (touchPad ? '' : 'F · ') + L('strike the Colossus', 'golpear al Coloso')
         hintBox.textContent = hint
@@ -7488,7 +7517,8 @@
         run: 'm5 18 6-6-6-6M13 18l6-6-6-6',
         flask: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3M7.5 15h9',
         shield: 'M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z',
-        retreat: 'M10 6 4 12l6 6M4 12h11a5 5 0 0 1 5 5v1'
+        retreat: 'M10 6 4 12l6 6M4 12h11a5 5 0 0 1 5 5v1',
+        rune: 'M12 2 7 9l5 13 5-13zM7 9h10M12 2v20'
       }
       // La pocion, la guardia y la retirada en una pelea (L2, L4, L5): ocupan los
       // lugares de Usar, Mochila y Esc, que en la pelea no estan.
@@ -7510,6 +7540,7 @@
         ranking: ['trophy', 'Ranks', 'Ranking'],
         shop: ['shop', 'Shop', 'Tienda'],
         travel: ['door', 'Go', 'Ir'],
+        waystone: ['rune', 'Travel', 'Viajar'],
         home: ['door', 'Enter', 'Entrar'],
         church: ['door', 'Enter', 'Entrar'],
         tavern: ['door', 'Enter', 'Entrar']

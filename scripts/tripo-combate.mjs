@@ -32,8 +32,17 @@ export const MIN_TURN = 0.34
 export const CONTACT_PAUSE = 0.45
 
 // Las acciones de un turno y la tecla del juego de cada una (lib/game.js
-// COMBAT_KEYS; una prueba los compara).
-export const ACTION_KEYS = { attack: 'f', potion: 'p', guard: 'g', retreat: 'b' }
+// COMBAT_KEYS; una prueba los compara). tech, bash y wind son las tres activas
+// (L8): la tecnica del arma, el golpe de escudo y el segundo aliento.
+export const ACTION_KEYS = {
+  attack: 'f',
+  potion: 'p',
+  guard: 'g',
+  retreat: 'b',
+  tech: '1',
+  bash: '2',
+  wind: '3'
+}
 
 /**
  * El cursor del combate: guarda un pedido y avisa cuando mandarlo.
@@ -245,7 +254,8 @@ export function loggedEvents(before, after) {
       if (num(line.blocked) > 0) event.blocked = num(line.blocked)
       if (line.parting) event.parting = true
       if (taken > 0) events.push(event)
-    } else if (line.type === 'potion') {
+    } else if (line.type === 'potion' || (line.type === 'skill' && line.id === 'wind')) {
+      // El segundo aliento (L8) cura como una pocion.
       hp += amount
       events.push({ who: 'potion', amount })
     } else if (line.type === 'guard') {

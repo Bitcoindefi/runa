@@ -61,7 +61,10 @@ test('las teclas de las acciones son las de la pagina', (t) => {
   t.alike(COMBAT_KEYS, {
     potion: combate.ACTION_KEYS.potion,
     guard: combate.ACTION_KEYS.guard,
-    retreat: combate.ACTION_KEYS.retreat
+    retreat: combate.ACTION_KEYS.retreat,
+    tech: combate.ACTION_KEYS.tech,
+    bash: combate.ACTION_KEYS.bash,
+    wind: combate.ACTION_KEYS.wind
   })
   t.is(combate.ACTION_KEYS.attack, 'f')
 })

@@ -354,6 +354,35 @@ function start(opts = {}) {
       }
     },
 
+    /**
+     * Viajar a una piedra de viaje ya descubierta (lib/game.js fastTravel). Las
+     * reglas son las del juego: un combate, un duelo o la cripta lo impiden y
+     * el motivo vuelve traducido. La partida se guarda al llegar.
+     *
+     * @param {string} id
+     * @returns {{ok: boolean, reason: string|null, text: string}}
+     */
+    travel(id) {
+      if (!running || runa.title) return { ok: false, reason: 'title', text: '' }
+      const result = runa.fastTravel(String(id))
+      if (result.ok) {
+        try {
+          runa.saveCurrent()
+        } catch {}
+      }
+      program.send({ type: 'redraw' })
+      return { ok: !!result.ok, reason: result.reason || null, text: tr(result.text || '') }
+    },
+
+    // Cerrar la lista de piedras del juego sin mandar teclas: Esc en un duelo
+    // seria rendirse.
+    travelClose() {
+      if (!runa.travelOpen) return false
+      runa.travelOpen = false
+      program.send({ type: 'redraw' })
+      return true
+    },
+
     // Desafiar a alguien de la sala que este en el mismo mapa, sin acercarse.
     challenge(id) {
       if (!joined() || runa.field) return false

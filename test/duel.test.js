@@ -250,3 +250,126 @@ test('rendirse resuelve una sola vez y congela el daño', (t) => {
   t.is(fight.attack('beto').type, 'duel-over')
   t.alike(fight.surrender('beto'), result, 'el primer resultado es definitivo')
 })
+
+// --- L8, fase 2: la tecnica y el golpe de escudo en el duelo -------------------
+
+const { agreedSkills } = require('../lib/combat-rules.js')
+
+test('L8: las activas del duelo valen solo si los dos lados las anuncian', (t) => {
+  t.ok(agreedSkills({ tech: 1, bash: 0 }, { tech: 0, bash: 0 }), 'cada uno con sus rangos')
+  t.absent(agreedSkills({ tech: 1, bash: 0 }, undefined), 'un par viejo no las manda')
+  t.absent(agreedSkills(undefined, { tech: 1, bash: 0 }))
+  t.absent(agreedSkills({ tech: 9, bash: 0 }, { tech: 0, bash: 0 }), 'un rango imposible no vale')
+  t.absent(agreedSkills({ tech: 1 }, { tech: 1, bash: 0 }), 'falta una: no vale')
+})
+
+// Dos combates, uno desde cada punta (ana ve a beto y beto ve a ana), con la
+// misma lista de entradas: como el host y el invitado, que aplican los mismos
+// pasos ordenados.
+function desdeLasDosPuntas(anaStats, betoStats, inputs) {
+  const sides = []
+  for (const [self, rival, selfStats, rivalStats] of [
+    ['ana', 'beto', anaStats, betoStats],
+    ['beto', 'ana', betoStats, anaStats]
+  ]) {
+    const session = nuevo(self, rival)
+    session.begin({ mapId: 'city', x: 12, y: 34 })
+    const fight = new DuelCombat({ session, selfStats, rivalStats })
+    const events = inputs.map(([who, what]) => {
+      if (what === 'tick') return fight.tick(1).events
+      if (what === 'close') {
+        const target = fight.fighter(who === 'ana' ? 'beto' : 'ana')
+        return fight.place(who, target.x + (who === 'ana' ? -6 : 6), target.y)
+      }
+      if (what === 'attack') return fight.attack(who)
+      if (what === 'peek') return JSON.parse(JSON.stringify(fight.fighter(who)))
+      return fight.useSkill(who, what)
+    })
+    sides.push({ fight, events })
+  }
+  return sides
+}
+
+const ANA = {
+  hp: 30,
+  maxHp: 30,
+  atk: 5,
+  reach: 2,
+  cooldown: 2,
+  items: ['sword'],
+  skills: { tech: 2, bash: 0 }
+}
+const BETO = {
+  hp: 30,
+  maxHp: 30,
+  atk: 3,
+  reach: 2,
+  cooldown: 2,
+  items: ['dagger', 'shield'],
+  skills: { tech: 0, bash: 1 }
+}
+const GUION = [
+  ['ana', 'close'],
+  ['ana', 'tech'],
+  ['ana', 'attack'],
+  ['beto', 'bash'],
+  ['beto', 'attack'],
+  ['ana', 'peek'],
+  ['ana', 'tick'],
+  ['ana', 'tick'],
+  ['ana', 'tech'],
+  ['ana', 'attack'],
+  ['ana', 'tick'],
+  ['ana', 'tick'],
+  ['ana', 'tick'],
+  ['ana', 'tick'],
+  ['ana', 'tick'],
+  ['ana', 'attack']
+]
+
+test('L8: la tecnica y el escudo dan lo mismo desde las dos puntas', (t) => {
+  const [a, b] = desdeLasDosPuntas(ANA, BETO, GUION)
+  t.ok(a.fight.skillsAgreed && b.fight.skillsAgreed, 'acordadas en los dos')
+  t.is(a.events[1].type, 'duel-skill-no', 'con beto entero, la tecnica no se arma')
+  t.is(a.events[1].reason, 'el rival tiene la vida llena')
+  t.is(a.events[2].damage, 5, 'el primer golpe es el de siempre')
+  t.is(a.events[3].type, 'duel-skill', 'el escudo no pide herida')
+  t.is(a.events[4].skill, 'bash', 'sale con el golpe de beto')
+  t.is(a.events[5].cooldownLeft, 2 + 5, 'ana suma 9 ticks del campo (5 del juego) de recarga')
+  t.is(a.events[8].type, 'duel-skill', 'beto herido: la tecnica queda armada')
+  t.is(a.events[9].type, 'duel-cooldown', 'pero ana todavia recarga por el golpe de escudo')
+  const hit = a.events[15]
+  t.is(hit.type, 'duel-hit')
+  t.is(hit.skill, 'tech', 'el doble corte sale con el golpe siguiente')
+  t.is(hit.damage, 5 + 2, 'rango 2 suma 2')
+  t.is(a.fight.fighter('ana').skillWait.tech, 3, 'y espera 3 golpes')
+  const view = (fight) => ({ ana: fight.fighter('ana'), beto: fight.fighter('beto') })
+  t.alike(view(a.fight), view(b.fight), 'los dos pares terminan con los mismos combatientes')
+  t.alike(a.fight.log, b.fight.log, 'y el mismo registro')
+})
+
+test('L8: un par sin habilidades las apaga para los dos y el input se ignora', (t) => {
+  const viejo = { ...BETO }
+  delete viejo.skills
+  const [a, b] = desdeLasDosPuntas(ANA, viejo, GUION)
+  t.absent(a.fight.skillsAgreed, 'apagadas de este lado')
+  t.absent(b.fight.skillsAgreed, 'y del otro')
+  t.ok(
+    a.events.every((event) => event.type !== 'duel-skill'),
+    'ninguna activa se arma'
+  )
+  t.ok(
+    a.events.filter((e) => e && e.type === 'duel-hit').every((e) => !e.skill),
+    'ningun golpe lleva habilidad'
+  )
+  t.is(a.events[8].reason, 'habilidades apagadas en este duelo')
+  t.is(a.fight.fighter('ana').skills.tech, 0, 'los rangos quedan en cero')
+  t.alike(a.fight.log, b.fight.log)
+})
+
+test('L8: el segundo aliento nunca entra al duelo', (t) => {
+  const fight = combate(ANA, BETO)
+  const no = fight.useSkill('ana', 'wind')
+  t.is(no.type, 'duel-skill-no')
+  t.is(no.reason, 'en el duelo van la tecnica y el escudo')
+})

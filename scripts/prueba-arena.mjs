@@ -14,8 +14,13 @@
 //      solo del Coliseo, sin ganador (la salida Q sigue bloqueada en el duelo).
 //   4. En pleno duelo cada pagina se congela 5 s, como al armar el Coliseo con
 //      la red lenta o en un telefono: el duelo sigue y termina bien.
+//   5. Los dos aprendieron la tecnica del arma (L8): las activas del duelo
+//      quedan acordadas, con el rival herido la tecla 1 la arma y el golpe
+//      siguiente sale con ella igual en las dos paginas.
+//   6. Una pagina que no anuncia habilidades (como una de antes de L8): las
+//      activas quedan apagadas para los dos y la tecla 1 no arma nada.
 //
-//   node scripts/prueba-arena.mjs [--chrome ruta] [--only 1,2,3,4] [--keep] [--verbose]
+//   node scripts/prueba-arena.mjs [--chrome ruta] [--only 1,2,3,4,5,6] [--keep] [--verbose]
 //   node scripts/prueba-arena.mjs --url https://playruna.vercel.app/jugar
 //
 // Con --url no levanta el visor: los dos Chrome abren esa pagina publicada.
@@ -39,8 +44,10 @@ const option = (name, fallback) => {
 }
 const KEEP = argv.includes('--keep')
 const VERBOSE = argv.includes('--verbose')
-const ONLY = new Set(String(option('only', '1,2,3,4')).split(','))
+const ONLY = new Set(String(option('only', '1,2,3,4,5,6')).split(','))
 const URL_BASE = option('url', null)
+// Con --shots carpeta, las corridas 5 y 6 guardan una foto del duelo ahi.
+const SHOTS = option('shots', null)
 const CHROME = option('chrome', process.env.CHROME || findChrome())
 const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'runa-arena-'))
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -263,7 +270,8 @@ const KEYS = {
   ArrowRight: { code: 'ArrowRight', keyCode: 39 },
   e: { code: 'KeyE', keyCode: 69, text: 'e' },
   f: { code: 'KeyF', keyCode: 70, text: 'f' },
-  r: { code: 'KeyR', keyCode: 82, text: 'r' }
+  r: { code: 'KeyR', keyCode: 82, text: 'r' },
+  1: { code: 'Digit1', keyCode: 49, text: '1' }
 }
 
 // Los juegos nuevos arrancan livianos (sin sombras, efectos bajos) y en ingles.
@@ -708,6 +716,138 @@ async function runFreeze() {
   }
 }
 
+// Una foto de la pagina, solo con --shots carpeta.
+async function shot(player, name) {
+  if (!SHOTS) return
+  const { data } = await player.page.send('Page.captureScreenshot', { format: 'jpeg', quality: 78 })
+  fs.mkdirSync(SHOTS, { recursive: true })
+  fs.writeFileSync(path.join(SHOTS, name + '.jpg'), Buffer.from(data, 'base64'))
+}
+
+// L8 en el duelo (fase 2). Los dos llegan al nivel 5 con la tecnica aprendida;
+// con `old`, la pagina del segundo no anuncia habilidades, como una de antes.
+async function runSkills(old) {
+  const failures = []
+  const code = roomCode()
+  const names = old ? ['Kai', 'Lua'] : ['Ivo', 'Juli']
+  const [a, b] = await pair(code, names)
+  try {
+    for (const player of [a, b]) {
+      await player.page.eval(`(() => {
+        const p = window.runaGame.runa.player
+        while (p.level < 5) p.xp += 10
+        p.hp = p.maxHp
+        return p.learnSkill('tech').ok
+      })()`)
+    }
+    if (old) {
+      await b.page.eval(`(() => {
+        const r = window.runaGame.runa
+        const plain = r.duelStats.bind(r)
+        r.duelStats = (...args) => { const out = plain(...args); delete out.skills; return out }
+      })()`)
+    }
+    await enterDuel(a, b)
+    const agreed = await Promise.all(
+      [a, b].map((p) => p.page.eval(`window.runaPage().live.skills.duel`))
+    )
+    log(`  habilidades acordadas: ${names[0]} ${agreed[0]}, ${names[1]} ${agreed[1]}`)
+    check(
+      agreed.every((value) => value === !old),
+      old ? 'apagadas en las dos paginas' : 'acordadas en las dos paginas',
+      failures
+    )
+    const notes = await Promise.all(
+      [a, b].map((p) => p.page.eval(`window.runaSkills && window.runaSkills().note`))
+    )
+    check(
+      notes.every((text) => text && text.includes(old ? 'off' : 'agreed')),
+      'el cartel del duelo lo dice',
+      failures
+    )
+
+    // A camina hasta B (como en la corrida 1) y le pega una vez.
+    const third = await a.page.eval(
+      `(() => { try { return (JSON.parse(localStorage.getItem('runa:web:settings')) || {}).camera || 'third' } catch { return 'third' } })() === 'third'`
+    )
+    const arena = (await a.page.state()).live.arena
+    const toward = third ? 'ArrowUp' : arena.rival.x > arena.self.x ? 'ArrowRight' : 'ArrowLeft'
+    await a.page.key(toward, 'keyDown')
+    await a.page.waitFor(
+      `(() => { const r = window.runaPage().live.arena; return r && r.distance <= r.self.reach })()`,
+      30000,
+      `${names[0]} llega al alcance`
+    )
+    await a.page.key(toward, 'keyUp')
+    const rivalHp = `(() => { const r = window.runaPage().live.arena; return r && r.rival.hp })()`
+    const full = await a.page.eval(rivalHp)
+    for (let i = 0; i < 20 && (await a.page.eval(rivalHp)) >= full; i++) {
+      await a.page.press('f')
+      await sleep(400)
+    }
+    check((await a.page.eval(rivalHp)) < full, `${names[0]} hiere a ${names[1]}`, failures)
+    await sleep(1500)
+
+    // La tecla 1: con acuerdo arma la tecnica en las dos paginas; sin acuerdo, nada.
+    await a.page.press('1')
+    const armedIn = (player, who) =>
+      player.page.eval(`(() => {
+        const r = window.runaGame.runa
+        const c = r.duelCombat
+        return !!(c && c.fighter(${JSON.stringify(who)}).armed)
+      })()`)
+    const selfId = await a.page.eval(`window.runaGame.runa.duel.self`)
+    await sleep(800)
+    const armed = [await armedIn(a, selfId), await armedIn(b, selfId)]
+    await shot(a, old ? '31-duelo-habilidades-apagadas' : '30-duelo-tecnica-armada')
+    if (old) {
+      check(!armed[0] && !armed[1], 'la tecla 1 no arma nada', failures)
+    } else {
+      check(armed[0] && armed[1], 'la tecnica queda armada en las dos paginas', failures)
+      const skilled = `(() => { const c = window.runaGame.runa.duelCombat; return c ? c.log.filter((e) => e.type === 'duel-hit' && e.skill === 'tech').map((e) => [e.tick, e.damage, e.hp]) : null })()`
+      let seen = []
+      for (let i = 0; i < 20 && !seen.length; i++) {
+        await a.page.press('f')
+        await sleep(500)
+        seen = (await a.page.eval(skilled)) || []
+      }
+      await sleep(800)
+      const other = (await b.page.eval(skilled)) || []
+      log(`  golpe con tecnica: ${JSON.stringify(seen)} / ${JSON.stringify(other)}`)
+      check(seen.length === 1, 'el golpe siguiente sale con la tecnica', failures)
+      check(same(seen, other), 'el mismo golpe en las dos paginas', failures)
+    }
+
+    // Termina con una rendicion y los dos vuelven.
+    await b.page.press('r')
+    await Promise.all(
+      [a, b].map((player) =>
+        player.page.waitFor(
+          `!window.runaPage().live.arena && window.runaPage().map === 'city'`,
+          20000,
+          'volver a la ciudad'
+        )
+      )
+    )
+    const [sa, sb] = await Promise.all([a.page.state(), b.page.state()])
+    check(
+      sa.live.lastDuel && sb.live.lastDuel && sa.live.lastDuel.winner === sb.live.lastDuel.winner,
+      'las dos paginas coinciden en el ganador',
+      failures
+    )
+    return {
+      name: old ? 'una pagina sin habilidades las apaga' : 'activas acordadas en el duelo',
+      failures,
+      detail: old ? 'apagadas en los dos, la tecla 1 no arma' : 'la tecnica sale igual en los dos'
+    }
+  } finally {
+    for (const player of [a, b]) {
+      player.page.close()
+      kill(player.child)
+    }
+  }
+}
+
 // Un archivo cualquiera del mismo origen. Publicado no sirve una ruta que no
 // existe: la pagina 404 de Vercel no deja leer localStorage.
 const SAME_ORIGIN = URL_BASE ? '/models.json' : '/state.json'
@@ -747,7 +887,9 @@ const runs = [
   ['1', runFight],
   ['2', () => runDeparture('close')],
   ['3', () => runDeparture('kill')],
-  ['4', runFreeze]
+  ['4', runFreeze],
+  ['5', () => runSkills(false)],
+  ['6', () => runSkills(true)]
 ]
 try {
   for (const [id, run] of runs) {

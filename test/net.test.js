@@ -197,11 +197,12 @@ test('L7: el host y el invitado resuelven el mismo golpe preparado en el mismo t
 })
 
 /** Two linked games and a pending challenge; the challenger hosts unless asked otherwise. */
-function pair({ challengerHosts = true } = {}) {
+function pair({ challengerHosts = true, prepare = null } = {}) {
   const ana = new Runa({ presence: false, name: 'Ana' })
   const beto = new Runa({ presence: false, name: 'Beto' })
   ana.title = false
   beto.title = false
+  if (prepare) prepare(ana, beto)
   const pa = new Presence({ name: 'Ana', offline: true })
   const pb = new Presence({ name: 'Beto', offline: true })
   ana.attachPresence(pa)
@@ -825,4 +826,130 @@ test('pose: si la pagina deja de dibujar, el paso vuelve a quieto', (t) => {
   t.ok(ana.pulse())
   t.is(beto.others()[0].pose.g, 1)
   t.ok(net.POSE_STALE_MS < net.POSE_IDLE_MS)
+})
+
+// --- L8, fase 2: las activas del duelo por la red -------------------------------
+
+const plain = (screen) => require('bare-tui').style.stripAnsi(screen)
+
+test('L8: los rangos y el input de una habilidad cruzan saneados', (t) => {
+  const stats = (skills) =>
+    normalizeDuelMessage({
+      type: 'duel',
+      kind: 'challenge',
+      messageId: 'm-' + Math.random(),
+      from: 'a',
+      to: 'b',
+      duelId: 'd',
+      stats: { hp: 20, maxHp: 20, skills }
+    }).stats
+  t.alike(
+    stats({ tech: 2, bash: 9, wind: 3 }).skills,
+    { tech: 2, bash: 3 },
+    'de 0 a 3, sin aliento'
+  )
+  t.alike(stats({ tech: -1, bash: 'x' }).skills, { tech: 0, bash: 0 })
+  t.absent('skills' in stats(undefined), 'un par viejo sigue sin mandarlas')
+  const input = (value) =>
+    normalizeDuelMessage({
+      type: 'duel',
+      kind: 'intent',
+      messageId: 'i-' + Math.random(),
+      from: 'a',
+      to: 'b',
+      duelId: 'd',
+      seq: 1,
+      input: value
+    }).input
+  t.is(input({ skill: 'tech' }).skill, 'tech')
+  t.is(input({ skill: 'bash' }).skill, 'bash')
+  t.absent('skill' in input({ skill: 'wind' }), 'el aliento no viaja')
+  t.absent('skill' in input({ skill: '<script>' }))
+})
+
+// Dos partidas de nivel 5 con la tecnica aprendida; `viejo` deja a una sin
+// anunciar habilidades, como una pagina de antes de L8.
+function skilled({ viejo = false } = {}) {
+  const s = pair({
+    prepare: (...games) => {
+      for (const game of games) {
+        while (game.player.level < 5) game.player.xp += 10
+        game.player.hp = game.player.maxHp
+        game.player.learnSkill('tech')
+      }
+    }
+  })
+  if (viejo) {
+    const plain = s.accepter.duelStats.bind(s.accepter)
+    s.accepter.duelStats = (...args) => {
+      const out = plain(...args)
+      delete out.skills
+      return out
+    }
+  }
+  const { host, guest } = fight(s)
+  const both = () => {
+    host.onTick()
+    guest.onTick()
+  }
+  for (let i = 0; i < 200 && host.duelCombat.distance(host.duel.self) > 1; i++) {
+    const self = host.duelCombat.fighter(host.duel.self)
+    const rival = host.duelCombat.opponent(host.duel.self)
+    host.sendDuelInput({ dx: Math.sign(rival.x - self.x), dy: Math.sign(rival.y - self.y) })
+    both()
+  }
+  for (let i = 0; i < 40; i++) both()
+  return { ...s, host, guest, both }
+}
+
+test('L8: host e invitado arman y resuelven la misma tecnica', (t) => {
+  const { host, guest, both } = skilled()
+  t.ok(host.duelCombat.skillsAgreed && guest.duelCombat.skillsAgreed, 'acordadas en los dos')
+  t.ok(plain(host.view()).includes('habilidades: acordadas'), 'la terminal lo dice')
+  const target = guest.duel.self
+  // El invitado pide la tecnica contra el host entero: el host la rechaza igual
+  // en los dos lados (nada queda armado).
+  guest.sendDuelInput({ skill: 'tech' })
+  both()
+  t.is(guest.duelCombat.fighter(guest.duel.self).armed, null, 'con el host entero no se arma')
+  host.sendDuelInput({ attack: true })
+  for (let i = 0; i < 60; i++) both()
+  t.ok(host.duelCombat.fighter(target).hp < host.duelCombat.fighter(target).maxHp, 'herido')
+  host.sendDuelInput({ skill: 'tech' })
+  both()
+  t.alike(
+    guest.duelCombat.fighter(host.duel.self).armed,
+    { id: 'tech', rank: 1 },
+    'el invitado ve la tecnica armada'
+  )
+  host.sendDuelInput({ attack: true })
+  for (let i = 0; i < 60; i++) both()
+  const hits = (game) =>
+    game.duelCombat.log.filter((e) => e.type === 'duel-hit' && e.skill === 'tech')
+  t.is(hits(host).length, 1, 'el golpe sale con la tecnica')
+  t.alike(hits(host), hits(guest), 'el mismo golpe en los dos')
+  t.is(host.duelCombat.fighter(target).hp, guest.duelCombat.fighter(target).hp, 'la misma vida')
+  t.ok(
+    host.log.some((line) => line.endsWith('(Corte)')),
+    'el registro nombra la tecnica'
+  )
+})
+
+test('L8: con un par viejo las activas quedan apagadas y su input se ignora', (t) => {
+  const { host, guest, both } = skilled({ viejo: true })
+  t.absent(host.duelCombat.skillsAgreed, 'apagadas en el host')
+  t.absent(guest.duelCombat.skillsAgreed, 'y en el invitado')
+  t.ok(plain(host.view()).includes('habilidades: apagadas'), 'la terminal lo dice')
+  host.sendDuelInput({ attack: true })
+  for (let i = 0; i < 60; i++) both()
+  const before = JSON.stringify(guest.duelCombat.snapshot(guest.duel.self))
+  // Aunque llegue por la red, el input de una habilidad no hace nada.
+  host.authorizeDuelStep(host.duel.self, { skill: 'tech' })
+  guest.onTick()
+  t.is(host.duelCombat.fighter(host.duel.self).armed, null)
+  t.is(JSON.stringify(guest.duelCombat.snapshot(guest.duel.self)), before, 'nada cambia')
+  t.ok(
+    host.skillBar().every((skill) => skill.state === 'locked'),
+    'la barra las muestra apagadas'
+  )
 })
