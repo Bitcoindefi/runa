@@ -162,6 +162,13 @@
       #toast.show {
         opacity: 1;
       }
+      /* Un aviso que no se puede pasar por alto (otra pestana guardo el heroe):
+         con fondo, para leerse encima del registro. */
+      #toast.alerta {
+        padding: 6px 12px;
+        background: rgba(20, 14, 8, 0.94);
+        font-size: 15px;
+      }
       /* El borde rojo cuando el heroe pisa donde va a pegar el Coloso. */
       #peligro {
         position: fixed;
@@ -2623,11 +2630,12 @@
       }
 
       let toastTimer = 0
-      function say(text) {
+      function say(text, ms = 2600, alerta = false) {
         toast.textContent = text
+        toast.classList.toggle('alerta', alerta)
         toast.classList.add('show')
         clearTimeout(toastTimer)
-        toastTimer = setTimeout(() => toast.classList.remove('show'), 2600)
+        toastTimer = setTimeout(() => toast.classList.remove('show'), ms)
       }
 
       // Fondo por zona. Cada llamada lleva su turno: si la vitrina se deja y se
@@ -5464,7 +5472,7 @@
         menuMain.hidden = false
         menuMain.replaceChildren()
         const slots = slotsOf()
-        const playable = slots.filter((slot) => !slot.empty && !slot.corrupt)
+        const playable = slots.filter((slot) => !slot.empty && !slot.corrupt && !slot.newer)
         const latest = playable
           .slice()
           .sort((a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || '')))[0]
@@ -5651,7 +5659,8 @@
           const full = !slot
           const replace = document.createElement('div')
           if (full) {
-            slot = 1
+            // La de un build mas nuevo no queda elegida de entrada.
+            slot = (slots.find((entry) => !entry.newer) || slots[0]).slot
             const paintSlots = () => {
               replace.replaceChildren()
               line(
@@ -5663,7 +5672,11 @@
               )
               choice(
                 replace,
-                slots.map((entry) => [entry.slot, `${entry.slot}. ${entry.name || '-'}`]),
+                slots.map((entry) => [
+                  entry.slot,
+                  `${entry.slot}. ${entry.name || '-'}` +
+                    (entry.newer ? L(' (newer version)', ' (version mas nueva)') : '')
+                ]),
                 slot,
                 (value) => {
                   slot = value
@@ -5718,6 +5731,18 @@
             if (slot.empty) box.append(button(text, L('empty', 'vacia'), () => {}, true))
             else if (slot.corrupt)
               box.append(button(text, L('damaged save', 'guardado danado'), () => {}, true))
+            else if (slot.newer)
+              box.append(
+                button(
+                  text,
+                  L(
+                    'saved by a newer version, reload the page',
+                    'guardado por una version mas nueva, recarga la pagina'
+                  ),
+                  () => {},
+                  true
+                )
+              )
             else box.append(button(text, slotNote(slot), () => play({ load: slot.slot })))
           }
           if (terminalSaves.length) {
@@ -6093,6 +6118,17 @@
             termDirty = true
           },
           onSay: pushLog,
+          // Otra pestana guardo este heroe: aca ya no se guarda. El aviso queda
+          // a la vista un rato largo, ademas de la linea del registro.
+          onSaveLocked: () =>
+            say(
+              L(
+                'This hero was saved in another tab. Autosave is off here: reload the page to continue.',
+                'Este heroe se guardo en otra pestana. Aca ya no se guarda: recarga la pagina para seguir.'
+              ),
+              12000,
+              true
+            ),
           onExit: () => {
             if (screen === 'play' && session && !session.running()) showMenu()
           }

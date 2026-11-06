@@ -108,9 +108,9 @@ function leaveCamp(game) {
 
 function removeSaveFixture(dir) {
   for (let slot = 1; slot <= 3; slot++) {
-    for (const suffix of ['', '.tmp']) {
+    for (const suffix of ['.json', '.json.tmp', '.last.json']) {
       try {
-        fs.unlinkSync(path.join(dir, `slot-${slot}.json${suffix}`))
+        fs.unlinkSync(path.join(dir, `slot-${slot}${suffix}`))
       } catch {}
     }
   }

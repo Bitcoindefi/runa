@@ -1,0 +1,239 @@
+const { test } = require('brittle')
+const { style } = require('bare-tui')
+const fs = require('bare-fs')
+const os = require('bare-os')
+const path = require('bare-path')
+const { Runa } = require('../lib/game.js')
+const { SaveStore, SaveConflictError, backupPath } = require('../lib/saves.js')
+const { SAVE_VERSION } = require('../lib/shop.js')
+const { t: tr, withLanguage } = require('../lib/locale.js')
+
+// Dos pestanas sobre las mismas ranuras (lib/saves.js): ninguna pisa lo que
+// guardo la otra, y lo que pisa la pagina v5 vieja se recupera al cargar.
+
+function press(game, name) {
+  return game.update({ type: 'key', is: (...keys) => keys.includes(name) })
+}
+
+function startGame(game, name) {
+  press(game, 'enter')
+  for (const sequence of name) {
+    game.onKey({ type: 'key', sequence, ctrl: false, meta: false, is: () => false })
+  }
+  press(game, 'enter')
+}
+
+function scratch() {
+  return path.join(os.tmpdir(), `runa-guardado-${Date.now()}-${Math.floor(Math.random() * 1e6)}`)
+}
+
+function cleanup(dir) {
+  for (let slot = 1; slot <= 3; slot++) {
+    for (const suffix of ['.json', '.json.tmp', '.last.json']) {
+      try {
+        fs.unlinkSync(path.join(dir, `slot-${slot}${suffix}`))
+      } catch {}
+    }
+  }
+  try {
+    fs.rmdirSync(dir)
+  } catch {}
+}
+
+function onDisk(dir, slot = 1) {
+  return JSON.parse(fs.readFileSync(path.join(dir, `slot-${slot}.json`), 'utf8'))
+}
+
+// Lo que escribe la pagina v5 publicada: sin revision ni copia, ficha version 5.
+function oldPageSave(dir, slot, from, gold) {
+  const raw = { ...from, player: { ...from.player, version: 5, gold } }
+  delete raw.revision
+  delete raw.player.skills
+  delete raw.player.forge
+  delete raw.player.mats
+  raw.savedAt = new Date(Date.now() + 60000).toISOString()
+  fs.writeFileSync(path.join(dir, `slot-${slot}.json`), JSON.stringify(raw, null, 2))
+}
+
+test('una tienda no pisa la ranura que otra escribio despues', (t) => {
+  const dir = scratch()
+  try {
+    const first = new SaveStore(dir)
+    first.save(1, { name: 'Ada', player: { gold: 1 } })
+    const a = new SaveStore(dir)
+    const b = new SaveStore(dir)
+    a.load(1, { claim: true })
+    b.load(1, { claim: true })
+
+    b.save(1, { name: 'Ada', player: { gold: 50 } })
+    t.exception(
+      () => a.save(1, { name: 'Ada', player: { gold: 2 } }),
+      SaveConflictError,
+      'la que leyo antes no escribe encima'
+    )
+    t.is(onDisk(dir).player.gold, 50, 'queda lo de la otra pestana')
+    t.is(onDisk(dir).revision, 2, 'cada guardado sube la revision')
+
+    b.save(1, { name: 'Ada', player: { gold: 60 } })
+    t.is(onDisk(dir).player.gold, 60, 'la que guardo ultima sigue guardando')
+
+    // Una pestana que estuvo congelada lee la ranura atrasada (revision 1) y
+    // guarda encima la 2 sin notarlo: la que iba adelante (3) le gana.
+    const stale = new SaveStore(dir)
+    stale.load(1, { claim: true })
+    const frozen = JSON.parse(fs.readFileSync(path.join(dir, 'slot-1.json'), 'utf8'))
+    fs.writeFileSync(
+      path.join(dir, 'slot-1.json'),
+      JSON.stringify({ ...frozen, revision: 2, player: { gold: 7 } }, null, 2)
+    )
+    b.save(1, { name: 'Ada', player: { gold: 61 } })
+    t.is(onDisk(dir).player.gold, 61, 'la atrasada no frena a la que iba adelante')
+    t.is(onDisk(dir).revision, 4)
+    t.exception(
+      () => stale.save(1, { name: 'Ada', player: { gold: 8 } }),
+      SaveConflictError,
+      'y la atrasada ya no escribe'
+    )
+
+    a.forget(1)
+    a.save(1, { name: 'Bo', player: { gold: 0 } })
+    t.is(onDisk(dir).name, 'Bo', 'olvidar la ranura (partida nueva) la reemplaza a proposito')
+
+    const fresh = new SaveStore(dir)
+    fresh.save(2, { name: 'Cy', player: {} })
+    t.is(onDisk(dir, 2).name, 'Cy', 'una ranura que la tienda nunca abrio se escribe sin preguntar')
+  } finally {
+    cleanup(dir)
+  }
+})
+
+test('dos pestanas del juego: la vieja deja de autoguardar y lo dice', (t) => {
+  const dir = scratch()
+  try {
+    const maker = new Runa({ presence: false, saves: new SaveStore(dir) })
+    startGame(maker, 'Ada')
+
+    const tabA = new Runa({ presence: false, saves: new SaveStore(dir) })
+    const tabB = new Runa({ presence: false, saves: new SaveStore(dir) })
+    t.ok(tabA.loadSlot(1))
+    t.ok(tabB.loadSlot(1))
+
+    tabB.player.gold = 999
+    press(tabB, '?')
+    t.is(onDisk(dir).player.gold, 999, 'la pestana B guarda su oro')
+
+    tabA.player.gold = 3
+    press(tabA, '?')
+    t.ok(tabA.saveLocked, 'la pestana A se bloquea al ver que la ranura cambio')
+    t.is(onDisk(dir).player.gold, 999, 'y no pisa el oro de B')
+    const notices = tabA.log.filter((line) => line.includes('otra pestana o ventana'))
+    t.is(notices.length, 1, 'el aviso sale una sola vez')
+    t.ok(
+      withLanguage('en', () => tr(notices[0])).includes('saved from another tab'),
+      'y tiene su linea en ingles'
+    )
+
+    press(tabA, '?')
+    t.absent(tabA.saveCurrent(), 'bloqueada no guarda mas, ni al cerrar la pagina')
+    t.is(tabA.log.filter((line) => line.includes('otra pestana o ventana')).length, 1)
+    t.ok(style.stripAnsi(tabA.view()).includes('sin autoguardado R1'), 'el pie lo dice')
+
+    // El evento storage de la pagina llama a lockSaves: la otra pestana se
+    // entera sin esperar a su proximo guardado.
+    t.ok(tabB.lockSaves())
+    t.absent(tabB.lockSaves(), 'bloquear dos veces no repite el aviso')
+
+    t.ok(tabA.loadSlot(1), 'recargar la ranura la vuelve a abrir')
+    t.absent(tabA.saveLocked)
+    t.is(tabA.player.gold, 999, 'con lo ultimo que se guardo')
+    tabA.player.gold = 1000
+    t.ok(tabA.saveCurrent())
+    t.is(onDisk(dir).player.gold, 1000)
+  } finally {
+    cleanup(dir)
+  }
+})
+
+test('lo que piso la pagina v5 se recupera al cargar, y se dice', (t) => {
+  const dir = scratch()
+  try {
+    const game = new Runa({ presence: false, saves: new SaveStore(dir) })
+    startGame(game, 'Ada')
+    game.player.gold = 777
+    t.ok(game.saveCurrent())
+    const latest = onDisk(dir)
+    t.is(latest.player.version, SAVE_VERSION)
+    t.ok(fs.existsSync(backupPath(dir, 1)), 'cada guardado deja su copia')
+
+    // La pestana v5 vieja guarda su estado de antes encima.
+    oldPageSave(dir, 1, latest, 5)
+    const stored = new SaveStore(dir)
+    const listed = stored.list()[0]
+    t.is(listed.restored, true, 'el menu ya muestra la partida recuperada')
+
+    const again = new Runa({ presence: false, saves: new SaveStore(dir) })
+    t.ok(again.loadSlot(1))
+    t.is(again.player.gold, 777, 'vuelve lo que habia guardado este build')
+    const notice = again.log.find((line) => line.includes('version vieja del juego'))
+    t.ok(notice, 'y el jugador sabe que paso')
+    t.ok(withLanguage('en', () => tr(notice)).includes('older version of the game'))
+
+    t.ok(again.saveCurrent(), 'la recuperada se puede guardar encima de la v5')
+    t.is(onDisk(dir).player.gold, 777)
+    t.ok(onDisk(dir).revision > latest.revision)
+
+    // Una v5 sin copia (nunca abierta por este build) se carga como siempre.
+    const legacy = scratch()
+    try {
+      fs.mkdirSync(legacy, { recursive: true })
+      oldPageSave(legacy, 1, latest, 12)
+      const old = new Runa({ presence: false, saves: new SaveStore(legacy) })
+      t.ok(old.loadSlot(1))
+      t.is(old.player.gold, 12)
+      t.absent(old.log.some((line) => line.includes('version vieja del juego')))
+    } finally {
+      cleanup(legacy)
+    }
+  } finally {
+    cleanup(dir)
+  }
+})
+
+test('una ranura de un build mas nuevo no se ofrece para seguir', (t) => {
+  const dir = scratch()
+  try {
+    const saves = new SaveStore(dir)
+    saves.save(1, { name: 'Futuro', player: { version: SAVE_VERSION + 1, gold: 1 } })
+    saves.save(2, { name: 'Hoy', player: { version: SAVE_VERSION, gold: 1 } })
+
+    const [newer, current] = saves.list()
+    t.is(newer.newer, true)
+    t.is(newer.version, SAVE_VERSION + 1)
+    t.is(current.newer, false)
+
+    const game = new Runa({ presence: false, saves })
+    t.alike(
+      game.playableSlots().map((slot) => slot.slot),
+      [2],
+      'continuar y cargar solo ven la que este build sabe abrir'
+    )
+    t.is(game.latestSlot().slot, 2)
+    game.menuPage = 'slots'
+    t.ok(style.stripAnsi(game.view()).includes('VERSION MAS NUEVA'), 'la lista de ranuras la marca')
+    game.menuPage = 'main'
+
+    t.absent(game.loadSlot(1))
+    t.ok(game.menuMessage.includes('el guardado es version'))
+    t.is(
+      withLanguage('en', () => tr(game.menuMessage)),
+      `could not load slot 1: the save is version ${SAVE_VERSION + 1} and this build only goes up to ${SAVE_VERSION}`
+    )
+
+    saves.save(3, { name: 'Otro', player: { version: SAVE_VERSION } })
+    game.refreshSlots()
+    game.beginNewFromMenu()
+    t.is(game.slotCursor, 1, 'con todo lleno el reemplazo no empieza por la mas nueva')
+  } finally {
+    cleanup(dir)
+  }
+})

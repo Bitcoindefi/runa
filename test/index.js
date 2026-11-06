@@ -78,6 +78,7 @@ require('./reglas.test.js')
 require('./viaje.test.js')
 require('./skills.test.js')
 require('./progression.test.js')
+require('./guardado.test.js')
 
 function press(game, name) {
   return game.onKey({ type: 'key', is: (...keys) => keys.includes(name) })
@@ -109,9 +110,9 @@ function keyMessage(name) {
 
 function removeSaveFixture(dir) {
   for (let slot = 1; slot <= 3; slot++) {
-    for (const suffix of ['', '.tmp']) {
+    for (const suffix of ['.json', '.json.tmp', '.last.json']) {
       try {
-        fs.unlinkSync(path.join(dir, `slot-${slot}.json${suffix}`))
+        fs.unlinkSync(path.join(dir, `slot-${slot}${suffix}`))
       } catch {}
     }
   }

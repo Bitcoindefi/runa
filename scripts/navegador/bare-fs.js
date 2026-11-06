@@ -128,5 +128,8 @@ module.exports = {
   existsSync,
   mkdirSync,
   // Para la pagina: si lo guardado sobrevive a la pestana.
-  persistent: () => storage() !== null
+  persistent: () => storage() !== null,
+  // La clave de localStorage de un archivo, para reconocerlo en el evento
+  // storage cuando lo escribe otra pestana.
+  storageKey: (file) => DATA + key(file)
 }

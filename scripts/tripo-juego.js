@@ -16,7 +16,7 @@
 
 const { Program, KeyMsg } = require('bare-tui')
 const { Runa, TICK_MS, WALLET } = require('../lib/game.js')
-const { SaveStore } = require('../lib/saves.js')
+const { SaveStore, backupPath } = require('../lib/saves.js')
 const { MAPS } = require('../lib/map.js')
 const { t, withLanguage, mapLabels } = require('../lib/locale.js')
 const field = require('../lib/field.js')
@@ -100,6 +100,8 @@ function printable(name) {
  * @param {(view: string) => void} [opts.onFrame] - cada cuadro que dibuja el juego
  * @param {(line: string) => void} [opts.onSay] - cada linea nueva del registro
  * @param {(error?: Error) => void} [opts.onExit] - el juego termino
+ * @param {() => void} [opts.onSaveLocked] - otra pestana guardo la ranura y esta
+ *   dejo de autoguardar
  * @param {string} [opts.saves] - la carpeta de guardados (las pruebas usan otra)
  * @param {Function} [opts.joinRoom] - el joinRoom de Trystero (uno falso en pruebas)
  */
@@ -107,12 +109,43 @@ function start(opts = {}) {
   const onFrame = opts.onFrame || (() => {})
   const onSay = opts.onSay || (() => {})
   const onExit = opts.onExit || (() => {})
+  const onSaveLocked = opts.onSaveLocked || (() => {})
   const joinRoom = opts.joinRoom
+  const folder = opts.saves || SAVES
   const runa = new Runa({
     presence: false,
     language: opts.language || 'en',
-    saves: new SaveStore(opts.saves || SAVES)
+    saves: new SaveStore(folder)
   })
+  // El aviso de que otra pestana guardo la ranura sale tambien para la pagina.
+  const lockSaves = runa.lockSaves.bind(runa)
+  runa.lockSaves = () => {
+    const fresh = lockSaves()
+    if (fresh) onSaveLocked()
+    return fresh
+  }
+  // Dos pestanas del mismo origen comparten localStorage. Cuando la otra escribe
+  // la ranura que se juega aca (otra pestana de este build o la pagina v5, que
+  // no relee nada antes de guardar), esta se fija en el acto, sin esperar a su
+  // proximo guardado. Lo decide lib/saves.js: si la otra guardo sobre una copia
+  // atrasada, esta guarda encima y la otra se bloquea al enterarse; si no, esta
+  // deja de guardar. El evento storage solo llega a las demas pestanas, nunca a
+  // la que escribio; en la terminal no hay window.
+  const win = globalThis.window
+  let watching = null
+  if (win && typeof win.addEventListener === 'function' && typeof fs.storageKey === 'function') {
+    watching = (event) => {
+      if (!runa.activeSlot || runa.title || !event || !event.key) return
+      if (event.key !== fs.storageKey(`${folder}/slot-${runa.activeSlot}.json`)) return
+      runa.saveCurrent()
+      program.send({ type: 'redraw' })
+    }
+    win.addEventListener('storage', watching)
+  }
+  const unwatch = () => {
+    if (watching) win.removeEventListener('storage', watching)
+    watching = null
+  }
   // Cada linea del registro tambien sale para la pagina: el registro del juego
   // guarda las ultimas 40 y corre, asi que contarlas no alcanza.
   const say = runa.say.bind(runa)
@@ -138,10 +171,12 @@ function start(opts = {}) {
   const done = program.run().then(
     () => {
       running = false
+      unwatch()
       onExit()
     },
     (error) => {
       running = false
+      unwatch()
       onExit(error)
     }
   )
@@ -424,6 +459,11 @@ function importSave(slot, text) {
     throw new Error('no es una partida de Runa')
   }
   fs.writeFileSync(`${SAVES}/slot-${number}.json`, JSON.stringify(data, null, 2) + '\n')
+  // La copia de lo ultimo guardado aca se descarta: si no, al cargar la copia de
+  // la terminal (sin revision) pareceria pisada por un build viejo y volveria.
+  try {
+    fs.unlinkSync(backupPath(SAVES, number))
+  } catch {}
   return slots()[number - 1]
 }
 
