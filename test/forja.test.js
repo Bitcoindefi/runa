@@ -86,19 +86,18 @@ test('forja: invariantes para cada arma, mejora, temple y mano rapida', (t) => {
           // Nada cae de un golpe.
           if (1 + made.atk > forge.maxHit()) t.fail(`${base.id} pega ${1 + made.atk}`)
           const styled = forge.forgedItem(base, { plus: 0, temper }, 0)
-          // La mejora y mano rapida no bajan la recarga mas de 30 %.
+          // La mejora y mano rapida no bajan la recarga mas de 30 %, salvo el
+          // tick que cede el tope para que el ultimo + pagado gane algo.
           const floor = Math.round((styled.cooldown * (100 - skills.QUICK_CAP)) / 100)
-          if (made.cooldown < floor) {
+          if (made.cooldown < floor - 1) {
             t.fail(`${base.id} +${plus} ${temper} recarga ${made.cooldown}`)
           }
           if (made.atk !== styled.atk) t.fail('la mejora no cambia el golpe')
-          // Cada + que suma un 5 % entero baja la recarga al menos un tick.
+          // Cada + que se paga baja la recarga al menos un tick, tambien con
+          // mano rapida contra el tope.
           if (plus > 0 && !blocked) {
             const before = forge.forgedItem(base, { plus: plus - 1, temper }, quick)
-            const gain =
-              Math.min(skills.QUICK_CAP, 5 * plus + quick) -
-              Math.min(skills.QUICK_CAP, 5 * (plus - 1) + quick)
-            if (gain >= forge.PLUS_PCT && made.cooldown >= before.cooldown) {
+            if (made.cooldown >= before.cooldown) {
               t.fail(`${base.id} ${temper} +${plus - 1} -> +${plus} con mano ${quick} no gana nada`)
             }
           }
@@ -135,8 +134,15 @@ test('forja: invariantes para cada arma, mejora, temple y mano rapida', (t) => {
   t.is(forge.temperBlock(items.warhammer, 'pesada'), 'ya es lo mas pesado que se puede forjar')
   t.is(forge.forgedItem(items.warhammer, { temper: 'pesada' }).temper, null, 'no se aplica')
   t.is(forge.temperBlock(items.leather, 'rapida'), 'solo las armas se templan')
-  const top = forge.forgedItem(items.dagger, { plus: 5 }, 9)
-  t.is(top.cooldown, Math.round(24 * 0.7), '+5 con mano rapida 3: tope de 30 %')
+  // Con mano rapida 3 (9 %) el +4 ya llega a 29 %: el +5 tocaba el tope y no
+  // ganaba nada. Ahora el tope cede un tick.
+  const capped = [0, 1, 2, 3, 4, 5].map(
+    (plus) => forge.forgedItem(items.dagger, { plus }, 9).cooldown
+  )
+  t.alike(capped, [22, 21, 19, 18, 17, 16], 'con mano rapida 3 cada + gana un tick')
+  t.is(capped[4], Math.round(24 * 0.7), '+4 con mano rapida 3: ya en el tope de 30 %')
+  t.is(forge.plusCooldown(24, 5, 9), 16, 'el +5 baja uno mas que el tope')
+  t.is(forge.plusCooldown(24, 5, 0), 18, 'sin tope, el 5 % por + de siempre')
   t.is(forge.forgedItem(items.leather, { plus: 3 }).hpBonus, 6, 'la armadura da vida')
   t.is(forge.forgedItem(items.leather, { plus: 3 }).defense, items.leather.defense, 'no defensa')
 })
@@ -368,8 +374,14 @@ test('juego: Sira abre la herreria, mejora, templa y desguaza con teclas', (t) =
 
   press(game, 'right')
   t.is(estado.live(game).smithy.tab, 'templar')
+  // La daga no se templa rapida: la pestana propone el primero permitido y t
+  // no pasa por rapida.
+  t.is(estado.live(game).smithy.temper, 'pesada', 'propone el primer temple permitido')
   press(game, 't')
-  t.is(game.smithyTemper, 'pesada', 't cambia el temple propuesto')
+  t.is(game.smithyTemper, 'larga', 't cambia el temple propuesto')
+  // Sin temple ya esta: la vuelta salta tambien el que tiene.
+  press(game, 't')
+  t.is(game.smithyTemper, 'pesada', 'y vuelve sin pasar por rapida')
   press(game, 'enter')
   t.is(game.player.forge.dagger.temper, 'pesada')
   t.is(game.player.item('dagger').atk, items.dagger.atk + 1)
@@ -637,6 +649,54 @@ test('herreria: en ingles no queda castellano y en un telefono entra todo', (t) 
   const temper = tempering.replace(/[\s|]+/g, ' ')
   t.ok(/< (rapida|pesada|larga) >/.test(temper), 'el temple propuesto se ve entero')
   t.ok(foot(tempering).trimEnd().endsWith('t temple | enter templar'))
+})
+
+test('herreria: el pie entra entero en cualquier ancho, en los dos idiomas', (t) => {
+  const game = new Runa({ presence: false })
+  startGame(game)
+  game.player.items.add('sword')
+  atSmith(game, 'city', 'sira')
+  // El pie mas largo: con el autoguardado apagado por otra pestana.
+  game.activeSlot = 1
+  const strip = (text) => text.replace(/\x1b\[[0-9;]*m/g, '') // eslint-disable-line no-control-regex
+  const foot = (view) => strip(view).trimEnd().split('\n').pop().trimEnd()
+  const ends = {
+    es: ['esc salir', 'enter templar'],
+    en: ['esc back', 'enter temper']
+  }
+  let checked = 0
+  for (const locked of [false, true]) {
+    game.saveLocked = locked
+    // 64 es el minimo del juego (render.MIN_WIDTH) y de la pagina (fitTerm).
+    for (let width = 64; width <= 150; width++) {
+      game.update({ type: 'resize', width, height: 30 })
+      for (let tab = 0; tab < 3; tab++) {
+        game.smithyTab = tab
+        for (const lang of ['es', 'en']) {
+          game.language = lang
+          const line = foot(game.view())
+          checked++
+          if (line.length > width) t.fail(`${lang} ${width} pestana ${tab}: ${line.length}`)
+          if (!ends[lang].some((end) => line.endsWith(end))) {
+            t.fail(`${lang} ${width} pestana ${tab} recortado: ${line}`)
+          }
+        }
+      }
+    }
+  }
+  game.language = 'es'
+  t.is(checked, 2 * 87 * 3 * 2)
+  // Entre 90 y 95 columnas el pie largo antes se recortaba: ahora entra el que
+  // entra entero, y con lugar vuelve el autoguardado.
+  game.saveLocked = false
+  game.smithyTab = 0
+  for (const width of [90, 92, 95]) {
+    game.update({ type: 'resize', width, height: 30 })
+    const line = foot(game.view())
+    t.ok(line.endsWith('c habilidades | esc salir'), `${width}: el pie largo entero`)
+  }
+  game.update({ type: 'resize', width: 120, height: 30 })
+  t.ok(foot(game.view()).includes('autoguardado R1'), 'con lugar, el autoguardado')
 })
 
 test('herreria: los botones del telefono salen de smithyButtons', (t) => {

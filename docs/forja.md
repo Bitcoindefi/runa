@@ -14,7 +14,11 @@ duelo, abajo).
 
 1. **La mejora acelera y no agranda el golpe.** Cada + baja la recarga del
    arma un 5 %, sumado a mano rapida y con el mismo tope total de 30 %
-   (`QUICK_CAP`). Una armadura, un escudo, un casco o unas botas mejorados dan
+   (`QUICK_CAP`). Cada + que se paga baja la recarga al menos un tick
+   respecto del anterior (`plusCooldown`): con mano rapida 3 (9 %) el +4 ya
+   llega a 29 % y el +5 quedaba igual (la daga 22, 21, 19, 18, 17, 17), asi
+   que el tope cede ese tick y la daga +5 queda en 16. Es el unico caso en
+   que se pasa del 30 %, y nunca por mas de un tick. Una armadura, un escudo, un casco o unas botas mejorados dan
    vida maxima (`ARMOR_HP`: pecho y escudo +2 por cada +, casco y botas +1),
    nunca defensa.
 2. **Nada cae de un golpe.** Ningun golpe forjado pasa de `maxHit()`, la vida
@@ -34,7 +38,9 @@ duelo, abajo).
 | larga  | igual | +10 %                           | +1 cuerpo a cuerpo, +2 a distancia | cambia 10 % por alcance      |
 
 El temple se aplica antes que el %: primero cambia el estilo, despues acelera.
-Solo las armas se templan. La recarga es un numero entero de ticks, asi que
+Solo las armas se templan, y la pestana templar solo propone (y T solo
+recorre) los temples que valen para el arma elegida: a la daga le ofrece
+pesada primero, nunca rapida. La recarga es un numero entero de ticks, asi que
 al mismo + el temple y el arma sin templar difieren hasta 4 % en dano por
 segundo (la ballesta rapida a +4 con mano rapida 1 es la peor); la prueba
 promete menos de 5 % para cada arma, cada + y cada rango de mano rapida, y
@@ -126,7 +132,11 @@ El guardado 7 (todavia no publicado: la pagina publica esta en 5) lleva
 La migracion de 6 a 7 los crea vacios, y un guardado 5 pasa por 6 y llega igual.
 Al cargar, `cleanForge` borra lo forjado de un item que ya no se tiene, recorta
 el + a 0..5 y descarta un temple que no vale para ese item; `cleanMats` deja
-enteros de 0 a 99.
+enteros de 0 a 99. Un 7 de otro build que no trae `forge` ni `mats` carga igual
+que un 5: nada forjado y los cinco materiales en cero. La ranura conserva
+esto con el resto de la proteccion del guardado (revisiones, bloqueo de dos
+pestanas, `slot-N.last.json` y `slot-N.prev.json`): `test/guardado.test.js`
+forja con una pestana, bloquea la otra, recarga y comprueba la +1.
 
 ## Interfaz
 
@@ -145,7 +155,10 @@ herrero al lado). En el campo, en un duelo o con un desafio pendiente la
 herreria no abre: el desafio ya lleva los numeros de antes y N tiene que
 poder cancelarlo. Un desafio que llega con la herreria abierta se rechaza
 solo ("ocupado"). Con menos de 90 columnas (un telefono abre con 64) la ficha
-se va y la herreria usa todo el ancho, con las lineas largas partidas. Los
+se va y la herreria usa todo el ancho, con las lineas largas partidas. El pie
+es el mas completo que entra entero en el ancho de ahora, medido ya traducido:
+con el autoguardado, sin el, o el corto, que entra en las 64 columnas minimas
+del juego y de la pagina. Los
 botones del telefono los decide `scripts/tripo-estado.js` `smithyButtons`.
 
 ## Pruebas
@@ -154,7 +167,8 @@ botones del telefono los decide `scripts/tripo-estado.js` `smithyButtons`.
 razones, desguazar, la pelea y el duelo con lo forjado, el saneador de la red,
 los materiales de monstruos y del Coloso, guardar y cargar (tambien un item
 forjado en el deposito), la migracion desde 5, las teclas de la herreria con
-Sira y Theryn, la herreria en ingles y a 64 columnas, el dano de cada temple
+Sira y Theryn (con el temple propuesto que vale para la daga), la herreria en
+ingles y a 64 columnas, el pie entero de 64 a 150 columnas en los dos idiomas, el dano de cada temple
 contra defensas de 0 a 9 y contra el Coloso, el golpe con tecnica contra un
 monstruo de vida llena, los botones del telefono y el desafio con la herreria
 abierta.

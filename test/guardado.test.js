@@ -350,3 +350,87 @@ test('el oro o la experiencia infinitos de una ficha editada valen cero', (t) =>
   t.is(player.gold, 0)
   t.is(player.xp, 0)
 })
+
+test('herreria: un guardado 5 o un 7 sin forja cargan sin nada forjado ni materiales', (t) => {
+  const zero = { bone: 0, iron: 0, steel: 0, rune: 0, shard: 0 }
+  const v5 = Player.fromJSON({ version: 5, gold: 40, xp: 0, items: ['dagger'], potions: 1 })
+  t.alike(v5.forge, {}, 'la ficha 5 llega sin nada forjado')
+  t.alike(v5.mats, zero, 'y con los materiales en cero')
+  const v7 = Player.fromJSON({ version: 7, gold: 40, xp: 0, items: ['dagger'], skills: {} })
+  t.alike(v7.forge, {}, 'una 7 sin forge (otro build) tambien')
+  t.alike(v7.mats, zero)
+  const odd = Player.fromJSON({
+    version: SAVE_VERSION,
+    items: ['dagger'],
+    forge: { dagger: { plus: 9, temper: 'rapida' }, sword: { plus: 2 } },
+    mats: { bone: -3, iron: '4', rune: 500, polvo: 3 }
+  })
+  t.alike(odd.forge, { dagger: { plus: 5, temper: null } }, 'el + al tope, sin la daga rapida')
+  t.alike(odd.mats, { ...zero, iron: 4, rune: 99 }, 'materiales enteros de 0 a 99')
+
+  // Lo mismo por la ranura entera, como la carga la pagina.
+  const dir = scratch()
+  try {
+    const game = new Runa({ presence: false, saves: new SaveStore(dir) })
+    startGame(game, 'Ada')
+    game.player.gainMats({ bone: 5 })
+    t.ok(game.player.upgradeItem('dagger', 3).ok)
+    t.ok(game.saveCurrent())
+    const latest = onDisk(dir)
+    t.alike(latest.player.forge, { dagger: { plus: 1, temper: null } })
+
+    oldPageSave(dir, 2, latest, 9)
+    const sevenNoForge = { ...latest, player: { ...latest.player } }
+    delete sevenNoForge.player.forge
+    delete sevenNoForge.player.mats
+    fs.writeFileSync(path.join(dir, 'slot-3.json'), JSON.stringify(sevenNoForge, null, 2))
+    for (const slot of [2, 3]) {
+      const other = new Runa({ presence: false, saves: new SaveStore(dir) })
+      t.ok(other.loadSlot(slot))
+      t.alike(other.player.forge, {}, `ranura ${slot}: sin forja`)
+      t.alike(other.player.mats, zero, `ranura ${slot}: materiales en cero`)
+      t.is(other.player.item('dagger').plus, undefined, 'la daga de content.js')
+    }
+  } finally {
+    cleanup(dir)
+  }
+})
+
+test('herreria: lo forjado sobrevive al guardado, al bloqueo de dos pestanas y a recargar', (t) => {
+  const dir = scratch()
+  try {
+    const maker = new Runa({ presence: false, saves: new SaveStore(dir) })
+    startGame(maker, 'Ada')
+    const plain = maker.player.item('dagger').cooldown
+
+    const tabA = new Runa({ presence: false, saves: new SaveStore(dir) })
+    const tabB = new Runa({ presence: false, saves: new SaveStore(dir) })
+    t.ok(tabA.loadSlot(1))
+    t.ok(tabB.loadSlot(1))
+
+    tabB.player.gainMats({ bone: 4 })
+    t.ok(tabB.player.upgradeItem('dagger', 3).ok, 'la pestana B forja la daga +1')
+    t.ok(tabB.saveCurrent())
+    t.alike(onDisk(dir).player.forge, { dagger: { plus: 1, temper: null } })
+    t.is(onDisk(dir).player.mats.bone, 1)
+
+    // La pestana A no forjo nada: al guardar se bloquea y no borra la forja.
+    press(tabA, '?')
+    t.ok(tabA.saveLocked)
+    t.absent(tabA.saveCurrent())
+    t.alike(onDisk(dir).player.forge, { dagger: { plus: 1, temper: null } }, 'la +1 sigue')
+
+    t.ok(tabA.loadSlot(1), 'recargar la ranura trae lo forjado')
+    t.alike(tabA.player.forge, { dagger: { plus: 1, temper: null } })
+    t.is(tabA.player.mats.bone, 1)
+    t.ok(tabA.player.item('dagger').cooldown < plain, 'la daga +1 recarga mas rapido')
+
+    const reload = new Runa({ presence: false, saves: new SaveStore(dir) })
+    t.ok(reload.loadSlot(1), 'y una pagina recargada tambien')
+    t.is(reload.player.item('dagger').plus, 1)
+    t.ok(reload.saveCurrent(), 'la recargada guarda')
+    t.alike(onDisk(dir).player.forge, { dagger: { plus: 1, temper: null } }, 'con la +1')
+  } finally {
+    cleanup(dir)
+  }
+})
