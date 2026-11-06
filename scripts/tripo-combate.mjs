@@ -255,9 +255,12 @@ export function loggedEvents(before, after) {
       if (line.parting) event.parting = true
       if (taken > 0) events.push(event)
     } else if (line.type === 'potion' || (line.type === 'skill' && line.id === 'wind')) {
-      // El segundo aliento (L8) cura como una pocion.
+      // El segundo aliento (L8) cura como una pocion, pero no es una: lleva
+      // wind para que la pagina no lo festeje ni lo comente como tal.
       hp += amount
-      events.push({ who: 'potion', amount })
+      events.push(
+        line.type === 'potion' ? { who: 'potion', amount } : { who: 'potion', amount, wind: true }
+      )
     } else if (line.type === 'guard') {
       events.push({ who: 'guard' })
     } else if (line.type === 'retreat') {

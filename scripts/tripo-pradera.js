@@ -2962,7 +2962,7 @@ class Effects {
         // vino despues): un paso, plantarse, la guardia, la pocion, la retirada.
         const when = landed ? at : early
         if (event.who === 'potion') hp = Math.min(Number(before.maxhp) || hp, hp + event.amount)
-        this.queue.push({ at: when, kind: event.who, hp, clean: event.clean })
+        this.queue.push({ at: when, kind: event.who, hp, clean: event.clean, wind: !!event.wind })
         if (landed) at += 0.2
         else early += 0.08
       }
@@ -3241,8 +3241,13 @@ class Effects {
       globalThis.requestAnimationFrame(() => flash.classList.remove('on'))
     } else if (item.kind === 'potion') {
       if (Number.isFinite(item.hp)) this.shownHp = item.hp
-      this.number(this.L('+potion', '+pocion'), '#7fe08a', hero.x, 2.6, hero.z, time)
-      this.say('player_potion')
+      // El segundo aliento (L8) cura igual pero no es una pocion: ni su cartel
+      // ni la burla del monstruo por las botellitas.
+      const label = item.wind
+        ? this.L('+second wind', '+segundo aliento')
+        : this.L('+potion', '+pocion')
+      this.number(label, '#7fe08a', hero.x, 2.6, hero.z, time)
+      if (!item.wind) this.say('player_potion')
     } else if (item.kind === 'guard') {
       // Se cubre (L4): se planta y su aro se pone celeste hasta el golpe.
       this.heroBrace = time

@@ -199,10 +199,11 @@ test('L8: el golpe de escudo frena al rival y el aliento cura una vez', (t) => {
   t.is(world.potions, potions, 'no gasta pocion')
   t.is(world.useSkill('wind').reason, 'ya usaste el segundo aliento en esta pelea')
   t.is(world.skillBar()[2].state, 'used')
-  // La pagina lee el aliento como una pocion.
+  // La pagina lo cura como una pocion, marcado wind: ni "+pocion" ni la frase
+  // del monstruo sobre las botellitas.
   const before = { logged: world.logged - 1, hp: 5, foeHp: 17, maxhp: 32, foeMaxhp: 17 }
   const after = { logged: world.logged, log: world.log.slice(-3) }
-  t.alike(combate.loggedEvents(before, after), [{ who: 'potion', amount: 4 }])
+  t.alike(combate.loggedEvents(before, after), [{ who: 'potion', amount: 4, wind: true }])
 })
 
 test('L8: buen trago, piel dura y mano rapida', (t) => {
