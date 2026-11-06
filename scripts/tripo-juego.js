@@ -449,6 +449,14 @@ function slots() {
   return new SaveStore(SAVES).list()
 }
 
+function revisionAt(file) {
+  try {
+    return Math.max(0, Math.floor(Number(JSON.parse(fs.readFileSync(file, 'utf8')).revision) || 0))
+  } catch {
+    return 0
+  }
+}
+
 // Copia una partida (la de la terminal, por ejemplo) a una ranura de la pagina.
 // La valida lib/saves.js al cargarla, como a cualquier otra.
 function importSave(slot, text) {
@@ -458,9 +466,13 @@ function importSave(slot, text) {
   if (!data || typeof data !== 'object' || !data.player) {
     throw new Error('no es una partida de Runa')
   }
+  // La revision de la terminal cuenta guardados de otra carpeta. La importada va
+  // por encima de lo que hay aca: otra pestana que juegue esta ranura la ve como
+  // mas nueva y se bloquea en vez de guardar su heroe encima (lib/saves.js).
+  data.revision =
+    Math.max(revisionAt(`${SAVES}/slot-${number}.json`), revisionAt(backupPath(SAVES, number))) + 1
   fs.writeFileSync(`${SAVES}/slot-${number}.json`, JSON.stringify(data, null, 2) + '\n')
-  // La copia de lo ultimo guardado aca se descarta: si no, al cargar la copia de
-  // la terminal (sin revision) pareceria pisada por un build viejo y volveria.
+  // La copia de lo ultimo guardado aca era de otro heroe: se descarta.
   try {
     fs.unlinkSync(backupPath(SAVES, number))
   } catch {}

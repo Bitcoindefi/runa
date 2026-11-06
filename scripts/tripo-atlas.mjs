@@ -304,6 +304,20 @@ const CSS = `
   }
 }
 body:has(#minimap:not([hidden])) #gait { top: calc(16px + var(--mini) + 10px); }
+/* La caja de dialogo (tripo-dialogo.js) va arriba en el celular y tapaba la
+   mitad de abajo del minimapa: parado baja hasta debajo; acostado termina antes. */
+@media (max-width: 700px) and (orientation: portrait), (pointer: coarse) and (orientation: portrait) {
+  body:has(#minimap:not([hidden])) #dialogo { top: calc(var(--sat) + 16px + var(--mini) + var(--gap)); }
+  body:has(#minimap:not([hidden])):has(#bossbar:not([hidden])) #dialogo {
+    top: calc(var(--sat) + 16px + 44px + var(--mini) + var(--gap));
+  }
+}
+@media (max-width: 700px) and (orientation: landscape), (pointer: coarse) and (orientation: landscape) {
+  body:has(#minimap:not([hidden])) #dialogo {
+    left: calc(var(--sal) + 16px); transform: none;
+    width: calc(100vw - var(--sal) - var(--sar) - 32px - var(--mini) - var(--gap));
+  }
+}
 #atlas {
   position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column;
   background: #08080a; color: var(--fg, #d8d8d0);

@@ -4,7 +4,7 @@ const fs = require('bare-fs')
 const os = require('bare-os')
 const path = require('bare-path')
 const { Runa } = require('../lib/game.js')
-const { SaveStore, SaveConflictError, backupPath } = require('../lib/saves.js')
+const { SaveStore, SaveConflictError, backupPath, asidePath } = require('../lib/saves.js')
 const { SAVE_VERSION, Player } = require('../lib/shop.js')
 const { t: tr, withLanguage } = require('../lib/locale.js')
 
@@ -29,7 +29,7 @@ function scratch() {
 
 function cleanup(dir) {
   for (let slot = 1; slot <= 3; slot++) {
-    for (const suffix of ['.json', '.json.tmp', '.last.json']) {
+    for (const suffix of ['.json', '.json.tmp', '.last.json', '.prev.json']) {
       try {
         fs.unlinkSync(path.join(dir, `slot-${slot}${suffix}`))
       } catch {}
@@ -51,6 +51,15 @@ function oldPageSave(dir, slot, from, gold) {
   delete raw.player.skills
   delete raw.player.forge
   delete raw.player.mats
+  raw.savedAt = new Date(Date.now() + 60000).toISOString()
+  fs.writeFileSync(path.join(dir, `slot-${slot}.json`), JSON.stringify(raw, null, 2))
+}
+
+// Lo que escribe un build de la misma version sin revision (la SaveStore de
+// ca445be: otra copia del repo, o la terminal instalada, sobre la misma carpeta).
+function noRevisionSave(dir, slot, from, gold, level) {
+  const raw = { ...from, player: { ...from.player, gold }, summary: { ...from.summary, level } }
+  delete raw.revision
   raw.savedAt = new Date(Date.now() + 60000).toISOString()
   fs.writeFileSync(path.join(dir, `slot-${slot}.json`), JSON.stringify(raw, null, 2))
 }
@@ -178,6 +187,10 @@ test('lo que piso la pagina v5 se recupera al cargar, y se dice', (t) => {
     t.ok(notice, 'y el jugador sabe que paso')
     t.ok(withLanguage('en', () => tr(notice)).includes('older version of the game'))
 
+    const aside = JSON.parse(fs.readFileSync(asidePath(dir, 1), 'utf8'))
+    t.is(aside.player.gold, 5, 'lo que escribio la v5 queda aparte, no se tira')
+    t.absent(notice.includes('pestana'), 'el aviso no da por hecho que hay pestanas')
+
     t.ok(again.saveCurrent(), 'la recuperada se puede guardar encima de la v5')
     t.is(onDisk(dir).player.gold, 777)
     t.ok(onDisk(dir).revision > latest.revision)
@@ -258,4 +271,82 @@ test('una ficha editada a mano se acomoda al cargar', (t) => {
   t.is(Player.fromJSON({ version: SAVE_VERSION, gold: -5, potions: -2 }).gold, 0)
   t.is(Player.fromJSON({ version: SAVE_VERSION, gold: 'mucho', potions: -2 }).potions, 0)
   t.is(new Player().gold, new Player().econ.startGold, 'una partida nueva sigue igual')
+})
+
+test('lo que guarda despues un build sin revision de la misma version se respeta', (t) => {
+  const dir = scratch()
+  try {
+    const saves = new SaveStore(dir)
+    saves.save(1, {
+      name: 'Ada',
+      summary: { level: 3 },
+      player: { version: SAVE_VERSION, gold: 100 }
+    })
+    noRevisionSave(dir, 1, onDisk(dir), 5000, 12)
+
+    const listed = new SaveStore(dir).list()[0]
+    t.is(listed.level, 12, 'el menu muestra lo ultimo que se jugo')
+    t.absent(listed.restored)
+    t.is(listed.overwritten, true)
+    t.absent(fs.existsSync(asidePath(dir, 1)), 'listar no escribe nada')
+
+    const game = new Runa({ presence: false, saves: new SaveStore(dir) })
+    t.ok(game.loadSlot(1))
+    t.is(game.player.gold, 5000, 'se sigue desde lo que guardo el otro build')
+    const notice = game.log.find((line) => line.includes('otra copia del juego'))
+    t.ok(notice, 'y se avisa')
+    t.ok(withLanguage('en', () => tr(notice)).includes('another copy of the game'))
+    t.is(
+      JSON.parse(fs.readFileSync(asidePath(dir, 1), 'utf8')).player.gold,
+      100,
+      'lo anterior de este build queda aparte'
+    )
+
+    t.ok(game.saveCurrent())
+    t.is(onDisk(dir).player.gold, 5000, 'el primer autoguardado no vuelve atras')
+    t.ok(onDisk(dir).revision > 1)
+    t.absent(new SaveStore(dir).list()[0].overwritten, 'y el aviso no se repite')
+  } finally {
+    cleanup(dir)
+  }
+})
+
+test('una partida importada o nueva de otro heroe no la pisa la pestana que jugaba', (t) => {
+  const dir = scratch()
+  try {
+    const playing = new SaveStore(dir)
+    playing.save(1, { name: 'Pagina', player: { gold: 777 } })
+    playing.load(1, { claim: true })
+    for (let i = 0; i < 10; i++) playing.save(1, { name: 'Pagina', player: { gold: 777 } })
+    t.is(onDisk(dir).revision, 11)
+
+    // La pagina importa la de la terminal con una revision por encima de la ranura.
+    const imported = { format: 1, name: 'Terminal', revision: 12, player: { gold: 5 } }
+    fs.writeFileSync(path.join(dir, 'slot-1.json'), JSON.stringify(imported, null, 2))
+    t.exception(() => playing.save(1, { name: 'Pagina', player: { gold: 778 } }), SaveConflictError)
+    t.is(onDisk(dir).name, 'Terminal', 'la importada queda')
+
+    // Borrar los datos del sitio reinicia la revision: una partida nueva de otro
+    // heroe parece atrasada, pero tampoco se pisa.
+    const other = new SaveStore(dir)
+    other.load(1, { claim: true })
+    other.save(1, { name: 'Terminal', player: { gold: 6 } })
+    fs.unlinkSync(backupPath(dir, 1))
+    fs.writeFileSync(
+      path.join(dir, 'slot-1.json'),
+      JSON.stringify({ format: 1, name: 'Doble', revision: 1, player: {} }, null, 2)
+    )
+    t.exception(() => other.save(1, { name: 'Terminal', player: { gold: 7 } }), SaveConflictError)
+    t.is(onDisk(dir).name, 'Doble')
+  } finally {
+    cleanup(dir)
+  }
+})
+
+test('el oro o la experiencia infinitos de una ficha editada valen cero', (t) => {
+  const player = Player.fromJSON(
+    JSON.parse('{"version": ' + SAVE_VERSION + ', "gold": 1e999, "xp": 1e999}')
+  )
+  t.is(player.gold, 0)
+  t.is(player.xp, 0)
 })

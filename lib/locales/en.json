@@ -527,7 +527,8 @@
   " y este build llega hasta ": " and this build only goes up to ",
   "sin autoguardado": "autosave off",
   "este heroe se guardo desde otra pestana o ventana: aca ya no se autoguarda para no pisarlo. recarga para seguir desde lo ultimo.": "this hero was saved from another tab or window: autosave is off here so it is not overwritten. reload to continue from the latest save.",
-  "una version vieja del juego abierta en otra pestana piso esta ranura: se recupero lo ultimo que guardo esta version. cerra la otra pestana.": "an older version of the game open in another tab overwrote this slot: the latest save of this version was recovered. close the other tab.",
+  "una version vieja del juego piso esta ranura con su estado de antes: se recupero lo ultimo que guardo esta version, y lo que escribio la vieja quedo guardado aparte. cerra la version vieja.": "an older version of the game overwrote this slot with its earlier state: the latest save of this version was recovered, and what the older one wrote was kept aside. close the older version.",
+  "otra copia del juego (otra ventana, la terminal u otro build) guardo esta ranura despues: se sigue desde ahi, y lo anterior de esta version quedo guardado aparte.": "another copy of the game (another window, the terminal or another build) saved this slot later: play continues from there, and the earlier save of this version was kept aside.",
   "VERSION MAS NUEVA - actualiza el juego para abrirla": "NEWER VERSION - update the game to open it",
   "esa partida la guardo una version mas nueva del juego: actualizalo para abrirla": "that save comes from a newer version of the game: update it to open the save",
   "esa ranura esta vacia: pulsa N para crear una partida ahi": "that slot is empty: press N to start a game there",
@@ -783,5 +784,14 @@
   "habilidades apagadas en este duelo": "skills are off in this duel",
   "en el duelo van la tecnica y el escudo": "duels allow only the technique and the shield",
   "wasd mover | f atacar | r rendirse | 1-2 habilidades: acordadas": "wasd move | f attack | r surrender | 1-2 skills: agreed",
-  "wasd mover | f atacar | r rendirse | habilidades: apagadas": "wasd move | f attack | r surrender | skills: off"
+  "wasd mover | f atacar | r rendirse | habilidades: apagadas": "wasd move | f attack | r surrender | skills: off",
+  "el proximo golpe pega mas; cambia con el arma": "your next hit lands harder; it changes with the weapon",
+  "con escudo, el proximo golpe frena al rival": "with a shield, your next hit stalls the foe",
+  "te curas en el acto, una vez por pelea": "heal on the spot, once per fight",
+  "mas vida maxima": "more max hp",
+  "el arma recarga mas rapido": "the weapon reloads faster",
+  "la pocion cura mas": "potions heal more",
+  "el rango ": "rank ",
+  " pide nivel ": " needs level ",
+  " y lo frenas ": " and stall it for "
 }

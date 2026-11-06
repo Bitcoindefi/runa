@@ -146,10 +146,20 @@ const CSS = `
 }
 /* El boton Hab tiene su lugar: parado, a la derecha del registro, que se
    corre para dejarle la columna; acostado, al final de la columna del medio,
-   sobre el piso, y no sobre la ayuda que va encima de los botones. */
+   sobre el piso, y no sobre la ayuda que va encima de los botones. Acostado
+   pero alto (tableta partida, 600x540) el boton queda como parado, y el
+   registro, que ahi conserva su ancho de escritorio, se angosta hasta el. */
 @media (pointer: coarse) and (orientation: portrait) {
   body:has(.hab-toggle:not([hidden])) #log {
     right: calc(var(--sar, 0px) + var(--gut, 12px) + var(--btn, 52px) + var(--gap, 8px));
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) and (min-height: 521px) {
+  body:has(.hab-toggle:not([hidden])) #log {
+    width: min(
+      640px,
+      calc(100vw - 16px - var(--sar, 0px) - var(--gut, 12px) - var(--btn, 52px) - var(--gap, 8px))
+    );
   }
 }
 @media (pointer: coarse) and (max-height: 520px) {
