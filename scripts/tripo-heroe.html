@@ -698,6 +698,8 @@
       #log li {
         width: fit-content;
         max-width: 100%;
+        /* Con el relleno adentro: una linea larga no se pasa del registro. */
+        box-sizing: border-box;
         margin-top: 4px;
         padding: 3px 8px;
         background: var(--panel);
@@ -5284,6 +5286,8 @@
           mover.held.clear()
           mover.fingers.clear()
           if (meadow) meadow.attack('cancel')
+          // La caja de un NPC (z 40) tapaba la fila de piedras y Viajar del mapa.
+          if (dialogue.open()) dialogue.hide()
         },
         // Las piedras de viaje: tocar una en el mapa ofrece Viajar (juego.js travel).
         travel: (id) => (session ? session.travel(id) : null),
@@ -6134,6 +6138,9 @@
           }
         })
         window.runaGame = session
+        // Las voces y los retratos de los NPC (dialogo.js) se piden ya, no en la
+        // primera charla.
+        dialogue.preload()
         // Al hablarle a un NPC (E, Enter o espacio a su lado), el NPC en 3D vuelve
         // a su celda, mira al heroe y asiente. Se mira antes de la tecla, con lo
         // mismo que decide el juego (Runa.enter y Field.interact).
@@ -8269,6 +8276,7 @@
       function stillTalking(st) {
         const runa = session.runa
         if (!talking || runa.field || st.duel || (st.overlay && st.overlay !== 'shop')) return false
+        if (atlas.isOpen()) return false
         if (runa.walker.mapId !== talking.map) return false
         const near = runa.nearbyNpc(2)
         return !!near && near.id === talking.id

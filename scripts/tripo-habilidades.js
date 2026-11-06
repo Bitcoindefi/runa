@@ -139,6 +139,30 @@ const CSS = `
 }
 @media (pointer: coarse) {
   .hab-head kbd, .hab-foot kbd { display: none; }
+  .hab-close { min-height: 44px; min-width: 44px; }
+  /* Con un dialogo abierto abajo, el boton no queda encima. */
+  body:has(#talk:not([hidden])) .hab-toggle,
+  body:has(#bag:not([hidden])) .hab-toggle { visibility: hidden; }
+}
+/* El boton Hab tiene su lugar: parado, a la derecha del registro, que se
+   corre para dejarle la columna; acostado, al final de la columna del medio,
+   sobre el piso, y no sobre la ayuda que va encima de los botones. */
+@media (pointer: coarse) and (orientation: portrait) {
+  body:has(.hab-toggle:not([hidden])) #log {
+    right: calc(var(--sar, 0px) + var(--gut, 12px) + var(--btn, 52px) + var(--gap, 8px));
+  }
+}
+@media (pointer: coarse) and (max-height: 520px) {
+  .hab-toggle {
+    right: calc(var(--sar, 0px) + var(--gut, 12px) + var(--ctl-w, 180px) + var(--gap, 8px));
+    bottom: calc(var(--sab, 0px) + var(--gut, 12px));
+  }
+  body:has(.hab-toggle:not([hidden])) #log {
+    right: calc(
+      var(--sar, 0px) + var(--gut, 12px) + var(--ctl-w, 180px) + 2 * var(--gap, 8px) +
+        var(--btn, 52px)
+    );
+  }
 }
 `
 
