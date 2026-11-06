@@ -7827,28 +7827,12 @@
           if (smithy) {
             // La herreria: el pad cambia de pestana (izq/der) y de item
             // (arriba/abajo); el boton grande hace lo de la pestana y T cambia
-            // el temple propuesto.
-            const work = {
-              mejorar: ['hammer', 'Upgrade', 'Mejorar'],
-              templar: ['hammer', 'Temper', 'Templar'],
-              desguazar: [
-                'x',
-                smithy.confirm ? 'Confirm' : 'Scrap',
-                smithy.confirm ? 'Confirmar' : 'Desguazar'
-              ]
-            }[smithy.tab] || ['check', 'OK', 'OK']
-            setAct('enter', {
-              icon: work[0],
-              label: L(work[1], work[2]),
-              hot: smithy.ok,
-              dim: !smithy.ok,
-              tone: smithy.tab === 'desguazar' ? 'stop' : ''
-            })
-            setAct(
-              't',
-              smithy.tab === 'templar' &&
-                smithy.weapon && { icon: 'rune', label: L('Other', 'Otro temple') }
-            )
+            // el temple propuesto. Cuales y como los decide tripo-estado.js
+            // smithyButtons, que se prueba en test/forja.test.js.
+            const buttons = smithy.buttons || {}
+            const act = (b) => b && { ...b, label: L(b.label[0], b.label[1]) }
+            setAct('enter', act(buttons.enter))
+            setAct('t', act(buttons.t))
           } else {
             setAct('t', null)
             // El inventario trae sus propios botones y tapa la grilla.

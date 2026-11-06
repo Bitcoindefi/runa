@@ -239,7 +239,7 @@ function smithyOf(runa) {
   if (pick && model.tab === 'mejorar') ok = pick.upgrade.ok
   else if (pick && model.tab === 'templar') ok = pick.temper.ok
   else if (pick) ok = pick.salvage.ok
-  return {
+  const out = {
     smith: model.smith,
     tier: model.tier,
     tab: model.tab,
@@ -248,6 +248,38 @@ function smithyOf(runa) {
     weapon: !!(pick && pick.temper.weapon),
     temper: pick ? pick.temper.choice : '',
     confirm: !!(pick && pick.salvage.confirm)
+  }
+  out.buttons = smithyButtons(out)
+  return out
+}
+
+// Los botones del telefono con la herreria abierta: el grande hace lo de la
+// pestana (apagado si no se puede) y T cambia el temple propuesto, solo en
+// templar y con un arma elegida. Los textos van [ingles, espanol]; la pagina
+// elige con L(). El pad cambia de pestana y de item.
+function smithyButtons(smithy) {
+  if (!smithy) return null
+  const work = {
+    mejorar: ['hammer', 'Upgrade', 'Mejorar'],
+    templar: ['hammer', 'Temper', 'Templar'],
+    desguazar: [
+      'x',
+      smithy.confirm ? 'Confirm' : 'Scrap',
+      smithy.confirm ? 'Confirmar' : 'Desguazar'
+    ]
+  }[smithy.tab] || ['check', 'OK', 'OK']
+  return {
+    enter: {
+      icon: work[0],
+      label: [work[1], work[2]],
+      hot: !!smithy.ok,
+      dim: !smithy.ok,
+      tone: smithy.tab === 'desguazar' ? 'stop' : ''
+    },
+    t:
+      smithy.tab === 'templar' && smithy.weapon
+        ? { icon: 'rune', label: ['Other', 'Otro temple'] }
+        : null
   }
 }
 
@@ -837,6 +869,7 @@ module.exports = {
   playersOf,
   inviteOf,
   smithyOf,
+  smithyButtons,
   foesOf,
   fightOf,
   bossDodge,

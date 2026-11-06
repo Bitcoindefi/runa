@@ -75,6 +75,7 @@ test('forja: la tabla de mejoras, los materiales y el golpe que nunca se alcanza
 
 test('forja: invariantes para cada arma, mejora, temple y mano rapida', (t) => {
   let checked = 0
+  let worst = 0
   for (const base of WEAPONS) {
     for (const temper of [null, ...forge.TEMPER_IDS]) {
       const blocked = temper ? forge.temperBlock(base, temper) : ''
@@ -91,6 +92,24 @@ test('forja: invariantes para cada arma, mejora, temple y mano rapida', (t) => {
             t.fail(`${base.id} +${plus} ${temper} recarga ${made.cooldown}`)
           }
           if (made.atk !== styled.atk) t.fail('la mejora no cambia el golpe')
+          // Cada + que suma un 5 % entero baja la recarga al menos un tick.
+          if (plus > 0 && !blocked) {
+            const before = forge.forgedItem(base, { plus: plus - 1, temper }, quick)
+            const gain =
+              Math.min(skills.QUICK_CAP, 5 * plus + quick) -
+              Math.min(skills.QUICK_CAP, 5 * (plus - 1) + quick)
+            if (gain >= forge.PLUS_PCT && made.cooldown >= before.cooldown) {
+              t.fail(`${base.id} ${temper} +${plus - 1} -> +${plus} con mano ${quick} no gana nada`)
+            }
+          }
+          // Rapida y pesada conservan el dano por segundo al mismo + y la
+          // misma mano rapida, con menos de 5 % por los ticks enteros.
+          if ((temper === 'rapida' || temper === 'pesada') && !blocked) {
+            const plain = forge.forgedItem(base, { plus }, quick)
+            const drift = Math.abs(dps(made) - dps(plain)) / dps(plain)
+            worst = Math.max(worst, drift)
+            if (drift >= 0.05) t.fail(`${base.id} ${temper} +${plus} mano ${quick}: ${drift}`)
+          }
         }
       }
       if (!temper || blocked) continue
@@ -98,13 +117,21 @@ test('forja: invariantes para cada arma, mejora, temple y mano rapida', (t) => {
       if (temper === 'larga') {
         t.is(styled.reach, base.reach + (skills.FAMILY[base.id] === 'distancia' ? 2 : 1))
         t.is(styled.cooldown, Math.round(base.cooldown * 1.1), `${base.id} larga: recarga +10 %`)
-      } else {
-        const drift = Math.abs(dps(styled) - dps(base)) / dps(base)
-        t.ok(drift < 0.02, `${base.id} ${temper}: dano por segundo igual (${drift.toFixed(3)})`)
       }
     }
   }
   t.ok(checked > 400)
+  t.ok(
+    worst > 0 && worst < 0.05,
+    `rapida y pesada: dano por segundo a menos de 5 % (${worst.toFixed(3)})`
+  )
+  t.is(forge.temperBlock(items.dagger, 'rapida'), 'ya es lo mas liviano que se puede forjar')
+  t.is(forge.forgedItem(items.dagger, { plus: 3, temper: 'rapida' }).temper, null, 'la daga no')
+  t.is(forge.temperBlock(items.crossbow, 'rapida'), '', 'la ballesta (golpe 4) si')
+  const daggerCds = [0, 1, 2, 3, 4, 5].map(
+    (plus) => forge.forgedItem(items.dagger, { plus }).cooldown
+  )
+  t.alike(daggerCds, [24, 23, 22, 20, 19, 18], 'la daga sin temple gana en cada +')
   t.is(forge.temperBlock(items.warhammer, 'pesada'), 'ya es lo mas pesado que se puede forjar')
   t.is(forge.forgedItem(items.warhammer, { temper: 'pesada' }).temper, null, 'no se aplica')
   t.is(forge.temperBlock(items.leather, 'rapida'), 'solo las armas se templan')
@@ -223,8 +250,10 @@ test('forja: lo forjado llega a la pelea del campo, al duelo y a la vida maxima'
   game.player = player
   player.equip('sword')
   const stats = game.duelStats()
-  t.is(stats.atk, 1 + items.sword.atk - 1)
-  t.alike(stats.forge, { sword: { plus: 2, temper: 'rapida' } })
+  // En el duelo rapida no cuenta: la mejora y mano rapida si.
+  t.is(stats.atk, 1 + items.sword.atk)
+  t.is(player.fairItem('sword').cooldown, forge.forgedItem(items.sword, { plus: 2 }, 3).cooldown)
+  t.alike(stats.forge, { sword: { plus: 2, temper: null } }, 'se anuncia lo que vale')
   const message = normalizeDuelMessage({
     type: 'duel',
     kind: 'challenge',
@@ -235,7 +264,11 @@ test('forja: lo forjado llega a la pelea del campo, al duelo y a la vida maxima'
     duelId: 'd1',
     stats: {
       ...stats,
-      forge: { ...stats.forge, plate: { plus: 3 }, dagger: { plus: 99, temper: 'mala' } }
+      forge: {
+        sword: { plus: 2, temper: 'rapida' },
+        plate: { plus: 3 },
+        dagger: { plus: 99, temper: 'mala' }
+      }
     }
   })
   t.alike(message.stats.forge, { sword: { plus: 2, temper: 'rapida' } }, 'solo lo anunciado')
@@ -290,10 +323,10 @@ test('save: la forja y los materiales van y vuelven; un guardado 5 llega vacio',
   player.gold = 200
   t.ok(player.upgradeItem('dagger', 3).ok)
   t.ok(player.upgradeItem('leather', 3).ok)
-  t.ok(player.temperItem('dagger', 'rapida').ok)
+  t.ok(player.temperItem('dagger', 'larga').ok)
   const json = JSON.parse(JSON.stringify(player.toJSON()))
   t.alike(json.forge, {
-    dagger: { plus: 1, temper: 'rapida' },
+    dagger: { plus: 1, temper: 'larga' },
     leather: { plus: 1, temper: null }
   })
   t.alike(json.mats, { bone: 1, iron: 1, steel: 0, rune: 1, shard: 0 })
@@ -397,4 +430,237 @@ test('juego: la herreria no abre en el campo y el desafio muestra lo forjado', (
   })
   t.ok(game.log.includes('Ada llega al duelo con espada +3 rapida'))
   t.is(estado.inviteOf(game).gear, 'espada +3 rapida')
+})
+
+// Las pruebas de la segunda revision: cada una ataja un hallazgo.
+
+// El golpe de un bloque de stats del duelo contra una defensa, con el
+// DuelCombat de verdad: max(1, atk - defensa).
+function duelHit(stats, defense) {
+  const { Duel, DuelCombat } = require('../lib/duel.js')
+  const session = new Duel({ arena: MAPS.coliseum, self: 'ana', rival: 'beto' })
+  session.begin({ mapId: 'city', x: 10, y: 10 })
+  const fight = new DuelCombat({
+    session,
+    selfStats: stats,
+    rivalStats: { hp: 999, maxHp: 999, atk: 1, defense, reach: 1, cooldown: 30 }
+  })
+  const me = fight.fighter('ana')
+  const rival = fight.opponent('ana')
+  me.x = rival.x - 1
+  me.y = rival.y
+  return fight.strike(me).damage
+}
+
+test('forja: en el duelo y contra el Coloso rapida y pesada no cambian la fuerza', (t) => {
+  const game = new Runa({ presence: false })
+  startGame(game)
+  let checked = 0
+  for (const base of WEAPONS) {
+    for (const plus of [0, 3, 5]) {
+      const plain = rich({ items: [base.id], equipped: { left_hand: base.id } })
+      plain.forge[base.id] = { plus, temper: null }
+      game.player = plain
+      const flat = game.duelStats()
+      for (const temper of ['rapida', 'pesada']) {
+        if (forge.temperBlock(base, temper)) continue
+        const styled = rich({ items: [base.id], equipped: { left_hand: base.id } })
+        styled.forge[base.id] = { plus, temper }
+        game.player = styled
+        const stats = game.duelStats()
+        t.is(stats.atk, flat.atk, `${base.id} +${plus} ${temper}: el mismo golpe`)
+        t.is(stats.cooldown, flat.cooldown, `${base.id} +${plus} ${temper}: la misma recarga`)
+        // Contra placas, casco y escudo (defensa 9) el dano por segundo es el
+        // mismo: antes la daga rapida ganaba 50 % y la espada pesada 67 %.
+        for (let defense = 0; defense <= 9; defense++) {
+          checked++
+          const mine = duelHit(stats, defense) / stats.cooldown
+          const theirs = duelHit(flat, defense) / flat.cooldown
+          if (mine !== theirs) t.fail(`${base.id} ${temper} contra defensa ${defense}`)
+        }
+      }
+    }
+  }
+  t.ok(checked > 200, `${checked} golpes de duelo`)
+
+  // El Coloso: el golpe escalado del arma pesada no gana nada.
+  const blows = {}
+  for (const temper of [null, 'pesada', 'rapida', 'larga']) {
+    const player = rich({ items: ['sword'], equipped: { left_hand: 'sword' } })
+    player.forge.sword = { plus: 2, temper }
+    game.player = player
+    let attack = null
+    game.field = {
+      mode: 'boss',
+      combat: null,
+      boss: { hp: 100, maxhp: 100, defeated: false, distanceToBody: () => 1 },
+      attackBoss: (one) => {
+        attack = one
+        return []
+      },
+      snapshot: () => ({ news: [] })
+    }
+    t.ok(game.attackWorldBoss())
+    blows[temper || 'sin'] = attack
+  }
+  game.field = null
+  t.alike(blows.pesada, blows.sin, 'pesada contra el Coloso: el mismo golpe y la misma recarga')
+  t.alike(blows.rapida, blows.sin, 'rapida tambien')
+  t.ok(blows.larga.cooldown > blows.sin.cooldown, 'larga si cuenta: mas recarga')
+  t.ok(blows.larga.reach > blows.sin.reach, 'y mas alcance')
+  t.is(forge.fairEntry({ plus: 4, temper: 'pesada' }).temper, null)
+  t.is(forge.fairEntry({ plus: 4, temper: 'larga' }).temper, 'larga')
+})
+
+// La espada pesada con doble corte pega 9 y el arco largo con tiro apuntado
+// 10, la vida del slime o mas: la tecnica no sale contra la vida llena, asi que
+// el primer golpe nunca la lleva y nunca mata.
+test('forja: con la tecnica arriba ningun golpe mata de una a un monstruo con vida llena', (t) => {
+  let checked = 0
+  let teched = 0
+  for (const base of WEAPONS) {
+    for (const temper of [null, ...forge.TEMPER_IDS]) {
+      if (temper && forge.temperBlock(base, temper)) continue
+      const tech = skills.TECHNIQUES[skills.FAMILY[base.id]]
+      for (let rank = 0; rank <= 3; rank++) {
+        const player = rich({
+          items: [base.id],
+          equipped: { left_hand: base.id },
+          skills: rank ? { tech: rank } : undefined
+        })
+        if (temper) player.forge[base.id] = { plus: 0, temper }
+        const world = player.outfit(new World('slime'))
+        world.readIntent([{ cmd: 'equip', args: [base.id] }])
+        // Al alcance del arma y, para tiro apuntado, a 4 o mas.
+        const reach = world.hero.derive(Object.values(world.held)).reach
+        world.foe.x = world.hero.x + Math.max(1, Math.min(reach, Math.max(4, tech.minDist)))
+        // Armada a la fuerza: el boton ni siquiera deja armarla con la vida
+        // llena, y aun asi el golpe no la lleva.
+        if (rank) world.armed = { id: 'tech', rank }
+        world.step()
+        const hits = () => world.log.filter((one) => one.by === 'hero' && one.type === 'hit')
+        const [first] = hits()
+        if (!first) t.fail(`${base.id} ${temper}: no llego a pegar`)
+        if (!first) continue
+        checked++
+        if (first.skill) t.fail(`${base.id} ${temper} rango ${rank}: la tecnica con vida llena`)
+        if (world.foe.hp <= 0) t.fail(`${base.id} ${temper} rango ${rank} mata al slime de una`)
+        if (first.amount > forge.maxHit()) t.fail(`${base.id} ${temper}: ${first.amount}`)
+        // El segundo golpe si la lleva: la regla existe, solo que no abre.
+        for (let i = 0; i < 400 && hits().length < 2 && !world.over; i++) {
+          world.foe.x = world.hero.x + Math.max(1, Math.min(reach, Math.max(4, tech.minDist)))
+          world.step()
+        }
+        if (rank && hits()[1] && hits()[1].skill) teched++
+      }
+    }
+  }
+  t.ok(checked > 60, `${checked} primeros golpes`)
+  t.ok(teched > 15, `${teched} segundos golpes con la tecnica`)
+})
+
+test('juego: la herreria no abre con un desafio pendiente y uno que llega se rechaza', (t) => {
+  const game = new Runa({ presence: false })
+  startGame(game)
+  const sira = MAPS.city.npcs.find((one) => one.id === 'sira')
+  const sent = []
+  game.presence = { id: 'b', sendDuel: (...args) => sent.push(args), peers: () => [] }
+  game.duelInvite = { direction: 'out', duelId: 'd0', peerId: 'b', name: 'Beto', mine: {} }
+  game.walker.placeAt('city', sira.x + 1, sira.y)
+  press(game, 'e')
+  t.is(game.smithy, null, 'E al lado de Sira no la abre con el desafio en pie')
+  t.absent(game.openSmithy(sira))
+  press(game, 'n')
+  t.is(game.duelInvite, null, 'N cancela el desafio')
+  t.is(sent.shift()[2].reason, 'cancelado')
+  press(game, 'e')
+  t.ok(game.smithy, 'sin desafio abre')
+
+  game.others = () => [{ id: 'a', name: 'Ada', x: game.walker.x, y: game.walker.y }]
+  game.handleDuelMessage({ kind: 'challenge', from: 'a', fromName: 'Ada', duelId: 'd1', stats: {} })
+  t.is(game.duelInvite, null, 'con la herreria abierta no queda cartel')
+  t.is(sent.length, 1)
+  t.is(sent[0][0], 'decline')
+  t.is(sent[0][2].reason, 'ocupado')
+  t.ok(game.smithy, 'la herreria sigue abierta')
+})
+
+test('save: un item forjado en el deposito va y vuelve', (t) => {
+  const player = rich()
+  t.ok(player.upgradeItem('dagger', 3).ok)
+  player.items.delete('dagger')
+  player.storage.add('dagger')
+  const back = Player.fromJSON(JSON.parse(JSON.stringify(player.toJSON())))
+  t.ok(back.storage.has('dagger'))
+  t.absent(back.items.has('dagger'))
+  t.alike(back.forge.dagger, { plus: 1, temper: null }, 'lo forjado del deposito no se pierde')
+})
+
+test('herreria: en ingles no queda castellano y en un telefono entra todo', (t) => {
+  const game = new Runa({ presence: false })
+  startGame(game)
+  game.player.xp = xpFor(5)
+  game.player.gold = 500
+  game.player.items.add('sword')
+  game.player.equip('sword')
+  game.player.forge.sword = { plus: 2, temper: null }
+  atSmith(game, 'city', 'sira')
+  const strip = (text) => text.replace(/\x1b\[[0-9;]*m/g, '') // eslint-disable-line no-control-regex
+  const spanish = ['tenes', 'golpe', 'cada', 'desguazar', 'mejorar', 'costo', 'hierro', 'acero']
+  for (const width of [110, 64]) {
+    game.update({ type: 'resize', width, height: 34 })
+    for (let tab = 0; tab < 3; tab++) {
+      game.smithyTab = tab
+      game.smithyCursor = 1
+      game.language = 'en'
+      const plain = strip(game.view()).toLowerCase()
+      game.language = 'es'
+      for (const word of spanish) {
+        if (new RegExp(`\\b${word}\\b`).test(plain)) t.fail(`${width} pestana ${tab}: "${word}"`)
+      }
+    }
+  }
+  // A 64 columnas (un telefono) la ficha se va y lo largo se parte.
+  game.smithyTab = 0
+  game.smithyCursor = 1
+  const narrow = strip(game.view())
+  const flat = narrow.replace(/[\s|]+/g, ' ')
+  t.ok(narrow.includes('esquirla'), 'los cinco materiales se ven')
+  t.ok(flat.includes('2 acero barbaro'), 'el costo del +3 se ve entero, con el acero')
+  for (const line of narrow.split('\n')) {
+    if (line.length > 64) t.fail(`linea de ${line.length}: ${line}`)
+  }
+  const foot = (view) => view.trimEnd().split('\n').pop()
+  t.ok(foot(narrow).trimEnd().endsWith('enter mejorar | esc salir'), 'el pie corto entra entero')
+  game.smithyTab = 1
+  const tempering = strip(game.view())
+  const temper = tempering.replace(/[\s|]+/g, ' ')
+  t.ok(/< (rapida|pesada|larga) >/.test(temper), 'el temple propuesto se ve entero')
+  t.ok(foot(tempering).trimEnd().endsWith('t temple | enter templar'))
+})
+
+test('herreria: los botones del telefono salen de smithyButtons', (t) => {
+  const upgrade = estado.smithyButtons({ tab: 'mejorar', ok: true, weapon: true })
+  t.alike(upgrade.enter, {
+    icon: 'hammer',
+    label: ['Upgrade', 'Mejorar'],
+    hot: true,
+    dim: false,
+    tone: ''
+  })
+  t.is(upgrade.t, null, 'T solo en templar')
+  const temper = estado.smithyButtons({ tab: 'templar', ok: false, weapon: true })
+  t.ok(temper.enter.dim, 'apagado si no se puede')
+  t.alike(temper.t, { icon: 'rune', label: ['Other', 'Otro temple'] })
+  t.is(estado.smithyButtons({ tab: 'templar', ok: true, weapon: false }).t, null, 'sin arma no')
+  const scrap = estado.smithyButtons({ tab: 'desguazar', ok: true, confirm: true })
+  t.alike(scrap.enter.label, ['Confirm', 'Confirmar'])
+  t.is(scrap.enter.tone, 'stop')
+  t.is(estado.smithyButtons(null), null)
+
+  const game = new Runa({ presence: false })
+  startGame(game)
+  atSmith(game, 'city', 'sira')
+  const live = estado.live(game)
+  t.alike(live.smithy.buttons, estado.smithyButtons(live.smithy), 'live() los trae')
 })
