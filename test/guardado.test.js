@@ -5,7 +5,7 @@ const os = require('bare-os')
 const path = require('bare-path')
 const { Runa } = require('../lib/game.js')
 const { SaveStore, SaveConflictError, backupPath } = require('../lib/saves.js')
-const { SAVE_VERSION } = require('../lib/shop.js')
+const { SAVE_VERSION, Player } = require('../lib/shop.js')
 const { t: tr, withLanguage } = require('../lib/locale.js')
 
 // Dos pestanas sobre las mismas ranuras (lib/saves.js): ninguna pisa lo que
@@ -236,4 +236,26 @@ test('una ranura de un build mas nuevo no se ofrece para seguir', (t) => {
   } finally {
     cleanup(dir)
   }
+})
+
+test('una ficha editada a mano se acomoda al cargar', (t) => {
+  const player = Player.fromJSON({
+    version: SAVE_VERSION,
+    gold: '50.9',
+    xp: -30,
+    potions: 99,
+    items: ['dagger', 'espada_inventada', 'dagger'],
+    storage: ['fantasma', 'leather_cap'],
+    equipped: { left_hand: 'espada_inventada' }
+  })
+  t.is(player.gold, 50, 'el oro en texto pasa a numero entero')
+  t.is(player.xp, 0, 'la experiencia no baja de cero')
+  t.is(player.potions, player.econ.potionCap, 'las pociones no pasan del tope')
+  t.alike([...player.items], ['dagger'], 'solo quedan los items que existen')
+  t.alike([...player.storage], ['leather_cap'])
+  t.is(player.equipped.left_hand, null, 'y no se equipa uno inventado')
+
+  t.is(Player.fromJSON({ version: SAVE_VERSION, gold: -5, potions: -2 }).gold, 0)
+  t.is(Player.fromJSON({ version: SAVE_VERSION, gold: 'mucho', potions: -2 }).potions, 0)
+  t.is(new Player().gold, new Player().econ.startGold, 'una partida nueva sigue igual')
 })
