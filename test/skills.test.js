@@ -259,10 +259,10 @@ test('save: version 7 trae habilidades, herreria y materiales', (t) => {
   t.alike(greedy.skills, skills.emptySkills(), 'rangos imposibles: a cero')
   const forged = Player.fromJSON({
     ...json,
-    forge: { dagger: { plus: 9, temper: 'rapida' }, sword: { plus: 1 }, x: 1 },
+    forge: { dagger: { plus: 9, temper: 'larga' }, sword: { plus: 1 }, x: 1 },
     mats: { bone: 140, iron: -3, rune: 2.6 }
   })
-  t.alike(forged.toJSON().forge, { dagger: { plus: 5, temper: 'rapida' } }, 'solo lo que se tiene')
+  t.alike(forged.toJSON().forge, { dagger: { plus: 5, temper: 'larga' } }, 'solo lo que se tiene')
   t.alike(forged.mats, { bone: 99, iron: 0, steel: 0, rune: 2, shard: 0 })
 })
 

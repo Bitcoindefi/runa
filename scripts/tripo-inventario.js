@@ -98,7 +98,9 @@ const STATS = [
     decimals: 1,
     unit: ' s'
   },
-  { id: 'speed', name: ['Speed', 'Velocidad'], icon: 'wind', sign: true, better: 1, decimals: 2 }
+  { id: 'speed', name: ['Speed', 'Velocidad'], icon: 'wind', sign: true, better: 1, decimals: 2 },
+  // La vida maxima que da una armadura mejorada en la herreria (lib/forge.js).
+  { id: 'hpBonus', name: ['Max HP', 'Vida max.'], icon: 'heart', sign: true, better: 1 }
 ]
 
 // --- Iconos ------------------------------------------------------------------
@@ -622,7 +624,12 @@ const CSS = `
 }
 .inv-purse {
   display: flex;
+  flex-wrap: wrap;
   gap: 18px;
+}
+.inv-mats {
+  color: var(--inv-dim);
+  font-size: 0.85em;
 }
 .inv-purse span {
   display: inline-flex;
@@ -1237,6 +1244,8 @@ function read(runa, st) {
     maxhp: st.maxhp,
     gold: st.gold,
     potions: st.potions,
+    // Los materiales de la herreria (lib/forge.js), en su orden.
+    mats: typeof runa.matsModel === 'function' ? runa.matsModel() : [],
     said: log.length ? String(log[log.length - 1]) : '',
     saidCount: log.length
   }
@@ -1270,7 +1279,20 @@ export function createInventory(ctx) {
   const L = ctx.L
   const pick = (pair) => L(pair[0], pair[1])
   const tr = (text) => (text ? String(ctx.tr(String(text)) || text) : '')
+  // El nombre con lo forjado en la herreria (lib/forge.js): "Espada +2 rapida".
+  const named = (item) =>
+    title(tr(item.name)) +
+    (item.plus > 0 ? ` +${item.plus}` : '') +
+    (item.temper ? ' ' + tr(item.temper) : '')
   const lang = () => (ctx.settings && ctx.settings.lang) || 'en'
+  // Los materiales que se tienen, para la herreria: "hueso 3 \u00b7 hierro 2".
+  const matsLine = (v) => {
+    const have = v.mats.filter((mat) => mat.have > 0)
+    if (!have.length) return ''
+    const text = have.map((mat) => tr(mat.short) + ' ' + mat.have).join(' \u00b7 ')
+    const label = L('Forge materials', 'Materiales de la herreria')
+    return `<span class="inv-mats" title="${esc(label)}">${esc(text)}</span>`
+  }
   const touch = () =>
     !!(globalThis.matchMedia && globalThis.matchMedia('(pointer: coarse)').matches)
 
@@ -1355,7 +1377,7 @@ export function createInventory(ctx) {
       const name = pick(SLOT_NAMES[slot])
       b.classList.toggle('on', !!item)
       b.innerHTML = icon(item ? itemIcon(item) : SLOT_ICONS[slot]) + `<small>${esc(name)}</small>`
-      b.title = name + ': ' + (item ? title(tr(item.name)) : L('empty', 'vacio'))
+      b.title = name + ': ' + (item ? named(item) : L('empty', 'vacio'))
       b.setAttribute('aria-label', b.title)
       // Lo que se acaba de poner salta, como en el heroe 3D.
       const before = wornBefore ? wornBefore[SLOTS.indexOf(slot)] : null
@@ -1380,7 +1402,9 @@ export function createInventory(ctx) {
       '</div><div class="inv-purse">' +
       `<span class="inv-coin" title="${esc(L('Gold', 'Oro'))}">${icon('coin')}<b>${esc(v.gold)}</b></span>` +
       `<span class="inv-potion" title="${esc(L('Potions', 'Pociones'))}">${icon('potion')}` +
-      `<b>${esc(v.potions)}</b></span></div>`
+      `<b>${esc(v.potions)}</b></span>` +
+      matsLine(v) +
+      '</div>'
     // El total que cambio al equipar o quitar brilla un momento.
     if (totalsBefore) {
       ui.sheet.querySelectorAll('.inv-total b').forEach((b, index) => {
@@ -1429,7 +1453,7 @@ export function createInventory(ctx) {
         return (
           `<li class="inv-row${on ? ' worn' : ''}" role="option" data-index="${index}" ` +
           `aria-selected="false">${icon(itemIcon(item))}<span class="inv-row-text">` +
-          `<span class="inv-row-name">${esc(title(tr(item.name)))}</span><small>${sub}</small></span>` +
+          `<span class="inv-row-name">${esc(named(item))}</span><small>${sub}</small></span>` +
           (on ? `<span class="inv-mark">${icon('check')}</span>` : '<span></span>') +
           '</li>'
         )
@@ -1472,7 +1496,7 @@ export function createInventory(ctx) {
     else if (v.tab === 'stored') badge = L('In the chest', 'En el cofre')
     return (
       `<div class="inv-detail-top"><div class="inv-art${on ? ' worn' : ''}">${icon(itemIcon(item))}` +
-      `</div><div><h3 class="inv-name">${esc(title(tr(item.name)))}</h3>` +
+      `</div><div><h3 class="inv-name">${esc(named(item))}</h3>` +
       `<p class="inv-kind">${esc(kind)}${where}</p>` +
       (badge ? `<span class="inv-badge">${esc(badge)}</span>` : '') +
       '</div></div>'
@@ -1485,7 +1509,7 @@ export function createInventory(ctx) {
     const rows = statRows(item, other)
     let html = other
       ? `<p class="inv-versus">${esc(L('Against your', 'Contra tu'))} ` +
-        `<b>${esc(title(tr(other.name)))}</b></p>`
+        `<b>${esc(named(other))}</b></p>`
       : ''
     html += rows
       ? `<div class="inv-stats">${rows}</div>`
@@ -1611,10 +1635,12 @@ export function createInventory(ctx) {
 
   function paint(v) {
     const l = lang()
-    const items = v.list.map((item) => item.id)
+    // Lo forjado tambien cuenta: "espada +2" no es la misma fila que "espada".
+    const items = v.list.map((item) => item.id + ':' + (item.plus || 0) + (item.temper || ''))
     redraw('head', [l, v.home, v.name, v.level], () => paintHead(v))
     redraw('doll', [l, v.wornIds], () => paintDoll(v))
-    redraw('sheet', [l, v.hp, v.maxhp, v.totals, v.gold, v.potions], () => paintSheet(v))
+    const mats = v.mats.map((mat) => mat.have).join()
+    redraw('sheet', [l, v.hp, v.maxhp, v.totals, v.gold, v.potions, mats], () => paintSheet(v))
     redraw('tabs', [l, v.home, v.tab, v.carried.length, v.stored.length], () => paintTabs(v))
     const list = [l, v.tab, items, v.wornIds]
     if (redraw('list', list, () => paintList(v))) drawn.pick = ''

@@ -20,7 +20,7 @@ ficha, como la armadura).
   abre su nivel, vuelve a cero sin cobrar (`cleanSkills`, al cargar).
 - El guardado 7 (`lib/shop.js`) lleva `skills: { tech, bash, wind, tough,
 quick, drink }`, rangos enteros de 0 a 3. La migracion de 6 a 7 lo crea vacio
-  (junto con `forge` y `mats`, que llena el herrero).
+  (junto con `forge` y `mats`, de la herreria: `docs/forja.md`).
 
 ## Activas
 
@@ -74,7 +74,8 @@ turno como la pocion (L2) y no gasta pocion. Nunca en el duelo.
   la vida del jefe. El estado de las habilidades vive en la sesion del jefe y el
   formato `{ spawnId, hp, phase, revision }` no cambia.
 - **El duelo, fase 1**: las pasivas viajan en `hp`, `maxHp` y `cooldown`, sin
-  cambiar el protocolo.
+  cambiar el protocolo. Lo forjado en la herreria viaja igual
+  (`docs/forja.md`, el duelo).
 - **El duelo, fase 2**: la tecnica y el escudo, con acuerdo.
   - `Runa.duelStats()` anuncia `skills: { tech, bash }` (enteros de 0 a 3) y el
     saneador de `lib/net.js` los recorta. El aliento no viaja.
