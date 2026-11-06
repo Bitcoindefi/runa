@@ -5256,7 +5256,13 @@
 
       // Los nombres de items, lugares y NPC vienen del juego en castellano.
       const tr = (text) => (juego && text ? juego.translate(settings.lang, text) : text || '')
-      const itemName = (entry) => (entry ? tr(entry.name) : '-')
+      // El nombre con lo forjado en la herreria (lib/forge.js): "espada +2 rapida".
+      const itemName = (entry) =>
+        entry
+          ? tr(entry.name) +
+            (entry.plus > 0 ? ' +' + entry.plus : '') +
+            (entry.temper ? ' ' + tr(entry.temper) : '')
+          : '-'
 
       // El minimapa y el mapa de la region (atlas.js): se abre con M o tocando
       // el minimapa. Lee la camara y el heroe; con el mapa abierto el heroe no
@@ -6116,7 +6122,8 @@
             const st = session.state()
             if (!exploring(st)) {
               dialogue.hide()
-              const shop = st.overlay === 'shop'
+              // La herreria del NPC (Sira, Theryn) cuenta como su tienda.
+              const shop = st.overlay === 'shop' || st.overlay === 'smithy'
               if (!shop || name === 'e' || name === 'E' || dialogue.onTop()) return
             } else if (talkKey) return dialogue.advance()
           }
@@ -6416,6 +6423,8 @@
           hint = use + L('challenge ', 'desafiar a ') + st.near.name
         else if (st.near && st.near.kind === 'npc')
           hint = use + L('talk to ', 'hablar con ') + tr(st.near.name)
+        else if (st.near && st.near.kind === 'smithy')
+          hint = use + L('forge with ', 'forjar con ') + tr(st.near.name)
         else if (st.near && st.near.kind === 'ranking') hint = use + L('leaderboard', 'ranking')
         else if (st.near && st.near.kind === 'waystone')
           hint = use + L('travel from ', 'viajar desde ') + tr(st.near.name)
@@ -6909,7 +6918,12 @@
           const holdF = key === 'f' && st.field === 'boss'
           if (event.repeat && !st.naming && !st.overlay && !holdF) return
           // Mantener E al lado de un comerciante no cierra la tienda recien abierta.
-          if (event.repeat && key === 'e' && (dialogue.open() || st.overlay === 'shop')) return
+          if (
+            event.repeat &&
+            key === 'e' &&
+            (dialogue.open() || st.overlay === 'shop' || st.overlay === 'smithy')
+          )
+            return
           event.preventDefault()
           session.press(event.key)
         }
@@ -7518,7 +7532,8 @@
         flask: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3M7.5 15h9',
         shield: 'M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z',
         retreat: 'M10 6 4 12l6 6M4 12h11a5 5 0 0 1 5 5v1',
-        rune: 'M12 2 7 9l5 13 5-13zM7 9h10M12 2v20'
+        rune: 'M12 2 7 9l5 13 5-13zM7 9h10M12 2v20',
+        hammer: 'M5 3h12v5H5zM11 8v13M19 4l2-1M19 7l2 1'
       }
       // La pocion, la guardia y la retirada en una pelea (L2, L4, L5): ocupan los
       // lugares de Usar, Mochila y Esc, que en la pelea no estan.
@@ -7539,6 +7554,7 @@
         player: ['sword', 'Duel', 'Desafiar'],
         ranking: ['trophy', 'Ranks', 'Ranking'],
         shop: ['shop', 'Shop', 'Tienda'],
+        smithy: ['hammer', 'Forge', 'Forja'],
         travel: ['door', 'Go', 'Ir'],
         waystone: ['rune', 'Travel', 'Viajar'],
         home: ['door', 'Enter', 'Entrar'],
@@ -7727,6 +7743,9 @@
           paused,
           peek,
           screenUp && (st.overlay || 'title'),
+          st.smithy
+            ? [st.smithy.tab, st.smithy.ok, st.smithy.weapon, st.smithy.confirm].join()
+            : '',
           inviteIn,
           inviteOut,
           !!arena,
@@ -7804,14 +7823,43 @@
         }
         if (screenUp) {
           for (const a of ['f', 'e', 'i']) setAct(a, null)
-          // El inventario trae sus propios botones y tapa la grilla.
-          setAct(
-            'enter',
-            st.overlay !== 'inventory' && {
-              icon: 'check',
-              label: st.overlay === 'shop' ? L('Buy', 'Comprar') : L('OK', 'OK')
-            }
-          )
+          const smithy = st.overlay === 'smithy' ? st.smithy : null
+          if (smithy) {
+            // La herreria: el pad cambia de pestana (izq/der) y de item
+            // (arriba/abajo); el boton grande hace lo de la pestana y T cambia
+            // el temple propuesto.
+            const work = {
+              mejorar: ['hammer', 'Upgrade', 'Mejorar'],
+              templar: ['hammer', 'Temper', 'Templar'],
+              desguazar: [
+                'x',
+                smithy.confirm ? 'Confirm' : 'Scrap',
+                smithy.confirm ? 'Confirmar' : 'Desguazar'
+              ]
+            }[smithy.tab] || ['check', 'OK', 'OK']
+            setAct('enter', {
+              icon: work[0],
+              label: L(work[1], work[2]),
+              hot: smithy.ok,
+              dim: !smithy.ok,
+              tone: smithy.tab === 'desguazar' ? 'stop' : ''
+            })
+            setAct(
+              't',
+              smithy.tab === 'templar' &&
+                smithy.weapon && { icon: 'rune', label: L('Other', 'Otro temple') }
+            )
+          } else {
+            setAct('t', null)
+            // El inventario trae sus propios botones y tapa la grilla.
+            setAct(
+              'enter',
+              st.overlay !== 'inventory' && {
+                icon: 'check',
+                label: st.overlay === 'shop' ? L('Buy', 'Comprar') : L('OK', 'OK')
+              }
+            )
+          }
           setAct('escape', {
             icon: 'back',
             label: st.title || st.naming ? L('Back', 'Volver') : L('Close', 'Cerrar')
@@ -8232,7 +8280,8 @@
       let talking = null
       function stillTalking(st) {
         const runa = session.runa
-        if (!talking || runa.field || st.duel || (st.overlay && st.overlay !== 'shop')) return false
+        const own = st.overlay === 'shop' || st.overlay === 'smithy'
+        if (!talking || runa.field || st.duel || (st.overlay && !own)) return false
         if (runa.walker.mapId !== talking.map) return false
         const near = runa.nearbyNpc(2)
         return !!near && near.id === talking.id
@@ -8259,7 +8308,7 @@
         }
         if (world && world.built.greet) world.built.greet(npc.id)
         // La caja de dialogo con retrato y voz (dialogo.js).
-        const shop = npc.action === 'shop' || npc.action === 'tavern'
+        const shop = npc.action === 'shop' || npc.action === 'smithy' || npc.action === 'tavern'
         talkBox.hidden = true
         dialogue.show({
           id: npc.id,
@@ -8278,7 +8327,7 @@
         const words = document.createElement('p')
         words.textContent = npc.line ? '"' + tr(npc.line) + '"' : '...'
         talkBox.replaceChildren(speaker, words)
-        if (npc.action === 'shop' || npc.action === 'tavern') {
+        if (npc.action === 'shop' || npc.action === 'smithy' || npc.action === 'tavern') {
           const note = document.createElement('small')
           note.textContent = L(
             'Trading happens in a real game: Play, in the menu.',

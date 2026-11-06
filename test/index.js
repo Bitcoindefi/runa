@@ -78,6 +78,7 @@ require('./reglas.test.js')
 require('./viaje.test.js')
 require('./skills.test.js')
 require('./progression.test.js')
+require('./forja.test.js')
 
 function press(game, name) {
   return game.onKey({ type: 'key', is: (...keys) => keys.includes(name) })

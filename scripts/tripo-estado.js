@@ -15,17 +15,22 @@ const { FRAME_TICKS } = require('../lib/world-boss-event.js')
 const { COMBAT_RULES, turnLimit } = require('../lib/combat-rules.js')
 const { DUEL_BODY_GAP } = require('../lib/duel.js')
 const { WAYSTONES, BLOCK, TRAVEL_FEE, fogged } = require('../lib/discovery.js')
+const { MAX_PLUS, TEMPERS, forgeLabel } = require('../lib/forge.js')
 
 const SLOTS = ['left_hand', 'right_hand', 'chest', 'head', 'boots']
 // Los mapas fijos del juego que la pagina arma en 3D.
 const WORLD_MAPS = ['city', 'nox', 'castle', 'coliseum']
 
-function item(id) {
+// Un item por id, con lo forjado en la herreria (lib/forge.js) si la ficha lo
+// trae: `forge` es el de Player.snapshot() o el del guardado.
+function item(id, forge = null) {
   if (typeof id !== 'string' || !id) return null
   const known = items[id]
-  return known
-    ? { id, name: known.name, kind: known.kind, slot: known.slot || null }
-    : { id, name: id, kind: 'unknown', slot: null }
+  if (!known) return { id, name: id, kind: 'unknown', slot: null }
+  const entry = forge && typeof forge === 'object' ? forge[id] : null
+  const plus = entry ? Math.max(0, Math.min(MAX_PLUS, Math.floor(Number(entry.plus) || 0))) : 0
+  const temper = entry && TEMPERS[entry.temper] ? entry.temper : null
+  return { id, name: known.name, kind: known.kind, slot: known.slot || null, plus, temper }
 }
 
 // Una escena por zona: el Coloso en sus ruinas, el reino en las ciudades y un
@@ -47,9 +52,9 @@ function worldOf(location) {
   return null
 }
 
-function wearing(worn = {}) {
+function wearing(worn = {}, forge = null) {
   const equipped = {}
-  for (const name of SLOTS) equipped[name] = item(worn[name])
+  for (const name of SLOTS) equipped[name] = item(worn[name], forge)
   return equipped
 }
 
@@ -67,8 +72,10 @@ function describe(slot, data) {
     scene: sceneOf(data.location || {}),
     world: worldOf(data.location || {}),
     boss: boss ? { hp: Number(boss.hp) || 0, defeated: !!boss.defeated } : null,
-    equipped: wearing(player.equipped),
-    bag: (Array.isArray(player.items) ? player.items : []).map(item).filter(Boolean),
+    equipped: wearing(player.equipped, player.forge),
+    bag: (Array.isArray(player.items) ? player.items : [])
+      .map((id) => item(id, player.forge))
+      .filter(Boolean),
     gold: Math.max(0, Math.floor(Number(player.gold) || 0))
   }
 }
@@ -99,6 +106,9 @@ function overlayOf(runa) {
   if (runa.rankingOpen) return 'ranking'
   // Las habilidades (tecla C): la pagina las muestra en su panel (habilidades.js).
   if (runa.skillsOpen) return 'skills'
+  // La herreria de Sira o Theryn (lib/forge.js): la pagina muestra la pantalla
+  // de texto del juego, con los botones de `smithy` en live().
+  if (runa.smithy) return 'smithy'
   if (runa.shop) return 'shop'
   // La lista de piedras de viaje: la pagina la muestra en su mapa (atlas.js).
   if (runa.travelOpen) return 'travel'
@@ -126,6 +136,10 @@ function nearOf(runa) {
   const action = runa.walker.action()
   if (action) return { kind: action.kind, to: action.to || null, shop: action.shop || null }
   const npc = runa.nearbyNpc()
+  // Sira y Theryn abren la herreria con E (lib/forge.js).
+  if (npc && npc.action && npc.action.kind === 'smithy') {
+    return { kind: 'smithy', name: npc.name, role: npc.role || '', tier: npc.action.tier || 3 }
+  }
   if (npc) return { kind: 'npc', name: npc.name, role: npc.role || '' }
   const landmark = runa.nearbyLandmark()
   if (landmark && landmark.action && landmark.action.kind === 'ranking') {
@@ -201,9 +215,40 @@ function playersOf(runa, arena) {
     }))
 }
 
+// El desafio que llega trae el arma del rival con lo forjado (docs/forja.md):
+// `gear` es "espada +3 rapida", o '' si no anuncia arma.
 function inviteOf(runa) {
   const invite = runa.duelInvite
-  return invite ? { direction: invite.direction, name: invite.name } : null
+  if (!invite) return null
+  return { direction: invite.direction, name: invite.name, gear: gearOf(invite.stats) }
+}
+
+function gearOf(stats) {
+  const ids = (stats && Array.isArray(stats.items) && stats.items) || []
+  const id = ids.find((one) => items[one] && items[one].kind === 'weapon')
+  return id ? forgeLabel(items[id].name, stats.forge && stats.forge[id]) : ''
+}
+
+// La herreria abierta, para los botones del telefono: la pestana, si el item
+// elegido se puede trabajar ahi y el temple que propone. Null si esta cerrada.
+function smithyOf(runa) {
+  if (!runa.smithy || typeof runa.smithyModel !== 'function') return null
+  const model = runa.smithyModel()
+  const pick = model.pick
+  let ok = false
+  if (pick && model.tab === 'mejorar') ok = pick.upgrade.ok
+  else if (pick && model.tab === 'templar') ok = pick.temper.ok
+  else if (pick) ok = pick.salvage.ok
+  return {
+    smith: model.smith,
+    tier: model.tier,
+    tab: model.tab,
+    rows: model.rows.length,
+    ok,
+    weapon: !!(pick && pick.temper.weapon),
+    temper: pick ? pick.temper.choice : '',
+    confirm: !!(pick && pick.salvage.confirm)
+  }
 }
 
 // Los monstruos vivos de un campo (la pradera, la cripta, un campamento) y sus
@@ -746,8 +791,11 @@ function live(runa) {
           strike: typeof field.strikeCharge === 'function' ? field.strikeCharge() : null
         }
       : null,
-    equipped: wearing(sheet.equipped),
-    bag: sheet.items.map(item).filter(Boolean),
+    equipped: wearing(sheet.equipped, sheet.forge),
+    bag: sheet.items.map((id) => item(id, sheet.forge)).filter(Boolean),
+    // Los materiales de la herreria (lib/forge.js), por id.
+    mats: { ...(sheet.mats || {}) },
+    smithy: smithyOf(runa),
     foes: foesOf(field),
     fight: fightOf(field),
     // El capitulo del modo historia, para un rastreador: titulo, objetivo,
@@ -788,6 +836,7 @@ module.exports = {
   arenaOf,
   playersOf,
   inviteOf,
+  smithyOf,
   foesOf,
   fightOf,
   bossDodge,
