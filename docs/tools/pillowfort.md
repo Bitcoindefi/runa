@@ -45,9 +45,8 @@ Good for quick prototypes, not for the shipped game:
 
 Not suitable for:
 
-- The jam's playable link: players would need an eligible Google sign-in.
-- Replacing Runa code or Tripo models: generated code and art would need a
-  licence check, and Tripo must stay the source of the jam's 3D models.
+- Hosting Runa: players would need an eligible Google sign-in.
+- Copying generated code or art straight into Runa without a licence check.
 
 ## Rules if it is used
 

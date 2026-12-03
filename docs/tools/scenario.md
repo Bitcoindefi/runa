@@ -44,10 +44,6 @@ download generated files by hand or from a machine with normal network access.
   textures (snow, ice, brick, bitumen) and loading screens.
 - **Audio:** ambience and sound effects for the continent and the tower floors.
 
-Keep Tripo as the source of the jam's 3D models. Scenario can run Tripo as a
-provider, but the jam asks for proof of Tripo use (Tripo Studio or the Tripo
-API); generating through Scenario would not be the same evidence.
-
 ## Rules if it is used
 
 - Generation spends credits: preview cost with `dryRun` or `usage` first.
