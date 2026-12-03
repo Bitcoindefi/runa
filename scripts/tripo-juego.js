@@ -17,6 +17,10 @@ const { MAPS } = require('../lib/map.js')
 const { t, withLanguage, mapLabels } = require('../lib/locale.js')
 const fs = require('bare-fs')
 const estado = require('./tripo-estado.js')
+// Chapter Zero: the continent and the floors of Babel, for the 3D view.
+const continent = require('../lib/chapter-zero/continent.js')
+const chapterZeroGame = require('../lib/chapter-zero/index.js')
+const babel = require('../lib/chapter-zero/babel.js')
 
 // Donde quedan las ranuras dentro de localStorage (bare-fs del navegador).
 const SAVES = '/runa/saves'
@@ -170,7 +174,7 @@ function start(opts = {}) {
      * Partida nueva por el mismo camino que el menu de la terminal: la ranura,
      * el nombre en el cuadro de texto, el reino y Enter.
      */
-    begin({ name, realm = 'runa', slot = null } = {}) {
+    begin({ name, realm = 'runa', slot = null, chapterZero = false } = {}) {
       const target = slot || (runa.firstEmptySlot() || {}).slot
       if (!target) return false
       runa.title = true
@@ -178,6 +182,17 @@ function start(opts = {}) {
       runa.startNaming(target)
       runa.realmCursor = realm === 'nox' ? 1 : 0
       program.send(keyMsg('enter'))
+      // Chapter Zero: once the character exists, it wakes at the boreal gate.
+      if (chapterZero) {
+        const wait = setInterval(() => {
+          if (!running) return clearInterval(wait)
+          if (runa.title || runa.naming) return
+          clearInterval(wait)
+          chapterZeroGame.startChapterZero(runa)
+          runa.saveCurrent()
+          program.send({ type: 'redraw' })
+        }, 30)
+      }
       return true
     },
 
@@ -240,5 +255,17 @@ module.exports = {
   signs,
   persistent: () => (typeof fs.persistent === 'function' ? fs.persistent() : false),
   SAVES,
-  MAPS
+  MAPS,
+  chapterZero: {
+    continent: new continent.Continent(),
+    HYPERBOREA: continent.HYPERBOREA,
+    TILES: continent.TILES,
+    TOWER: continent.TOWER,
+    TOWER_DOOR: continent.TOWER_DOOR,
+    ARRIVAL: continent.ARRIVAL,
+    WAYSTONES: continent.WAYSTONES,
+    GUIDES: continent.GUIDES,
+    floorPlan: babel.floorPlan,
+    FLOORS: babel.FLOORS
+  }
 }

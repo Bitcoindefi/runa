@@ -73,6 +73,7 @@ async function main() {
   write('index.html', page(viewer.PAGES['/heroe']))
   write('models.html', page(viewer.PAGES['/']))
   write('mundo.js', fs.readFileSync(viewer.WORLD_JS))
+  write('hiperborea.js', fs.readFileSync(viewer.CHAPTER_ZERO_JS))
   // El juego: lib/ empaquetado para el navegador, igual que lo sirve el visor.
   const game = await buildGame(path.join(out, 'juego.js'))
   write('models.json', JSON.stringify(models))

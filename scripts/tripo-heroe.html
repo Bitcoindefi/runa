@@ -742,6 +742,8 @@
       import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
       import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js'
       import { buildWorld, CX, CZ } from './mundo.js'
+      // Chapter Zero: Hyperborea streamed in tiles and the seven floors of Babel.
+      import { buildHyperborea, buildBabel } from './hiperborea.js'
 
       // Runa en 2.5D. Desde el menu de titulo se elige como estar en el mundo:
       //  - Jugar: el juego de la terminal corre entero en esta pagina (juego.js es
@@ -1716,6 +1718,7 @@
         lastAt = at
         if (world && world.map === at.map) {
           heroTarget.copy(world.built.toWorld(at.x, at.y))
+          if (world.built.follow) world.built.follow(at)
           return
         }
         if (loadingMap === at.map) return
@@ -1724,8 +1727,12 @@
           mode.textContent = L('building the 3D map...', 'armando el mapa 3D...')
         const token = ++worldToken
         let data
+        // Chapter Zero maps come from the game bundle itself, not from world/.
+        const chapterZero = at.map === 'hyperborea' || at.map.startsWith('babel-')
         try {
-          data = await mapData(at.map)
+          data = chapterZero
+            ? { id: at.map, kind: at.map, name: placeName(at.map), rows: [], tiles: {} }
+            : await mapData(at.map)
         } catch (error) {
           if (token === worldToken) loadingMap = null
           mode.textContent = L('could not load the map ', 'no pude traer el mapa ') + at.map
@@ -1738,11 +1745,17 @@
         let built
         try {
           const shown = localized(data)
-          built = buildWorld(shown.data, {
+          const extras = {
             figure,
             text: shown.text,
             glb: (file) => (models.has(file) ? loadGlb(file) : Promise.resolve(null))
-          })
+          }
+          built =
+            at.map === 'hyperborea'
+              ? buildHyperborea(juego, { extras, scene, camera, at })
+              : at.map.startsWith('babel-')
+                ? buildBabel(juego, Number(at.map.slice(6)), { extras })
+                : buildWorld(shown.data, extras)
         } catch (error) {
           mode.textContent = L('could not build the map ', 'no pude armar el mapa ') + at.map
           console.error(error)
@@ -2168,6 +2181,20 @@
             button(L('Continue', 'Continuar'), slotNote(latest), () => play({ load: latest.slot }))
           )
         }
+        // Chapter Zero (Tripothon S1.5): a new hero, straight into Hyperborea.
+        menuMain.append(
+          button(
+            L('Chapter Zero: Hyperborea', 'Capitulo Cero: Hiperborea'),
+            juego
+              ? L(
+                  'New level: the continent beyond the north wind and the tower of Babel',
+                  'Nivel nuevo: el continente mas alla del viento del norte y la torre de Babel'
+                )
+              : L('loading the game...', 'cargando el juego...'),
+            () => newGamePage({ chapterZero: true }),
+            !juego
+          )
+        )
         menuMain.append(
           button(
             L('New game', 'Partida nueva'),
@@ -2214,9 +2241,25 @@
         if (first) first.focus()
       }
 
-      function newGamePage() {
+      function newGamePage(opts = {}) {
+        const chapterZero = !!(opts && opts.chapterZero)
         subPage((box, back) => {
-          const done = sheet(box, L('New game', 'Partida nueva'), back)
+          const done = sheet(
+            box,
+            chapterZero
+              ? L('Chapter Zero: Hyperborea', 'Capitulo Cero: Hiperborea')
+              : L('New game', 'Partida nueva'),
+            back
+          )
+          if (chapterZero) {
+            line(
+              box,
+              L(
+                'A new hero starts at the boreal gate with a traveller kit. Climb the seven floors of Babel. The rest of Runa stays one portal away.',
+                'Un heroe nuevo empieza en la puerta boreal con un equipo de viajero. Subi los siete pisos de Babel. El resto de Runa queda a un portal.'
+              )
+            )
+          }
           const form = document.createElement('form')
           form.className = 'sheet'
           const name = document.createElement('input')
@@ -2291,7 +2334,7 @@
               name.focus()
               return
             }
-            play({ begin: { name: typed, realm, slot } })
+            play({ begin: { name: typed, realm, slot, chapterZero } })
           })
           box.append(form)
           done()
@@ -2603,6 +2646,7 @@
         }
         dressFrom(st)
         bossMarks(st.boss, time)
+        if (world && world.built.actors) world.built.actors(st.actors || [], time)
         const text = st.title || st.naming || !st.world || !!st.overlay || st.combat
         setTerm(text || peek)
         playBox.hidden = termShown
@@ -3180,6 +3224,9 @@
       })
 
       function placeName(map) {
+        if (map === 'hyperborea') return L('Hyperborea', 'Hiperborea')
+        if (map.startsWith('babel-'))
+          return L('Tower of Babel, floor ', 'Torre de Babel, piso ') + map.slice(6)
         const place = PLACES.find((entry) => entry.map === map)
         return place ? pick(place.name) : map
       }

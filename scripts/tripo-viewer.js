@@ -27,6 +27,8 @@ const PAGES = {
   '/mundo': path.join(__dirname, 'tripo-heroe.html')
 }
 const WORLD_JS = path.join(__dirname, 'tripo-mundo.js')
+// Chapter Zero's 3D module: Hyperborea and Babel.
+const CHAPTER_ZERO_JS = path.join(__dirname, 'chapter-zero', 'hiperborea-3d.js')
 // Cada archivo de terceros con su origen y su sha256: si el CDN devuelve otra
 // cosa, no se guarda. three.module.min.js importa ./three.core.js, por eso el
 // core minificado se guarda con ese nombre.
@@ -471,6 +473,9 @@ function serve() {
       if (urlPath === '/state.json') return json(res, { ...hero.state(), listening: listening() })
       if (urlPath === '/key' && req.method === 'POST') return sendKey(req, res, origins)
       if (urlPath === '/mundo.js') return send(res, WORLD_JS, 'text/javascript; charset=utf-8')
+      if (urlPath === '/hiperborea.js') {
+        return send(res, CHAPTER_ZERO_JS, 'text/javascript; charset=utf-8')
+      }
       if (urlPath === '/juego.js') {
         gameBundle().then(
           () => send(res, GAME_JS, 'text/javascript; charset=utf-8'),
@@ -519,7 +524,17 @@ function serve() {
 }
 
 // scripts/build-web.js arma el sitio estatico con estas mismas piezas.
-module.exports = { LIBS, VENDOR, MODELS, PAGES, WORLD_JS, WORLD_MAPS, listModels, worldMap }
+module.exports = {
+  LIBS,
+  VENDOR,
+  MODELS,
+  PAGES,
+  WORLD_JS,
+  CHAPTER_ZERO_JS,
+  WORLD_MAPS,
+  listModels,
+  worldMap
+}
 
 if (require.main === module) {
   if (process.argv.includes('--fetch-lib')) {

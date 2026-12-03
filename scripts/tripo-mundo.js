@@ -34,6 +34,13 @@ const GROUND = {
 }
 const UNDER = 0x1a1814
 
+// A map may bring its own ground colours, mood, leaves and flowers (Chapter
+// Zero's Hyperborea and Babel do); the tables below stay the default.
+const groundOf = (data, key) => (data.ground && data.ground[key]) ?? GROUND[key]
+const moodOf = (data) => data.mood || MOOD[data.id] || MOOD.city
+// Extra ground kinds a map may add (snow and ice in Hyperborea), on top of SOIL.
+const soilOf = (data) => (data.soil ? { ...SOIL, ...data.soil } : SOIL)
+
 // Colores de los edificios por mapa.
 // Cada edificio toma su tono alrededor de estos; roofs son las familias de
 // techo. pitch es la pendiente del techo, floor la altura de cada piso y arch la
@@ -610,8 +617,9 @@ function soilRow(job, v) {
 function soilTexture(data, kinds) {
   const { width, height, rows } = data
   const boss = data.kind === 'boss'
-  const { tint } = MOOD[data.id] || MOOD.city
-  const keys = Object.keys(SOIL)
+  const { tint } = moodOf(data)
+  const soils = soilOf(data)
+  const keys = Object.keys(soils)
   // El ultimo suelo es lo que queda tapado del todo, dentro de un edificio.
   const count = keys.length + 1
   const hidden = count - 1
@@ -620,15 +628,15 @@ function soilTexture(data, kinds) {
   const pattern = new Float32Array(count)
   const family = new Uint8Array(count)
   keys.forEach((key, k) => {
-    base.set(soilColor(GROUND[key], tint), k * 3)
-    grain[k] = SOIL[key].grain * 255
-    pattern[k] = SOIL[key].pattern || 0
-    family[k] = SOIL[key].family
+    base.set(soilColor(groundOf(data, key), tint), k * 3)
+    grain[k] = soils[key].grain * 255
+    pattern[k] = soils[key].pattern || 0
+    family[k] = soils[key].family
   })
   base.set(soilColor(UNDER, tint), hidden * 3)
   family[hidden] = 9
   const index = Object.fromEntries(keys.map((key, k) => [key, k]))
-  const blooms = BLOOM[data.id] || BLOOM.city
+  const blooms = data.blooms || BLOOM[data.id] || BLOOM.city
 
   // El suelo de cada celda. Lo alto (paredes, edificios) toma el de una vecina,
   // asi su borde no se oscurece de golpe: la sombra al pie va aparte.
@@ -649,7 +657,7 @@ function soilTexture(data, kinds) {
       if (boss) {
         if (kind === 'lava') key = 'scorch'
         else if (!kind) key = ch === '=' ? '=' : 'ash'
-      } else if (!kind) key = SOIL[ch] ? ch : '`'
+      } else if (!kind) key = soils[ch] ? ch : '`'
       else if (kind === 'tree') key = 'moss'
       else if (kind === 'water') key = 'bed'
       // Un adoquin suelto entre el pasto es una piedra que asoma, no una baldosa.
@@ -773,12 +781,13 @@ function soilSkirt(data) {
     for (let x = 0; x < width; x++) {
       if (x > 2 && y > 2 && x < width - 3 && y < height - 3) continue
       const ch = (rows[y] || '')[x]
-      if (SOIL[ch] && SOIL[ch].family === 1) seen[ch] = (seen[ch] || 0) + 1
+      const soil = soilOf(data)[ch]
+      if (soil && soil.family === 1) seen[ch] = (seen[ch] || 0) + 1
     }
   }
   const meadow = Object.keys(seen).sort((a, b) => seen[b] - seen[a])[0] || '`'
-  const mood = MOOD[data.id] || MOOD.city
-  const color = soilColor(GROUND[data.kind === 'boss' ? 'ash' : meadow], mood.tint)
+  const mood = moodOf(data)
+  const color = soilColor(groundOf(data, data.kind === 'boss' ? 'ash' : meadow), mood.tint)
   const n = 32
   const pixels = new Uint8ClampedArray(n * n * 4)
   for (let y = 0; y < n; y++) {
@@ -810,7 +819,7 @@ function soilSkirt(data) {
 // campo de afuera sigue las mismas manchas que el mapa.
 function soilMaterial(texture, data, w, d, from = 0) {
   const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 1 })
-  const { patch } = MOOD[data.id] || MOOD.city
+  const { patch } = moodOf(data)
   material.onBeforeCompile = (shader) => {
     shader.uniforms.soilDetail = { value: soilDetail() }
     shader.uniforms.soilSize = { value: new THREE.Vector3(w, d, from) }
@@ -1219,8 +1228,8 @@ function natureMeshes(data, kinds, clock) {
   const { width, height, rows } = data
   const boss = data.kind === 'boss'
   const night = data.id === 'nox'
-  const leaves = LEAVES[data.id] || LEAVES.city
-  const blooms = BLOOM[data.id] || BLOOM.city
+  const leaves = data.leaves || LEAVES[data.id] || LEAVES.city
+  const blooms = data.blooms || BLOOM[data.id] || BLOOM.city
   const grassTone = night ? 0x8ab8b4 : 0xffffff
   const stones = boss ? [0x2a2420, 0x3b332e, 0x4a2a1e] : [0xa39c8f, 0x857e73, 0xb8b0a0, 0x6f695f]
   const trees = [[], [], []]
@@ -2468,7 +2477,7 @@ function blobTexture() {
  */
 export function buildWorld(data, extras = {}) {
   const { width, height, rows, tiles } = data
-  const palette = PALETTES[data.id] || PALETTES.city
+  const palette = data.palette || PALETTES[data.id] || PALETTES.city
   const group = new THREE.Group()
   const toWorld = (x, y) => new THREE.Vector3(x * CX + CX / 2, 0, y * CZ + CZ / 2)
   const text = extras.text || ((name) => name)
@@ -2510,7 +2519,9 @@ export function buildWorld(data, extras = {}) {
   ground.onBeforeRender = () => {
     clock.value = globalThis.performance.now() / 1000
   }
-  group.add(ground, soilSkirt(data))
+  group.add(ground)
+  // A streamed tile (Chapter Zero) sits beside its neighbours: no outer skirt.
+  if (extras.skirt !== false) group.add(soilSkirt(data))
 
   // Segunda pasada: edificios. Un grupo cerrado y lleno de celdas de estructura
   // que no toca el borde del mapa es un edificio.
