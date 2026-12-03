@@ -263,6 +263,7 @@ module.exports = {
     TOWER: continent.TOWER,
     TOWER_DOOR: continent.TOWER_DOOR,
     ARRIVAL: continent.ARRIVAL,
+    COLOSSUS: continent.COLOSSUS,
     WAYSTONES: continent.WAYSTONES,
     GUIDES: continent.GUIDES,
     floorPlan: babel.floorPlan,

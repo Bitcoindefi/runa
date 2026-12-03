@@ -75,6 +75,11 @@ function translateCell(ch, inTower) {
   if (inTower) return ch === 'B' ? 'B' : '%'
   switch (ch) {
     case '.':
+    // Under the sleeping Colossus: snow; the statue itself is the Tripo model.
+    case '`':
+    case '^':
+    case '&':
+    case '$':
       return 's'
     case '-':
       return 'i'
@@ -106,7 +111,64 @@ function translateCell(ch, inTower) {
   }
 }
 
-const NPC_KINDS = { hermitana: 'priest', peregrino: 'villager', pescadora: 'resident' }
+const NPC_KINDS = {
+  hermitana: 'priest',
+  peregrino: 'villager',
+  pescadora: 'resident',
+  cantor: 'tavern'
+}
+
+// Chapter Zero's own Tripo models (scripts/chapter-zero/tripo-assets.json).
+// Each one replaces its procedural stand-in as soon as the GLB exists.
+const CREATURE_MODELS = {
+  lobo_boreal: 'lobo-boreal.glb',
+  centinela_runico: 'centinela-runico.glb',
+  voz_de_todas_las_lenguas: 'voz-de-las-lenguas.glb'
+}
+
+/** Scale a loaded model to a height, centre it and stand it on the ground. */
+function fit(object, height) {
+  object.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(object)
+  object.scale.multiplyScalar(height / Math.max(0.001, box.getSize(new THREE.Vector3()).y))
+  object.updateMatrixWorld(true)
+  const placed = new THREE.Box3().setFromObject(object)
+  const mid = placed.getCenter(new THREE.Vector3())
+  object.position.x -= mid.x
+  object.position.z -= mid.z
+  object.position.y -= placed.min.y
+  object.traverse((child) => {
+    if (child.isMesh) child.castShadow = true
+  })
+  return object
+}
+
+/** Loads each creature model once; later spawns clone the template. */
+function creatureModels(extras) {
+  const templates = new Map()
+  return (kind) => {
+    const file = CREATURE_MODELS[kind]
+    if (!file || !extras.glb) return null
+    if (!templates.has(kind)) {
+      templates.set(kind, null)
+      extras
+        .glb(file)
+        .then((object) => {
+          if (!object) return
+          const look = LOOKS[kind] || { size: 1 }
+          const holder = new THREE.Group()
+          holder.add(fit(object, look.shape === 'beast' ? 1.1 : 1.9 * look.size))
+          holder.traverse((child) => {
+            child.userData.shared = true
+          })
+          templates.set(kind, holder)
+        })
+        .catch(() => {})
+    }
+    const template = templates.get(kind)
+    return template ? template.clone(true) : null
+  }
+}
 
 // --- Creatures -------------------------------------------------------------
 
@@ -197,7 +259,8 @@ function creature(kind) {
 }
 
 /** Keeps one figure per awake creature and moves it toward its cell. */
-function actorLayer(group, toWorld, text) {
+function actorLayer(group, toWorld, text, extras = {}) {
+  const model = creatureModels(extras)
   const live = new Map()
   const red = new THREE.Color(0xff3020)
   return {
@@ -208,6 +271,13 @@ function actorLayer(group, toWorld, text) {
         let entry = live.get(actor.id)
         if (!entry) {
           entry = creature(actor.kind)
+          // The Tripo model, once it exists, takes the place of the primitives.
+          const tripo = model(actor.kind)
+          if (tripo) {
+            entry.body.visible = false
+            entry.body = tripo
+            entry.root.add(tripo)
+          }
           const at = toWorld(actor.x, actor.y)
           entry.root.position.copy(at)
           if (actor.guardian) {
@@ -248,15 +318,15 @@ function actorLayer(group, toWorld, text) {
   }
 }
 
+/** Free what this module made; stop at anything shared with the GLB cache. */
 function dispose(node) {
-  node.traverse((child) => {
-    if (child.userData && child.userData.shared) return
-    if (child.geometry) child.geometry.dispose()
-    for (const m of child.material ? [child.material].flat() : []) {
-      if (m.map) m.map.dispose()
-      m.dispose()
-    }
-  })
+  if (node.userData && node.userData.shared) return
+  if (node.geometry) node.geometry.dispose()
+  for (const m of node.material ? [node.material].flat() : []) {
+    if (m.map) m.map.dispose()
+    m.dispose()
+  }
+  for (const child of node.children) dispose(child)
 }
 
 // --- The tower of Babel -----------------------------------------------------
@@ -411,7 +481,7 @@ export function buildHyperborea(juego, opts = {}) {
     for (const stone of WAYSTONES) {
       if (stone.x < tx * TILE_W || stone.x >= (tx + 1) * TILE_W) continue
       if (stone.y < ty * TILE_H || stone.y >= (ty + 1) * TILE_H) continue
-      const pillar = runestone()
+      const pillar = runestone(tx + ',' + ty)
       const p = toWorld(stone.x, stone.y - 1)
       pillar.position.set(p.x - built.group.position.x, 0, p.z - built.group.position.z)
       built.group.add(pillar)
@@ -425,6 +495,10 @@ export function buildHyperborea(juego, opts = {}) {
 
   function runestone() {
     const stone = new THREE.Group()
+    if (stoneTemplate) {
+      stone.add(stoneTemplate.clone(true))
+      return stone
+    }
     const rock = new THREE.Mesh(
       new THREE.BoxGeometry(0.9, 3, 0.6),
       new THREE.MeshStandardMaterial({ color: 0x7c858c, roughness: 0.9, flatShading: true })
@@ -438,6 +512,33 @@ export function buildHyperborea(juego, opts = {}) {
     rune.position.set(0, 1.7, 0.31)
     stone.add(rock, rune)
     return stone
+  }
+
+  // Tripo models of the waystone and the gate, when they exist.
+  let stoneTemplate = null
+  if (extras.glb) {
+    extras
+      .glb('piedra-de-paso.glb')
+      .then((object) => {
+        if (!object) return
+        stoneTemplate = fit(object, 3.4)
+        stoneTemplate.traverse((child) => {
+          child.userData.shared = true
+        })
+      })
+      .catch(() => {})
+    extras
+      .glb('puerta-boreal.glb')
+      .then((object) => {
+        if (!object) return
+        const gate = new THREE.Group()
+        gate.add(fit(object, 7))
+        object.userData.shared = true
+        const at = toWorld(ARRIVAL.x, ARRIVAL.y - 1)
+        gate.position.set(at.x, 0, at.z)
+        group.add(gate)
+      })
+      .catch(() => {})
   }
 
   // The arrival portal: a ring of light where the boreal gate opens.
@@ -500,7 +601,45 @@ export function buildHyperborea(juego, opts = {}) {
   )
   group.add(snow)
 
-  const actors = actorLayer(group, toWorld, text)
+  const actors = actorLayer(group, toWorld, text, extras)
+
+  // The sleeping Colossus: the São Paulo Tripo model, reused and frozen.
+  const { COLOSSUS } = cz
+  const frozen = []
+  if (COLOSSUS && extras.glb) {
+    const at = toWorld(COLOSSUS.x + COLOSSUS.width / 2, COLOSSUS.y + COLOSSUS.height / 2)
+    extras
+      .glb('coloso.glb')
+      .then((object) => {
+        if (!object) return
+        fit(object, 13)
+        const ice = new THREE.Color(0x9fd6f2)
+        object.traverse((child) => {
+          if (!child.isMesh) return
+          child.material = [child.material].flat().map((m) => {
+            const icy = m.clone()
+            // The texture stays (it is Tripo's work); the tint and glow turn it to ice.
+            if (icy.color) icy.color.copy(ice)
+            if (icy.emissive) icy.emissive.setHex(0x2a5a70)
+            icy.roughness = 0.25
+            icy.metalness = 0.05
+            frozen.push(icy)
+            return icy
+          })
+          if (child.material.length === 1) child.material = child.material[0]
+        })
+        const statue = new THREE.Group()
+        statue.add(object)
+        statue.position.set(at.x, 0, at.z)
+        statue.rotation.y = -Math.PI / 3
+        const tag = label(text('el coloso dormido'), '#bfe3f2')
+        tag.position.set(at.x, 15, at.z)
+        // The geometry belongs to the GLB cache; only the icy materials are ours.
+        object.userData.shared = true
+        group.add(statue, tag)
+      })
+      .catch(() => {})
+  }
 
   // A golden arrow at the hero's feet points to the tower while it is far: the
   // 2.5D camera looks down, so the horizon cannot do that job.
@@ -600,6 +739,7 @@ export function buildHyperborea(juego, opts = {}) {
       dispose(tower)
       dispose(portal)
       dispose(arrow)
+      for (const m of frozen) m.dispose()
       flakeGeo.dispose()
       snow.material.dispose()
       if (camera && saved.far) {
@@ -689,7 +829,7 @@ export function buildBabel(juego, floor, opts = {}) {
     },
     extras
   )
-  const actors = actorLayer(built.group, built.toWorld, text)
+  const actors = actorLayer(built.group, built.toWorld, text, extras)
   const title = label(text(`babel ${floor}/7: ${plan.name}`), '#ffd36a')
   const mid = built.toWorld(plan.width / 2, plan.height / 2)
   title.position.set(mid.x, 9, built.toWorld(0, 0).z - 2)

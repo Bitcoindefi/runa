@@ -78,6 +78,11 @@ Existing files only gained hooks:
 - Browser: the existing 2.5D renderer draws each 64 x 64 m tile of the continent; snow and ice became new ground kinds; the camera looks down, so an arrow at the hero's feet points to the tower.
 - Translation fix: the engine translates by fragments, so new sentences were mixed ("piedra **of** paso"). All new text now has exact English entries.
 
+### 2026-12-03 — Reuse while the new models are pending
+
+- No new Tripo model could be generated from the development session (no API access there). The level now loads Chapter Zero's own models by file name as soon as they exist (`babel.glb`, `lobo-boreal.glb`, `centinela-runico.glb`, `voz-de-las-lenguas.glb`, `piedra-de-paso.glb`, `puerta-boreal.glb`), replacing the procedural stand-ins.
+- Meanwhile the São Paulo Colossus was reused as a frozen statue on the critical path, with a new character, Bran, who tells its story.
+
 ## Tripo usage
 
 See [TRIPO_EVIDENCE.md](TRIPO_EVIDENCE.md). The generation list is in
@@ -90,6 +95,7 @@ See [TRIPO_EVIDENCE.md](TRIPO_EVIDENCE.md). The generation list is in
 - **Browser page:** the 2.5D three.js page and its renderer (`scripts/tripo-mundo.js`), from `c70c01c`.
 - **Tripo tooling:** `scripts/tripo-generate.js` and `scripts/glb-to-ascii.py`, used unchanged.
 - **Tripo models from São Paulo:** kingdom landscape, stone Colossus, medieval hero, iron helmet.
+  In Hyperborea, **the sleeping Colossus** beside the road to the tower reuses the São Paulo Colossus: its GLB (`coloso.glb`) with an ice tint in the browser, and its existing 43x13 ASCII frame (`assets/ascii/coloso-field.json`) as the statue's shape in the terminal. It is reused content, not a new Tripo generation.
 - **Third-party:** three.js (MIT), model-viewer (Apache-2.0), esbuild, numpy, Prettier, brittle.
 
 ## AI tools
