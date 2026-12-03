@@ -1,44 +1,234 @@
 [
   {
     "name": "babel",
+    "group": "landmark",
     "role": "The tower of Babel: 3D landmark in the browser, turntable in the terminal",
-    "prompt": "a tall stepped ziggurat tower of Babel with seven terraces and a spiral ramp climbing around it, sun-dried mud brick, small blue shrine on the summit, ancient Mesopotamian style, low-poly game landmark, single isolated building",
+    "prompt": "a tall stepped ziggurat tower of Babel with seven terraces and a spiral ramp climbing around it, sun-dried mud brick, small blue shrine on the summit, ancient Mesopotamian style, stylized low-poly fantasy game prop, clean readable silhouette, single isolated object, no base",
     "faces": 5000,
     "ascii": ["64x22,40x10,28x5"]
   },
   {
-    "name": "voz-de-las-lenguas",
-    "role": "Final guardian of floor 7, the voice of all tongues",
-    "prompt": "a tall robed oracle figure made of pale light surrounded by floating ancient masks, Mesopotamian priest silhouette, single character, low-poly fantasy game boss",
-    "faces": 3000,
-    "ascii": ["64x22,40x10,28x5", "43x13"]
-  },
-  {
-    "name": "lobo-boreal",
-    "role": "Boreal wolf, the most common creature of Hyperborea",
-    "prompt": "a white arctic wolf standing, thick fur, single animal, low-poly game creature",
-    "faces": 3000,
-    "ascii": ["64x22,40x10,28x5"]
-  },
-  {
-    "name": "centinela-runico",
-    "role": "Rune sentinel guarding the roads around the tower",
-    "prompt": "a stone sentinel golem covered in glowing blue rune carvings, blocky body, single character, low-poly game enemy",
+    "name": "puerta-boreal",
+    "group": "prop",
+    "role": "The boreal gate between the volcanic ruins and Hyperborea",
+    "prompt": "an ancient stone portal arch with glowing frost runes and icicles, stylized low-poly fantasy game prop, clean readable silhouette, single isolated object, no base",
     "faces": 3000,
     "ascii": ["64x22,40x10,28x5"]
   },
   {
     "name": "piedra-de-paso",
+    "group": "prop",
     "role": "Waystone used for fast travel across the continent",
-    "prompt": "a tall standing runestone with one glowing carved rune, snow piled at its base, single prop, low-poly game asset",
+    "prompt": "a tall standing runestone with one glowing carved rune and snow piled at its base, stylized low-poly fantasy game prop, clean readable silhouette, single isolated object, no base",
     "faces": 2000,
     "ascii": ["64x22,40x10,28x5"]
   },
   {
-    "name": "puerta-boreal",
-    "role": "The boreal gate between the volcanic ruins and Hyperborea",
-    "prompt": "an ancient stone portal arch with glowing frost runes and icicles, single prop, low-poly game asset",
+    "name": "npc-ilse",
+    "group": "character",
+    "role": "Ilse, hermit of the arrival",
+    "prompt": "an old hermit woman of the far north in a white fur hooded cloak holding a tall staff with a blue rune crystal, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"],
+    "rig": {
+      "type": "biped",
+      "animations": ["preset:idle", "preset:walk"]
+    }
+  },
+  {
+    "name": "npc-oren",
+    "group": "character",
+    "role": "Oren, pilgrim of the tower",
+    "prompt": "a weary pilgrim man with a wide hat, long travel coat, backpack and walking stick, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"],
+    "rig": {
+      "type": "biped",
+      "animations": ["preset:idle", "preset:walk"]
+    }
+  },
+  {
+    "name": "npc-saga",
+    "group": "character",
+    "role": "Saga, fisher of the frozen lake",
+    "prompt": "an ice fisher woman in a thick knitted sweater and fur boots holding a fishing rod, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"],
+    "rig": {
+      "type": "biped",
+      "animations": ["preset:idle", "preset:walk"]
+    }
+  },
+  {
+    "name": "npc-nabu",
+    "group": "character",
+    "role": "Nabu, brick scribe of floor 1",
+    "prompt": "an ancient Mesopotamian scribe with a shaved head and a linen robe holding a clay tablet and a stylus, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"],
+    "rig": {
+      "type": "biped",
+      "animations": ["preset:idle", "preset:walk"]
+    }
+  },
+  {
+    "name": "npc-enhedu",
+    "group": "character",
+    "role": "Enhedu, interpreter of floor 3",
+    "prompt": "a Mesopotamian interpreter priestess in layered blue robes and a headdress holding several scrolls, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"],
+    "rig": {
+      "type": "biped",
+      "animations": ["preset:idle", "preset:walk"]
+    }
+  },
+  {
+    "name": "npc-tabni",
+    "group": "character",
+    "role": "Tabni, bronze smith of floor 6",
+    "prompt": "a Mesopotamian bronze smith woman with a leather apron, bronze bracelets and a hammer, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"],
+    "rig": {
+      "type": "biped",
+      "animations": ["preset:idle", "preset:walk"]
+    }
+  },
+  {
+    "name": "lobo-boreal",
+    "group": "monster",
+    "role": "Boreal wolf",
+    "prompt": "a white arctic wolf with thick fur, stylized low-poly fantasy game creature, clean readable silhouette, full body, single creature, no base",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"],
+    "rig": {
+      "type": "quadruped",
+      "animations": ["preset:quadruped:walk"]
+    }
+  },
+  {
+    "name": "fantasma-de-escarcha",
+    "group": "monster",
+    "role": "Frost phantom",
+    "prompt": "a floating hooded frost wraith made of translucent ice and snow with no legs, stylized low-poly fantasy game creature, clean readable silhouette, full body, single creature, no base",
     "faces": 3000,
     "ascii": ["64x22,40x10,28x5"]
+  },
+  {
+    "name": "centinela-runico",
+    "group": "monster",
+    "role": "Rune sentinel guarding the roads around the tower",
+    "prompt": "a stone sentinel golem covered in glowing blue rune carvings with a blocky body, stylized low-poly fantasy game creature, clean readable silhouette, full body, single creature, no base",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"],
+    "rig": {
+      "type": "biped",
+      "animations": ["preset:idle", "preset:walk", "preset:slash"]
+    }
+  },
+  {
+    "name": "albanil-maldito",
+    "group": "monster",
+    "role": "Cursed mason of the tower",
+    "prompt": "a cursed bricklayer made of cracked clay holding a trowel and a brick, stylized low-poly fantasy game creature, clean readable silhouette, full body, single creature, no base",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"],
+    "rig": {
+      "type": "biped",
+      "animations": ["preset:idle", "preset:walk", "preset:slash"]
+    }
+  },
+  {
+    "name": "eco",
+    "group": "monster",
+    "role": "Echo, a floating voice of the tower",
+    "prompt": "a floating orb of violet light with ancient letters orbiting it on thin rings, stylized low-poly fantasy game creature, clean readable silhouette, full body, single creature, no base",
+    "faces": 2000,
+    "ascii": ["64x22,40x10,28x5"]
+  },
+  {
+    "name": "guardian-1-capataz",
+    "group": "guardian",
+    "role": "Floor 1 guardian: brick foreman",
+    "prompt": "a huge Sumerian brick foreman in a kilt with brick shoulder armor holding a whip, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"],
+    "rig": {
+      "type": "biped",
+      "animations": ["preset:idle", "preset:walk", "preset:slash"]
+    }
+  },
+  {
+    "name": "guardian-2-betun",
+    "group": "guardian",
+    "role": "Floor 2 guardian: bitumen warden",
+    "prompt": "a tall warden woman in black bitumen tar armor holding a long ladle spear, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"],
+    "rig": {
+      "type": "biped",
+      "animations": ["preset:idle", "preset:walk", "preset:slash"]
+    }
+  },
+  {
+    "name": "guardian-3-heraldo",
+    "group": "guardian",
+    "role": "Floor 3 guardian: herald of tongues",
+    "prompt": "a herald in golden robes with a long trumpet surrounded by floating speech scrolls, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"],
+    "rig": {
+      "type": "biped",
+      "animations": ["preset:idle", "preset:walk", "preset:slash"]
+    }
+  },
+  {
+    "name": "guardian-4-jardinero",
+    "group": "guardian",
+    "role": "Floor 4 guardian: hanging gardener",
+    "prompt": "a gardener knight covered in hanging vines and leaves holding a bronze sickle, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"],
+    "rig": {
+      "type": "biped",
+      "animations": ["preset:idle", "preset:walk", "preset:slash"]
+    }
+  },
+  {
+    "name": "guardian-5-astrologo",
+    "group": "guardian",
+    "role": "Floor 5 guardian: Chaldean astrologer",
+    "prompt": "a Chaldean astrologer in a dark blue star-patterned robe and tall hat holding an astrolabe staff, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"],
+    "rig": {
+      "type": "biped",
+      "animations": ["preset:idle", "preset:walk", "preset:slash"]
+    }
+  },
+  {
+    "name": "guardian-6-portero",
+    "group": "guardian",
+    "role": "Floor 6 guardian: bronze doorkeeper",
+    "prompt": "a giant bronze doorkeeper automaton shaped like a heavy door with arms and legs, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"],
+    "rig": {
+      "type": "biped",
+      "animations": ["preset:idle", "preset:walk", "preset:slash"]
+    }
+  },
+  {
+    "name": "guardian-7-voz",
+    "group": "guardian",
+    "role": "Floor 7 guardian: the voice of all tongues",
+    "prompt": "a tall robed oracle made of pale golden light with many masks floating around its head, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5", "43x13"],
+    "rig": {
+      "type": "biped",
+      "animations": ["preset:idle", "preset:walk", "preset:slash"]
+    }
   }
 ]

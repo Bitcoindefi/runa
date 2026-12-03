@@ -117,13 +117,33 @@ const NPC_KINDS = {
   pescadora: 'resident'
 }
 
-// Chapter Zero's own Tripo models (scripts/chapter-zero/tripo-assets.json).
-// Each one replaces its procedural stand-in as soon as the GLB exists.
+// Chapter Zero's own Tripo models (scripts/chapter-zero/tripo-assets.json):
+// file and height in metres. Each one replaces its stand-in as soon as the GLB
+// is in assets/tripo; rigged ones play their Tripo animations.
 const CREATURE_MODELS = {
-  lobo_boreal: 'lobo-boreal.glb',
-  centinela_runico: 'centinela-runico.glb',
-  voz_de_todas_las_lenguas: 'voz-de-las-lenguas.glb'
+  lobo_boreal: ['lobo-boreal.glb', 1.2],
+  espectro_de_escarcha: ['fantasma-de-escarcha.glb', 2.2],
+  centinela_runico: ['centinela-runico.glb', 2.6],
+  albanil_maldito: ['albanil-maldito.glb', 1.9],
+  eco: ['eco.glb', 1.3],
+  capataz_de_ladrillo: ['guardian-1-capataz.glb', 3],
+  guardiana_del_betun: ['guardian-2-betun.glb', 3],
+  heraldo_de_las_lenguas: ['guardian-3-heraldo.glb', 3.2],
+  jardinero_colgante: ['guardian-4-jardinero.glb', 3.2],
+  astrologo_caldeo: ['guardian-5-astrologo.glb', 3.2],
+  portero_de_bronce: ['guardian-6-portero.glb', 3.8],
+  voz_de_todas_las_lenguas: ['guardian-7-voz.glb', 4.2]
 }
+const NPC_MODELS = {
+  hermitana: 'npc-ilse.glb',
+  peregrino: 'npc-oren.glb',
+  pescadora: 'npc-saga.glb',
+  nabu: 'npc-nabu.glb',
+  enhedu: 'npc-enhedu.glb',
+  tabni: 'npc-tabni.glb'
+}
+// Tripo models face +x; the figures here face +z.
+const FACING = -Math.PI / 2
 
 /** Scale a loaded model to a height, centre it and stand it on the ground. */
 function fit(object, height) {
@@ -142,30 +162,99 @@ function fit(object, height) {
   return object
 }
 
-/** Loads each creature model once; later spawns clone the template. */
-function creatureModels(extras) {
-  const templates = new Map()
-  return (kind) => {
-    const file = CREATURE_MODELS[kind]
-    if (!file || !extras.glb) return null
-    if (!templates.has(kind)) {
-      templates.set(kind, null)
-      extras
-        .glb(file)
-        .then((object) => {
-          if (!object) return
-          const look = LOOKS[kind] || { size: 1 }
-          const holder = new THREE.Group()
-          holder.add(fit(object, look.shape === 'beast' ? 1.1 : 1.9 * look.size))
-          holder.traverse((child) => {
-            child.userData.shared = true
-          })
-          templates.set(kind, holder)
-        })
-        .catch(() => {})
+/** Whether the page has this model; without the hint, ask and find out. */
+function available(extras, file) {
+  return typeof extras.has === 'function' ? extras.has(file) : !!extras.glb
+}
+
+/**
+ * One instance of a model, rigged when the page can load rigs: a holder turned
+ * to face +z, and the animation clips that came with it.
+ */
+function loadModel(extras, file, height) {
+  if (!available(extras, file)) return Promise.resolve(null)
+  const load = extras.rig
+    ? extras.rig(file)
+    : extras.glb
+      ? extras.glb(file).then((object) => object && { object, clips: [] })
+      : Promise.resolve(null)
+  return load
+    .then((loaded) => {
+      if (!loaded || !loaded.object) return null
+      const holder = new THREE.Group()
+      const turn = new THREE.Group()
+      turn.rotation.y = FACING
+      turn.add(loaded.object)
+      holder.add(turn)
+      fit(holder, height)
+      // Geometry and materials belong to the page's GLB cache.
+      loaded.object.userData.shared = true
+      return { object: holder, clips: loaded.clips || [], rigged: loaded.object }
+    })
+    .catch(() => null)
+}
+
+/** Plays idle, walk or attack from whatever clips Tripo's retarget produced. */
+function animator(model) {
+  if (!model || !model.clips.length) return null
+  const mixer = new THREE.AnimationMixer(model.rigged)
+  const find = (pattern) => model.clips.find((clip) => pattern.test(clip.name))
+  const clips = {
+    idle: find(/idle|stand|wait/i) || model.clips[0],
+    walk: find(/walk|march|run/i),
+    attack: find(/slash|attack|shoot|hit/i)
+  }
+  let current = null
+  return {
+    play(state) {
+      const clip = clips[state] || clips.idle
+      if (!clip || clip === current) return
+      const next = mixer.clipAction(clip)
+      next.reset().setEffectiveWeight(1).fadeIn(0.2).play()
+      if (current) mixer.clipAction(current).fadeOut(0.2)
+      current = clip
+    },
+    update(dt) {
+      mixer.update(dt)
+    },
+    stop() {
+      mixer.stopAllAction()
     }
-    const template = templates.get(kind)
-    return template ? template.clone(true) : null
+  }
+}
+
+/** Characters as rigged Tripo models, standing at their cell and breathing idle. */
+function npcLayer(group, toWorld, text, extras, list) {
+  const shown = []
+  for (const npc of list) {
+    const file = NPC_MODELS[npc.id]
+    if (!file || !available(extras, file)) continue
+    loadModel(extras, file, 1.85).then((model) => {
+      if (!model) return
+      const at = toWorld(npc.x, npc.y)
+      model.object.position.set(at.x, 0, at.z)
+      const tag = label(text(npc.name), '#e0c060')
+      tag.position.set(0, 2.4, 0)
+      model.object.add(tag)
+      group.add(model.object)
+      const anim = animator(model)
+      if (anim) anim.play('idle')
+      shown.push({ model, anim })
+    })
+  }
+  return {
+    /** Ids drawn as models, so the renderer skips their sprite. */
+    has: (id) => !!NPC_MODELS[id] && available(extras, NPC_MODELS[id]),
+    update(dt) {
+      for (const entry of shown) if (entry.anim) entry.anim.update(dt)
+    },
+    dispose() {
+      for (const entry of shown) {
+        if (entry.anim) entry.anim.stop()
+        group.remove(entry.model.object)
+        dispose(entry.model.object)
+      }
+    }
   }
 }
 
@@ -259,23 +348,30 @@ function creature(kind) {
 
 /** Keeps one figure per awake creature and moves it toward its cell. */
 function actorLayer(group, toWorld, text, extras = {}) {
-  const model = creatureModels(extras)
+  let last = null
   const live = new Map()
   const red = new THREE.Color(0xff3020)
   return {
     sync(list, time) {
+      const dt = last === null ? 0 : Math.min(0.1, Math.max(0, time - last))
+      last = time
       const seen = new Set()
       for (const actor of list || []) {
         seen.add(actor.id)
         let entry = live.get(actor.id)
         if (!entry) {
           entry = creature(actor.kind)
-          // The Tripo model, once it exists, takes the place of the primitives.
-          const tripo = model(actor.kind)
-          if (tripo) {
-            entry.body.visible = false
-            entry.body = tripo
-            entry.root.add(tripo)
+          // The Tripo model, once it loads, takes the place of the primitives.
+          const spec = CREATURE_MODELS[actor.kind]
+          if (spec) {
+            const pending = entry
+            loadModel(extras, spec[0], spec[1]).then((model) => {
+              if (!model || pending.gone) return
+              pending.body.visible = false
+              pending.body = model.object
+              pending.anim = animator(model)
+              pending.root.add(model.object)
+            })
           }
           const at = toWorld(actor.x, actor.y)
           entry.root.position.copy(at)
@@ -291,6 +387,11 @@ function actorLayer(group, toWorld, text, extras = {}) {
         const from = entry.root.position
         const dx = target.x - from.x
         const dz = target.z - from.z
+        if (entry.anim) {
+          const moving = Math.abs(dx) + Math.abs(dz) > 0.08
+          entry.anim.play(actor.fighting ? 'attack' : moving ? 'walk' : 'idle')
+          entry.anim.update(dt)
+        }
         if (Math.abs(dx) + Math.abs(dz) > 0.01) entry.root.rotation.y = Math.atan2(dx, dz)
         from.x += dx * 0.18
         from.z += dz * 0.18
@@ -305,6 +406,8 @@ function actorLayer(group, toWorld, text, extras = {}) {
       }
       for (const [id, entry] of live) {
         if (seen.has(id)) continue
+        entry.gone = true
+        if (entry.anim) entry.anim.stop()
         group.remove(entry.root)
         dispose(entry.root)
         live.delete(id)
@@ -423,6 +526,8 @@ export function buildHyperborea(juego, opts = {}) {
   const toWorld = (x, y) => new THREE.Vector3(x * CX + CX / 2, 0, y * CZ + CZ / 2)
   const tiles = new Map()
   const queue = []
+  // Characters with a Tripo model are drawn rigged; the rest stay sprites.
+  const people = npcLayer(group, toWorld, text, extras, GUIDES)
   const towerBox = {
     x0: TOWER.x - TOWER.halfW,
     x1: TOWER.x + TOWER.halfW,
@@ -445,7 +550,7 @@ export function buildHyperborea(juego, opts = {}) {
       return out
     })
     const npcs = GUIDES.filter(
-      (g) => g.x >= x0 && g.x < x0 + TILE_W && g.y >= y0 && g.y < y0 + TILE_H
+      (g) => g.x >= x0 && g.x < x0 + TILE_W && g.y >= y0 && g.y < y0 + TILE_H && !people.has(g.id)
     ).map((g) => ({
       id: g.id,
       name: g.name,
@@ -601,6 +706,7 @@ export function buildHyperborea(juego, opts = {}) {
   group.add(snow)
 
   const actors = actorLayer(group, toWorld, text, extras)
+  let clock = null
 
   // The sleeping Colossus: the São Paulo Tripo model, reused and frozen.
   const { COLOSSUS } = cz
@@ -706,6 +812,9 @@ export function buildHyperborea(juego, opts = {}) {
     follow,
     actors: (list, time) => actors.sync(list, time),
     update(time) {
+      const dt = clock === null ? 0 : Math.min(0.1, Math.max(0, time - clock))
+      clock = time
+      people.update(dt)
       // One tile per frame keeps walking smooth while the ring fills in.
       if (queue.length) buildTile(...queue.shift().split(',').map(Number))
       for (const built of tiles.values()) if (built.update) built.update(time)
@@ -735,6 +844,7 @@ export function buildHyperborea(juego, opts = {}) {
       for (const built of tiles.values()) built.dispose()
       tiles.clear()
       actors.dispose()
+      people.dispose()
       dispose(tower)
       dispose(portal)
       dispose(arrow)
@@ -809,6 +919,8 @@ export function buildBabel(juego, floor, opts = {}) {
   const plan = juego.chapterZero.floorPlan(floor)
   const extras = opts.extras || {}
   const text = extras.text || ((name) => name)
+  const dwellers = plan.dweller ? [plan.dweller] : []
+  const modelled = dwellers.filter((d) => NPC_MODELS[d.id] && available(extras, NPC_MODELS[d.id]))
   const built = buildWorld(
     {
       id: 'babel',
@@ -823,12 +935,25 @@ export function buildBabel(juego, floor, opts = {}) {
           .join('')
       ),
       tiles: BABEL_TILES,
-      npcs: [],
+      // Dwellers without their Tripo model yet are drawn as sprites.
+      npcs: dwellers
+        .filter((d) => !modelled.includes(d))
+        .map((d) => ({
+          id: d.id,
+          name: d.name,
+          role: d.role,
+          line: d.line,
+          kind: 'priest',
+          x: d.x,
+          y: d.y
+        })),
       ...BABEL_LOOK
     },
     extras
   )
   const actors = actorLayer(built.group, built.toWorld, text, extras)
+  const people = npcLayer(built.group, built.toWorld, text, extras, modelled)
+  let clock = null
   const title = label(text(`babel ${floor}/7: ${plan.name}`), '#ffd36a')
   const mid = built.toWorld(plan.width / 2, plan.height / 2)
   title.position.set(mid.x, 9, built.toWorld(0, 0).z - 2)
@@ -838,8 +963,15 @@ export function buildBabel(juego, floor, opts = {}) {
     chapterZero: true,
     follow() {},
     actors: (list, time) => actors.sync(list, time),
+    update(time) {
+      const dt = clock === null ? 0 : Math.min(0.1, Math.max(0, time - clock))
+      clock = time
+      people.update(dt)
+      if (built.update) built.update(time)
+    },
     dispose() {
       actors.dispose()
+      people.dispose()
       built.dispose()
     }
   }

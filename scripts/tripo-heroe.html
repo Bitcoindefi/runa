@@ -1748,7 +1748,10 @@
           const extras = {
             figure,
             text: shown.text,
-            glb: (file) => (models.has(file) ? loadGlb(file) : Promise.resolve(null))
+            glb: (file) => (models.has(file) ? loadGlb(file) : Promise.resolve(null)),
+            // Chapter Zero: rigged Tripo models with their animation clips.
+            rig: (file) => (models.has(file) ? loadRig(file) : Promise.resolve(null)),
+            has: (file) => models.has(file)
           }
           built =
             at.map === 'hyperborea'

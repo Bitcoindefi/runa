@@ -83,6 +83,14 @@ Existing files only gained hooks:
 - No new Tripo model could be generated from the development session (no API access there). The level now loads Chapter Zero's own models by file name as soon as they exist (`babel.glb`, `lobo-boreal.glb`, `centinela-runico.glb`, `voz-de-las-lenguas.glb`, `piedra-de-paso.glb`, `puerta-boreal.glb`), replacing the procedural stand-ins.
 - Meanwhile the São Paulo Colossus was reused as a frozen statue on the critical path.
 
+### 2026-12-03 — Rigged Tripo characters, monsters and guardians
+
+- Characters must be real rigged 3D models, not flat sprites. The Tripo list grew to 21 models: 6 characters (three in Hyperborea, three living inside the tower), 5 monsters, the 7 floor guardians, the tower, the waystone and the boreal gate.
+- The batch script now rigs and animates with Tripo's own API (rig check, auto rig, preset retarget: idle, walk, slash; walk for the wolf) and records every task.
+- The browser plays those clips: idle when still, walk when moving, attack in combat. Until a model exists its stand-in remains.
+- Three people now live in the tower and talk with E: Nabu the brick scribe (floor 1), Enhedu the interpreter (floor 3) and Tabni the bronze smith (floor 6).
+- The pipeline was tested end to end against a local fake of the Tripo API; no fake output was kept.
+
 ## Tripo usage
 
 See [TRIPO_EVIDENCE.md](TRIPO_EVIDENCE.md). The generation list is in
