@@ -413,6 +413,49 @@ test('juego: Sira abre la herreria, mejora, templa y desguaza con teclas', (t) =
   t.is(game.player.forge.sword.plus, 4, 'Theryn llega a +4')
 })
 
+test('juego: Enter en Templar sin t hace el temple que muestra la pestana', (t) => {
+  const game = new Runa({ presence: false })
+  game.update({ type: 'resize', width: 110, height: 34 })
+  startGame(game)
+  game.player.xp = xpFor(5)
+  game.player.gold = 500
+  game.player.gainMats({ bone: 9, iron: 9, steel: 9 })
+  game.player.items.add('sword')
+  atSmith(game, 'city', 'sira')
+  press(game, 'right')
+  t.is(estado.live(game).smithy.tab, 'templar')
+
+  // La daga va primero: la pestana propone pesada (rapida no se puede).
+  const dagger = estado.live(game).smithy.temper
+  t.is(dagger, 'pesada')
+  press(game, 'enter')
+  t.is(game.player.forge.dagger.temper, dagger, 'Enter sin t hace el temple propuesto')
+
+  // La espada ya rapida: la pestana propone otro y Enter hace ese.
+  game.player.forge.sword = { plus: 0, temper: 'rapida' }
+  press(game, 'down')
+  t.is(game.smithyPick().item.id, 'sword')
+  const sword = estado.live(game).smithy.temper
+  t.ok(sword && sword !== 'rapida', 'propone uno distinto del que tiene')
+  const gold = game.player.gold
+  press(game, 'enter')
+  t.is(game.player.forge.sword.temper, sword)
+  t.ok(game.player.gold < gold, 'y lo cobra')
+})
+
+test('forja: el inventario muestra el ataque del campo, con pesada', (t) => {
+  const game = new Runa({ presence: false })
+  game.update({ type: 'resize', width: 110, height: 34 })
+  startGame(game)
+  game.player = rich()
+  game.player.temperItem('sword', 'pesada')
+  const field = game.duelStats(undefined, { field: true })
+  t.is(field.atk, 1 + game.player.item('sword').atk, 'los numeros del campo')
+  t.ok(field.atk > game.duelStats().atk, 'el duelo no cuenta pesada')
+  game.inventoryOpen = true
+  t.ok(game.view().includes(`ATAQUE ${field.atk}`), 'la pantalla dice lo del campo')
+})
+
 test('juego: la herreria no abre en el campo y el desafio muestra lo forjado', (t) => {
   const game = new Runa({ presence: false })
   startGame(game)

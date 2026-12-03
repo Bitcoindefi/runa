@@ -1401,9 +1401,27 @@
           box.textContent = 'Runa: ' + String(text).slice(0, 600)
           box.hidden = false
         }
-        box.addEventListener('click', () => (box.hidden = true))
+        let reload = false
+        box.addEventListener('click', () => (reload ? location.reload() : (box.hidden = true)))
         addEventListener('error', (event) =>
           window.runaFailure(event.error || event.message, event.filename)
+        )
+        // Si el modulo del juego o algo que importa no llega (una red mala en el
+        // celular), el navegador no tira un error de pagina: solo el evento error
+        // del <script>, que no burbujea y se ve en la captura. Sin esto la pagina
+        // queda sin menu y sin decir nada.
+        addEventListener(
+          'error',
+          (event) => {
+            const el = event.target
+            if (!el || el.tagName !== 'SCRIPT' || el.type !== 'module' || !box.hidden) return
+            box.textContent =
+              'Runa could not load (network). Tap here to reload. / ' +
+              'Runa no termino de cargar (red). Toca aca para recargar.'
+            box.hidden = false
+            reload = true
+          },
+          true
         )
         addEventListener('unhandledrejection', (event) => window.runaFailure(event.reason))
       })()
@@ -6953,6 +6971,9 @@
           // completar, cerrar y abrir la caja de dialogo).
           const talk = named === 'enter' || named === 'space'
           if (event.repeat && talk && (roaming || dialogue.open())) return
+          // En la herreria cada Enter paga una mejora o confirma un desguace:
+          // mantenerlo no repite.
+          if (event.repeat && st.overlay === 'smithy') return
           session.press(named)
           return
         }
@@ -6960,6 +6981,8 @@
           // Contra el Coloso, mantener F repite: la recarga del arma pone el ritmo.
           const holdF = key === 'f' && st.field === 'boss'
           if (event.repeat && !st.naming && !st.overlay && !holdF) return
+          // Ni mantener x en la herreria: la segunda x desguaza.
+          if (event.repeat && st.overlay === 'smithy') return
           // Mantener E al lado de un comerciante no cierra la tienda recien abierta.
           if (
             event.repeat &&
@@ -7779,7 +7802,12 @@
         const next = st.combat ? readout(st.fight) : null
         const fightActs = (st.combat && st.fight && st.fight.actions) || {}
         const potions = st.combat && st.fight ? st.fight.potions : st.potions
+        // En el celular la caja del NPC tapa la tienda o la herreria, y el
+        // primer toque solo la cierra (session.press): mientras tanto el boton
+        // grande se ve apagado, para que ese toque no parezca una compra fallida.
+        const boxUp = !!(st.overlay && dialogue.open() && dialogue.onTop())
         const key = [
+          boxUp,
           next ? next.state + next.n : '',
           Object.keys(fightActs).filter((act) => fightActs[act]),
           potions,
@@ -7874,7 +7902,8 @@
             // smithyButtons, que se prueba en test/forja.test.js.
             const buttons = smithy.buttons || {}
             const act = (b) => b && { ...b, label: L(b.label[0], b.label[1]) }
-            setAct('enter', act(buttons.enter))
+            const enter = act(buttons.enter)
+            setAct('enter', enter && boxUp ? { ...enter, hot: false, dim: true } : enter)
             setAct('t', act(buttons.t))
           } else {
             setAct('t', null)
@@ -7883,7 +7912,8 @@
               'enter',
               st.overlay !== 'inventory' && {
                 icon: 'check',
-                label: st.overlay === 'shop' ? L('Buy', 'Comprar') : L('OK', 'OK')
+                label: st.overlay === 'shop' ? L('Buy', 'Comprar') : L('OK', 'OK'),
+                dim: boxUp
               }
             )
           }
@@ -8842,10 +8872,16 @@
           // Una diagonal que quedo de caminar no es una tecla: espera al pulgar.
           if (dir.includes('-') || held) return
           session.press(dir)
-          padRepeat = setInterval(() => {
-            if (!session || paused || !inMenu()) return clearInterval(padRepeat)
-            session.press(dir)
-          }, 160)
+          // Como la repeticion del teclado: una espera larga antes de repetir,
+          // para que un empujon corto mueva una sola fila o pestana. El mismo
+          // numero sirve para la espera y la repeticion (clearInterval borra
+          // las dos).
+          padRepeat = setTimeout(() => {
+            padRepeat = setInterval(() => {
+              if (!session || paused || !inMenu()) return clearInterval(padRepeat)
+              session.press(dir)
+            }, 160)
+          }, 380)
           return
         }
         fingersNow().set(stickId, dir)

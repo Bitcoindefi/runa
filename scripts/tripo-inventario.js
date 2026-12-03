@@ -1224,7 +1224,8 @@ function read(runa, st) {
       : null
   }
   const selected = list[cursor] || null
-  const totals = runa.duelStats()
+  // Los del campo, como el inventario de la terminal: ahi cuentan rapida y pesada.
+  const totals = runa.duelStats(undefined, { field: true })
   const log = Array.isArray(runa.log) ? runa.log : []
   return {
     home,

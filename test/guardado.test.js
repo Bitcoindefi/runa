@@ -343,6 +343,90 @@ test('una partida importada o nueva de otro heroe no la pisa la pestana que juga
   }
 })
 
+test('una partida nueva con el mismo nombre tampoco se pisa: cada una trae su heroId', (t) => {
+  const dir = scratch()
+  try {
+    const tabA = new Runa({ presence: false, saves: new SaveStore(dir) })
+    startGame(tabA, 'Ada')
+    t.ok(tabA.heroId, 'la partida nueva tiene su heroId')
+    for (let i = 0; i < 5; i++) t.ok(tabA.saveCurrent())
+    t.is(onDisk(dir).heroId, tabA.heroId, 'y va en la ficha')
+
+    // Se borran los datos del sitio y otra pestana empieza otra Ada.
+    fs.unlinkSync(path.join(dir, 'slot-1.json'))
+    fs.unlinkSync(backupPath(dir, 1))
+    const tabB = new Runa({ presence: false, saves: new SaveStore(dir) })
+    startGame(tabB, 'Ada')
+    tabB.player.gold = 3
+    t.ok(tabB.saveCurrent())
+    t.ok(onDisk(dir).revision < 5, 'la revision volvio a empezar')
+    t.not(tabB.heroId, tabA.heroId)
+
+    tabA.player.gold = 504
+    t.absent(tabA.saveCurrent(), 'la pestana A no la pisa')
+    t.ok(tabA.saveLocked)
+    t.is(onDisk(dir).player.gold, 3, 'queda la Ada nueva')
+
+    // Cargar la ranura trae el heroId: los guardados siguen siendo de esa Ada.
+    const again = new Runa({ presence: false, saves: new SaveStore(dir) })
+    t.ok(again.loadSlot(1))
+    t.is(again.heroId, tabB.heroId)
+    t.ok(again.saveCurrent())
+    t.is(onDisk(dir).heroId, tabB.heroId)
+  } finally {
+    cleanup(dir)
+  }
+})
+
+test('la pagina v5 que empieza otro heroe en la ranura no se tapa con la copia', (t) => {
+  const dir = scratch()
+  try {
+    const game = new Runa({ presence: false, saves: new SaveStore(dir) })
+    startGame(game, 'Ada')
+    game.player.gold = 900
+    t.ok(game.saveCurrent())
+
+    // La v5 empieza a Bruno en la misma ranura: version 5, sin revision ni heroId.
+    const bruno = { ...onDisk(dir), name: 'Bruno' }
+    delete bruno.heroId
+    oldPageSave(dir, 1, bruno, 40)
+
+    const listed = new SaveStore(dir).list()[0]
+    t.is(listed.name, 'Bruno', 'el menu muestra al heroe nuevo')
+    t.absent(listed.restored)
+    t.is(listed.overwritten, true)
+
+    const again = new Runa({ presence: false, saves: new SaveStore(dir) })
+    t.ok(again.loadSlot(1))
+    t.is(again.name, 'Bruno')
+    t.is(again.player.gold, 40)
+    const notice = again.log.find((line) => line.includes('partida nueva en esta ranura'))
+    t.ok(notice, 'el aviso dice que es otra partida')
+    t.ok(withLanguage('en', () => tr(notice)).includes('started a new game in this slot'))
+    t.absent(again.log.some((line) => line.includes('version vieja del juego')))
+    const aside = JSON.parse(fs.readFileSync(asidePath(dir, 1), 'utf8'))
+    t.is(aside.name, 'Ada', 'Ada queda aparte')
+    t.is(aside.player.gold, 900)
+
+    // El mismo heroe (Ada) guardado por la v5 si se recupera, como siempre.
+    const same = scratch()
+    try {
+      const ada = new Runa({ presence: false, saves: new SaveStore(same) })
+      startGame(ada, 'Ada')
+      ada.player.gold = 900
+      t.ok(ada.saveCurrent())
+      const old = { ...onDisk(same) }
+      delete old.heroId
+      oldPageSave(same, 1, old, 40)
+      t.is(new SaveStore(same).list()[0].restored, true, 'sin heroId vale el nombre')
+    } finally {
+      cleanup(same)
+    }
+  } finally {
+    cleanup(dir)
+  }
+})
+
 test('el oro o la experiencia infinitos de una ficha editada valen cero', (t) => {
   const player = Player.fromJSON(
     JSON.parse('{"version": ' + SAVE_VERSION + ', "gold": 1e999, "xp": 1e999}')
