@@ -668,3 +668,77 @@ Original prompt: arreglar la escala: los NPC y el jugador son gigantes, tapan el
   todos los habitantes de la capital.
 - Resultado final: 140/140 pruebas, 1309/1309 aserciones y smoke de mapas limpio.
 - TODO: ninguno para esta primera ampliacion de habitantes ambientales.
+
+## Modo historia del rey
+
+- El rey Aldren entrega tres misiones encadenadas desde el salon del trono:
+  `la prueba del rey` (3 mosquitos), `la horda barbara` (2 saqueadores) y
+  `el despertar del Coloso` (3 golpes al Coloso).
+- Hablarle de nuevo muestra el progreso, paga oro y experiencia una sola vez y
+  entrega el capitulo siguiente; despues del ultimo dice un epilogo.
+- Las misiones pasan a `lib/quests.js` como datos: quien las da, objetivo,
+  textos y cadena. La de sir Cedric conserva sus textos, su guardado y su pago.
+- Saqueadores y Coloso no reaparecen: lo que una partida ya vencio antes de
+  aceptar el capitulo se acredita y la historia no se traba.
+- La ficha suma una fila para el capitulo y la pagina recibe `story` en el
+  estado en vivo; contrato en `docs/story.md` y textos en `lib/locales/en.json`.
+- Partidas sin claves de historia cargan con la historia sin empezar.
+- Resultado final: 154/154 pruebas, 1551/1551 aserciones y lint limpio. Las 11
+  pruebas nuevas estan en `test/story.test.js`.
+
+## Revision del modo historia
+
+- Las partidas de RUNA que todavia no hablaron con el rey, incluidas las
+  guardadas antes de la historia, leen `el rey Aldren te espera en el castillo`
+  al cargar, no solo al empezar.
+- Una charla con el rey cabe en las cuatro lineas del registro de la pagina:
+  los capitulos que ya estaban cumplidos al entregarlos se pagan en el acto,
+  sin anunciarse, y todo el pago va en una sola linea.
+- Fuera las claves de una palabra (`elimina`, `derrota`, `asesta`, `rey:`):
+  las nuevas llevan contexto y `story` ya no trae `goal`; el rastreador usa
+  `label` con `progress/count`. En ingles los golpes son `Colossus hits`.
+- Pruebas nuevas: un saqueador muerto antes del capitulo 2 no cuenta, un `F`
+  que no llega tampoco, y el campamento se recorre entero hasta salir por `U`.
+- Sin la rama inalcanzable de campamento en `questSupply`; `docs/story.md`
+  anota que el capitulo 3 lee el Coloso de la ranura hasta que exista el estado
+  global de `docs/world-boss.md`.
+- Resultado final: 154/154 pruebas, 1584/1584 aserciones y lint limpio.
+- TODO: que la pagina muestre `story` como rastreador (area de Codex).
+
+## Duelos en red: desconexiones y salida del Coliseo
+
+- Bug 1: al desconectarse alguien en pleno duelo, los dos se anotaban la
+  victoria. `dropPresence` rendia al rival (el que se iba ganaba) y el que se
+  quedaba hacia lo mismo al oir el silencio.
+- Ahora irse a proposito concede: el que deja la sala pierde y lo avisa, y el
+  que se queda gana. El silencio, que en un corte de red escuchan los dos
+  lados, termina el duelo sin ganador.
+- Bug 2: el invitado podia quedar encerrado con la salida `Q` bloqueada. Las
+  causas: la cola de 20 mensajes tiraba pasos, un hueco en la numeracion
+  congelaba al invitado para siempre, nadie leia el `result` del host y el
+  accept no era atomico (el retador podia no entrar y no avisaba).
+- Cola de duelo de 512, hueco detectado como anulacion, `result` del host o de
+  un rival que concede, accept despues de entrar, `decline` que anula un duelo
+  en curso y un plazo de 45 ticks sin pasos para el invitado.
+- Pruebas: 13 regresiones nuevas en `test/net.test.js`; 12 fallan con el
+  codigo anterior (la decimotercera cuida que un invitado no se declare
+  ganador). Resultado: 156/156 pruebas y 1427/1427 aserciones (antes 143 y
+  1362), lint limpio.
+
+## Coliseo en linea: una pagina congelada ya no corta el duelo
+
+- Probado contra playruna.vercel.app recien publicado, un duelo se corto apenas
+  los dos entraron al Coliseo (la corrida siguiente paso). Causa probable: la
+  presencia daba por ido a un peer callado 3 s, y una pagina que arma el
+  Coliseo con la red lenta (o un telefono que cambia de app) puede quedarse
+  mas que eso sin latir.
+- `Presence` acepta `goneMs`; la de WebRTC usa 10 s y la terminal sigue con
+  3 s. Una pestana cerrada no espera eso (Trystero avisa con `onPeerLeave`);
+  un navegador muerto si: en la corrida 3 el que se queda sale en 11 s en vez
+  de 5.
+- El plazo del invitado sin pasos del host sale de la misma ventana
+  (`duelSilenceTicks`): 45 ticks en la terminal, 150 en la pagina.
+- `prueba-arena.mjs` suma la corrida 4: cada pagina se congela 5 s en pleno
+  duelo. Con la ventana de 3 s fallan los dos chequeos; con 10 s el duelo
+  sigue. Tambien acepta `--url` para correr contra el sitio publicado.
+- Resultado: 173/173 pruebas, lint limpio y las 4 corridas de dos navegadores.

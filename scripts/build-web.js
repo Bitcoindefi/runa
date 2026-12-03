@@ -1,0 +1,212 @@
+#!/usr/bin/env node
+'use strict'
+
+// Arma el sitio estatico de Runa en 2.5D, para GitHub Pages: la pagina con el
+// juego entero (scripts/build-juego.js lo empaqueta) y el recorrido 3D, la
+// galeria, los mapas del juego en JSON, three.js y los GLB de Tripo. Todo sale
+// de las mismas piezas que sirve el visor, asi el sitio no se separa de lo que
+// se prueba local.
+//
+// Cada GLB de Tripo va tres veces: el original y las copias livianas de
+// scripts/glb-ligero.js, con texturas de 1024 px (computadoras) y de 512 px
+// (telefonos), en assets/tripo/1024/ y assets/tripo/512/. models.json dice la
+// version de cada copia; la pagina elige segun el equipo y, si una copia no
+// carga, vuelve al original. Hace falta gltf-transform en ../tools/gltf (ver
+// glb-ligero.js).
+//
+//   node scripts/tripo-viewer.js --fetch-lib   una vez, con wifi
+//   node scripts/build-web.js [carpeta]        por defecto out/web
+
+const fs = require('fs')
+const path = require('path')
+const viewer = require('./tripo-viewer.js')
+const { buildGame } = require('./build-juego.js')
+const { lighten } = require('./glb-ligero.js')
+
+const out = path.resolve(process.argv[2] || path.join(__dirname, '..', 'out', 'web'))
+
+function write(name, data) {
+  const file = path.join(out, name)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, data)
+}
+
+// En el sitio las dos paginas van en ingles y marcadas como publicadas (sin
+// visor: no hay terminal que seguir). La del juego ya esta en ingles; la galeria
+// se traduce aca, asi el primer cuadro y la vista previa de un link salen en
+// ingles antes de que cargue three.js.
+const ABOUT =
+  'Play Runa in your browser: the ASCII RPG with a 3D world. The hero, the helmet, ' +
+  'the Colossus and the kingdom are 3D models generated with Tripo.'
+const META = [
+  `<meta name="description" content="${ABOUT}" />`,
+  '<meta property="og:type" content="website" />',
+  '<meta property="og:title" content="Runa x Tripo" />',
+  `<meta property="og:description" content="${ABOUT}" />`
+].join('\n    ')
+const ENGLISH = {
+  'tripo-heroe.html': [
+    ['<html lang="en">', '<html lang="en" data-demo="1">'],
+    ['<title>Runa</title>', `<title>Runa x Tripo</title>\n    ${META}`]
+  ],
+  'tripo-viewer.html': [
+    ['<html lang="es">', '<html lang="en" data-demo="1">'],
+    ['<title>Runa / Tripo</title>', `<title>Runa x Tripo / models</title>\n    ${META}`],
+    ['Runa sigue en la terminal. Aca solo los GLB.</span>', "Runa's 3D models.</span>"]
+  ]
+}
+function page(file) {
+  let html = fs.readFileSync(file, 'utf8')
+  for (const [from, to] of ENGLISH[path.basename(file)]) {
+    if (!html.includes(from)) throw new Error(`${path.basename(file)} ya no tiene: ${from}`)
+    html = html.replace(from, to)
+  }
+  return html
+}
+
+const missing = Object.keys(viewer.LIBS).filter(
+  (name) => !fs.existsSync(path.join(viewer.VENDOR, name))
+)
+if (missing.length) {
+  console.error(`Faltan ${missing.join(', ')}: corre node scripts/tripo-viewer.js --fetch-lib`)
+  process.exit(1)
+}
+const models = viewer.listModels()
+if (!models.length) {
+  console.error('No hay GLB en assets/tripo: el sitio quedaria sin los modelos de Tripo.')
+  process.exit(1)
+}
+
+async function main() {
+  write('index.html', page(viewer.PAGES['/heroe']))
+  write('models.html', page(viewer.PAGES['/']))
+  // Los modulos de la pagina (viewer.MODULES): el mundo y sus partes, el titulo,
+  // los efectos, la pradera, el inventario y la vitrina.
+  for (const [name, file] of Object.entries(viewer.MODULES)) write(name, fs.readFileSync(file))
+  // El juego: lib/ empaquetado para el navegador, igual que lo sirve el visor.
+  const game = await buildGame(path.join(out, 'juego.js'))
+  // Las copias livianas se hacen (o se toman de out/tripo-ligero si ya estan)
+  // antes de la lista, que lleva la version de cada una.
+  const light = await lighten()
+  const listed = models.map((model) => {
+    const made = light.models[model.name]
+    if (!made) return model
+    const sets = {}
+    for (const size of light.sets) sets[size] = made.sets[size].hash
+    return { ...model, light: sets }
+  })
+  write('models.json', JSON.stringify(listed))
+  const ids = [...viewer.WORLD_MAPS, 'boss']
+  for (const id of ids) {
+    const data = viewer.worldMap(id)
+    if (!data) throw new Error(`no pude armar el mapa ${id}`)
+    write(`world/${id}.json`, JSON.stringify(data))
+  }
+  // La galeria pide model-viewer en la raiz; three.js va bajo vendor/.
+  for (const name of Object.keys(viewer.LIBS)) {
+    const dest = name === 'model-viewer.min.js' ? name : `vendor/${name}`
+    write(dest, fs.readFileSync(path.join(viewer.VENDOR, name)))
+  }
+  let lightBytes = 0
+  for (const model of models) {
+    write(`assets/tripo/${model.name}`, fs.readFileSync(path.join(viewer.MODELS, model.name)))
+    if (!light.models[model.name]) continue
+    for (const size of light.sets) {
+      const bytes = fs.readFileSync(path.join(light.out, String(size), model.name))
+      write(`assets/tripo/${size}/${model.name}`, bytes)
+      lightBytes += bytes.length
+    }
+  }
+  // Los NPC pintados de la vista 2.5D, un PNG por tipo.
+  const npcArt = path.join(__dirname, '..', 'assets', 'npcs')
+  for (const name of fs.readdirSync(npcArt).filter((file) => /^[a-z]+\.png$/.test(file))) {
+    write(`assets/npcs/${name}`, fs.readFileSync(path.join(npcArt, name)))
+  }
+  // El arte de la interfaz: el logo y el marco del menu, hechos con Higgsfield.
+  const ui = path.join(__dirname, '..', 'assets', 'ui')
+  for (const name of fs.readdirSync(ui).filter((file) => /^[a-z0-9-]+\.png$/.test(file))) {
+    write(`assets/ui/${name}`, fs.readFileSync(path.join(ui, name)))
+  }
+  // Los modelos libres (CC0) de la escenografia: cada pack con sus GLB, la
+  // paleta que piden y su licencia.
+  const free = path.join(__dirname, '..', 'assets', 'cc0')
+  let freeCount = 0
+  for (const pack of fs.readdirSync(free, { withFileTypes: true }).filter((e) => e.isDirectory())) {
+    const dir = path.join(free, pack.name)
+    for (const name of fs.readdirSync(dir)) {
+      if (/\.glb$|^License\.txt$|^LICENSE\.txt$/.test(name)) {
+        write(`assets/cc0/${pack.name}/${name}`, fs.readFileSync(path.join(dir, name)))
+        if (name.endsWith('.glb')) freeCount++
+      }
+    }
+    const textures = path.join(dir, 'Textures')
+    if (fs.existsSync(textures)) {
+      for (const name of fs.readdirSync(textures).filter((file) => file.endsWith('.png'))) {
+        write(
+          `assets/cc0/${pack.name}/Textures/${name}`,
+          fs.readFileSync(path.join(textures, name))
+        )
+      }
+    }
+  }
+  write('assets/cc0/README.md', fs.readFileSync(path.join(free, 'README.md')))
+  // Las voces de los monstruos (scripts/generar-voces.mjs), si ya se generaron:
+  // el manifiesto y sus mp3, con los mismos nombres que sirve el visor. Sin
+  // ellas la pagina muestra solo los globos.
+  let voiceCount = 0
+  const copyVoices = (dir, rel) => {
+    if (!fs.existsSync(dir)) return
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const name = rel ? `${rel}/${entry.name}` : entry.name
+      if (entry.isDirectory()) copyVoices(path.join(dir, entry.name), name)
+      else if (viewer.VOCES_FILE.test(name)) {
+        write(`assets/voces/${name}`, fs.readFileSync(path.join(dir, entry.name)))
+        if (name.endsWith('.mp3')) voiceCount++
+      }
+    }
+  }
+  copyVoices(viewer.VOCES, '')
+  // La musica de fondo (scripts/generar-musica.mjs), si ya se genero: el
+  // manifiesto y un mp3 por pista. Sin ella la pagina va sin musica.
+  if (fs.existsSync(viewer.MUSICA)) {
+    for (const name of fs.readdirSync(viewer.MUSICA)) {
+      if (viewer.MUSICA_FILE.test(name)) {
+        write(`assets/musica/${name}`, fs.readFileSync(path.join(viewer.MUSICA, name)))
+      }
+    }
+  }
+  // Las voces y los retratos de los NPC para la caja de dialogo, si existen.
+  const copyNpc = (dir, rel, test, dest) => {
+    if (!fs.existsSync(dir)) return
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const name = rel ? `${rel}/${entry.name}` : entry.name
+      if (entry.isDirectory()) copyNpc(path.join(dir, entry.name), name, test, dest)
+      else if (test.test(name)) {
+        write(`${dest}/${name}`, fs.readFileSync(path.join(dir, entry.name)))
+      }
+    }
+  }
+  copyNpc(viewer.VOCES_NPC, '', viewer.VOCES_NPC_FILE, 'assets/voces-npc')
+  copyNpc(viewer.RETRATOS_NPC, '', viewer.RETRATOS_NPC_FILE, 'assets/retratos-npc')
+  // Los retratos del globo (Rosebud), con los nombres que sirve el visor. Sin
+  // ellos el globo va sin retrato.
+  let faceCount = 0
+  if (fs.existsSync(viewer.RETRATOS)) {
+    for (const name of fs.readdirSync(viewer.RETRATOS)) {
+      if (!viewer.RETRATOS_FILE.test(name)) continue
+      write(`assets/retratos/${name}`, fs.readFileSync(path.join(viewer.RETRATOS, name)))
+      faceCount++
+    }
+  }
+  // Sin Jekyll, GitHub Pages sirve cada archivo tal cual.
+  write('.nojekyll', '')
+  const kb = Math.round(game.bytes / 1024)
+  console.log(
+    `${out}: el juego (${kb} KB), ${models.length} modelos de Tripo (mas ${Math.round(lightBytes / 1024)} KB de copias livianas), ${freeCount} libres (CC0), ${voiceCount} voces, ${faceCount} retratos y ${ids.length} mapas`
+  )
+}
+
+main().catch((error) => {
+  console.error(error.message)
+  process.exitCode = 1
+})

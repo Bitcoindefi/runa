@@ -6,21 +6,44 @@ RUNA parte de un mundo ASCII: explorás dos reinos, conseguís equipo y escribí
 las reglas que usa tu personaje al combatir. La progresión visual por nivel
 es la dirección del proyecto. Hoy el sprite refleja el equipo que llevás y
 los modelos generados con Tripo aparecen como animaciones ASCII en el menú,
-la creación de personaje y las vistas del yelmo; todavía no hay un cambio
+la creación de personaje, las vistas del yelmo y el combate con el Coloso; todavía no hay un cambio
 automático de estilo gráfico al subir de nivel.
 
 **Versión actual: 0.2.0 — Reinos, exploración y modelos Tripo en ASCII**
 
 El mundo corre sobre **Bare**, se dibuja con **bare-tui** y mantiene todo el arte dentro de una grilla ASCII estable. El personaje, los NPC y los monstruos se mueven sin borrar el terreno ni romper las líneas de la consola.
 
-![Menú principal de RUNA](docs/screens/tripo-paisaje.png)
+![Coloso generado con Tripo girando dentro del menú de RUNA](docs/screens/tripo-coloso-menu.png)
 
 ## Actualización para el hackathon de Tripo
 
-[Ver la demo grabada (MP4, 68 segundos)](docs/demo/runa-tripo-demo.mp4).
-Es un recorrido reproducible por el render real del juego, grabado en un
-navegador a partir de entradas y cuadros de Runa. Usa una partida de muestra
-en memoria, sin tocar guardados. [Cómo se grabó](docs/demo-walkthrough.md).
+[Ver la parte 1 con motion design y audio en inglés (MP4, 74 segundos)](docs/demo/runa-tripo-motion-part1-en.mp4).
+Compara los GLB originales con su uso en ASCII, identifica cada modelo de
+Tripo y muestra 30 segundos continuos de combate con el Coloso. La pelea
+usa una partida de demostración de nivel 20, indicada en pantalla, con vida
+y daño calculados por el juego. Incluye narración sintética y sonido de edición.
+
+[Ver la captura base en inglés (MP4, 46 segundos)](docs/demo/runa-tripo-focused-en.mp4).
+Muestra las integraciones de los modelos generados: el Coloso girando,
+el héroe al crear personaje, la compra y el equipamiento del yelmo y una
+pelea con el Coloso. Cada escena contiene un modelo de Tripo; el recorrido
+general por ciudad y pradera queda fuera de esta demo.
+
+La captura utiliza el render real de Runa y entradas del juego, reproducidos
+en un navegador desde una partida de muestra en memoria. El combate está
+encuadrado en una terminal de `80×24`, ampliada para ver completo el modelo
+`43×13`, los ataques y los cambios de vida. La compra consume oro y los
+golpes reducen la vida del jefe. [Cómo se grabó](docs/demo-walkthrough.md).
+
+Tiempos de la captura base:
+
+| Tiempo      | Qué se demuestra                            | Modelo generado |
+| ----------- | ------------------------------------------- | --------------- |
+| 00:00–00:12 | Una vuelta completa en el menú              | Coloso          |
+| 00:12–00:20 | Vista previa y creación de personaje        | Héroe           |
+| 00:20–00:28 | Selección y compra por 75 de oro            | Yelmo           |
+| 00:28–00:36 | Vista animada y defensa +2 al equiparlo     | Yelmo           |
+| 00:36–00:46 | Modelo completo, golpes y avisos de ataques | Coloso          |
 
 RUNA incorpora modelos 3D generados con Tripo **dentro de la terminal**.
 Generamos un héroe medieval, un Coloso de piedra, un yelmo de hierro y un paisaje del reino con
@@ -28,32 +51,39 @@ texto a 3D, descargamos los GLB y convertimos sus geometrías a cuadros ASCII.
 El juego reproduce esos cuadros: no necesita navegador, GPU, API key ni una
 conexión a Tripo para mostrarlos. Los cuadros ya están incluidos en el repo.
 
-### Qué cambió y dónde verlo
+### Modelos generados e integración
 
-| Modelo generado con Tripo | Integración en RUNA                                                                                                      |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Paisaje del reino         | Gira en el menú. Se combina con el héroe y el Coloso ya generados para componer el enfrentamiento fuera de las murallas. |
-| Coloso de piedra          | Aparece en su arena, reutilizando el modelo generado y conservando la lógica de combate.                                 |
-| Héroe con espada y escudo | Gira al crear un personaje y forma parte de la escena del menú.                                                          |
-| Yelmo de hierro           | Gira al seleccionarlo en la armería o en la mochila, cuando hay espacio en la terminal.                                  |
+| Modelo generado con Tripo | Integración en RUNA                                                                                             |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Paisaje del reino         | Modelo experimental disponible en el visor; su geometría resultó poco legible en ASCII y se retiró del menú.    |
+| Coloso de piedra          | Gira solo en el menú y aparece en su arena, reutilizando el modelo generado y conservando la lógica de combate. |
+| Héroe con espada y escudo | Gira al crear un personaje.                                                                                     |
+| Yelmo de hierro           | Gira al seleccionarlo en la armería o en la mochila, cuando hay espacio en la terminal.                         |
+
+Se generaron **cuatro GLB con Tripo** y se integraron **tres modelos** en las
+escenas de esta demo. El paisaje permanece como experimento en el visor;
+su conversión a ASCII no permitió distinguir bien la forma del reino.
 
 Cada modelo tiene **24 vistas separadas por 15 grados**. Una vuelta tarda
-aproximadamente tres segundos. Los cuadros del menú existen en `64×22`, `40×10` y `28×5` caracteres y se
+10,8 segundos en el menú; el héroe y el yelmo conservan sus vueltas de tres
+segundos. El Coloso va en cian y empieza de frente. Los cuadros del menú existen en `88×22`, `60×10` y `32×5` caracteres y se
 elige el mayor que cabe sin ocultar los controles. Maximizar la terminal
 permite ver más detalle.
 
-**El reino y el enfrentamiento en el menú.** El diorama del reino se completa
-offline con las geometrías originales del héroe y el Coloso. Tripo generó el
-castillo sin los combatientes del prompt; reutilizamos sus modelos para
-completar la escena. Es una composición de figuras enfrentadas, sin rig.
+**El Coloso en el menú.** La portada muestra únicamente el Coloso generado
+con Tripo. Su silueta empieza de frente y gira lentamente, sin paisaje ni
+otras figuras superpuestas.
 
-![Paisaje del reino con héroe y Coloso en el menú de RUNA](docs/screens/tripo-paisaje.png)
+La captura de portada muestra esta integración en el render del juego.
 
-**Coloso dentro del mapa.** Su dibujo utiliza ahora el GLB real convertido a
-un lienzo `43×13`. La vida, los ataques, los avisos y las colisiones siguen
-controlados por el juego.
-
-![Coloso de Tripo dentro de las ruinas volcánicas](docs/screens/tripo-coloso-mapa.png)
+**Español e inglés.** En el menú principal, `L` alterna el idioma. También
+podés iniciar con `npm start -- --lang en` o `--lang es`. La elección se
+mantiene durante la sesión; `--lang` permite elegirla en cada lanzamiento.
+El catálogo [en.json](lib/locales/en.json) traduce menús, controles,
+estadísticas, equipo, diálogos de residentes y mensajes principales.
+Los nombres de jugadores, identificadores de objetos, guardados y reglas
+de combate conservan sus valores. La demo nueva usa inglés tanto en el
+juego como en sus subtítulos de recorrido.
 
 **Creación de personaje.** El héroe generado es una vista previa; el personaje
 que camina conserva el sprite compacto, su inicial y el equipo que posee.
@@ -69,6 +99,14 @@ el equilibrio del equipo.
 ![Yelmo de Tripo seleccionado en la armería](docs/screens/tripo-yelmo-tienda.png)
 
 ![Yelmo de Tripo equipado y seleccionado en la mochila](docs/screens/tripo-yelmo-inventario.png)
+
+**Coloso en combate, en primer plano.** El mismo GLB del menú se convierte a
+un lienzo `43×13` para su arena. Esta captura usa el encuadre real `80×24` de
+la demo: se ve el cuerpo completo, el personaje a su lado y la vida del
+Coloso en `350/360` después de recibir golpes. El sprite cambia de vista
+durante los puñetazos; los avisos, poderes y colisiones pertenecen al juego.
+
+![Modelo Tripo del Coloso completo durante una pelea, con golpes y cambios de vida](docs/screens/tripo-coloso-mapa.png)
 
 **Los modelos antes de convertirlos a texto.** El visor local es una herramienta
 opcional para inspeccionar los GLB originales; el juego funciona sin él.
@@ -99,7 +137,8 @@ Prompt de texto
    el ASCII conserva la forma y la luz, con el color aplicado por el juego.
 3. [assets/ascii](assets/ascii) contiene las 24 vistas de cada modelo en tres
    tamaños. [render.js](lib/render.js) las muestra y el reloj de
-   [game.js](lib/game.js) avanza la animación cada 125 ms aproximadamente.
+   [game.js](lib/game.js) avanza las vistas: cada 450 ms en el menú y cada
+   125 ms aproximadamente en las vistas de personaje y yelmo.
    **Durante el juego solo se carga texto; el procesamiento 3D ocurre antes.**
 
 Los modelos Tripo se usan en el menú, la creación, las vistas del yelmo y el mapa del Coloso.
@@ -113,7 +152,7 @@ npm install
 npm start -- --solo
 ```
 
-Esperá en el menú para ver el paisaje y elegí **Nueva partida** para ver
+Esperá en el menú para ver al Coloso y elegí **Nueva partida** para ver
 al héroe. Para inspeccionar el yelmo en detalle, seleccioná la pieza en la
 armería o, después de comprarla, en la mochila. No hace falta generar nada
 para probar las animaciones incluidas.
@@ -150,7 +189,7 @@ Abrí `http://127.0.0.1:4173/`. El visor detecta modelos nuevos automáticamente
 En esta máquina usamos `node --use-system-ca scripts/tripo-generate.js ...`
 con Node 24 para que HTTPS reconozca los certificados del sistema.
 
-Los prompts utilizados para los tres modelos, el flujo de regeneración y las
+Los prompts utilizados, el flujo de regeneración y las
 limitaciones están documentados en [ascii-turntable.md](docs/ascii-turntable.md)
 y [tripo-integration.md](docs/tripo-integration.md).
 
@@ -258,13 +297,15 @@ Los espacios internos de todos los sprites son transparentes: el pasto y los cam
 
 Sir Cedric espera junto a la estatua de la plaza. Al hablarle con `E` entrega la misión de eliminar `20` mosquitos. Cada baja real actualiza el contador de la ficha y, al regresar con el objetivo completo, concede `100` de oro y `100` de experiencia. La recompensa solo puede cobrarse una vez y el progreso se conserva en la ranura activa.
 
+El rey Aldren, en el salón del trono, entrega el modo historia: tres misiones encadenadas. La prueba del rey pide eliminar `3` mosquitos, la horda bárbara derrotar `2` saqueadores de los campamentos del este y el despertar del Coloso asestar `3` golpes al Coloso Rúnico. Hablarle de nuevo muestra el progreso, paga cada misión una sola vez y entrega la siguiente; la última cierra con un epílogo. Detalles y estado para la página 2.5D en [docs/story.md](docs/story.md).
+
 ## Combate dentro del mapa
 
 El combate empieza cuando la hitbox del jugador toca la de un monstruo. Los dos personajes permanecen visibles sobre el terreno.
 
 ![Combate dentro de la pradera](docs/screens/combate.png)
 
-Cada pulsación de `F`, `Espacio` o una dirección contra el enemigo resuelve un intercambio. El arma elegida en `I INVENTARIO` permanece en la mano durante el combate: lanza, arco, ballesta, daga y martillo conservan su daño, alcance, velocidad y dibujo propios al golpear. La tecla solamente hace avanzar el turno visible.
+Cada pulsación de `F`, `Espacio` o una dirección contra el enemigo resuelve el turno hasta el próximo golpe de cualquiera de los dos. `P` toma una poción (usa el turno), `G` se cubre (el próximo golpe entra a la mitad, ese turno no ataca) y `B` se retira. El arma elegida en `I INVENTARIO` permanece en la mano durante el combate: cada arma pega según su tamaño, la daga poco y seguido, el martillo mucho y lento. Una barra de carga muestra cuándo sale el próximo golpe. Las reglas y sus números están en [docs/combate.md](docs/combate.md).
 
 El archivo `script.txt` se vuelve a leer durante el combate:
 
@@ -328,7 +369,8 @@ o `Enter` la cierran y devuelven a la pantalla anterior.
 | Pradera          | `T`                           | Volver a la ciudad fuera de combate  |
 | Bordes pradera   | caminar sobre `<` / `N`       | Entrar a RUNA o al reino de NOX      |
 | Asentamientos    | caminar sobre `J` / `U`       | Entrar o salir del campamento        |
-| Combate          | `F` / `Espacio` / `Enter`     | Resolver un intercambio              |
+| Combate          | `F` / `Espacio` / `Enter`     | Atacar: el turno hasta el golpe      |
+| Combate          | `P` / `G` / `B`               | Poción, guardia o retirada           |
 | Tienda           | flechas, `Enter`, `X`, `Esc`  | Elegir, equipar, quitar o salir      |
 | Inventario       | `I`, flechas, `Enter`, `X`    | Abrir, elegir, equipar o quitar      |
 | Hogar `C`        | `E`, ←/→, `Enter`, `X`, `Esc` | Depositar, retirar o equipar         |
@@ -377,8 +419,8 @@ npx bare test/map.smoke.js
 
 Estado revisado de esta versión:
 
-- `142/142` pruebas correctas.
-- `1337/1337` aserciones correctas.
+- `143/143` pruebas correctas.
+- `1360/1360` aserciones correctas.
 - Formato y lint limpios.
 - RUNA, NOX, fronteras, puertas, portón, pradera y dungeon validados por el smoke test.
 - Capturas inspeccionadas y recortadas al borde exacto de la terminal.
@@ -393,12 +435,14 @@ npx bare scripts/readme-screens.js .readme-screens
 
 Esto evita documentar una ciudad, un héroe o un combate que ya no coincidan con el código.
 
-Las capturas nuevas `tripo-*.png` usan estados reproducibles de `120×44`
-celdas. Se captura el elemento `.terminal` de los HTML generados, con un
-viewport suficientemente grande para mostrarlo entero. `tripo-modelos.png`
-es una captura del visor local con los tres GLB reales cargados. Los estados
-de tienda e inventario se preparan con equipo para mostrar las vistas previas;
-no representan el inventario de una partida nueva.
+Las cinco capturas de la demo Tripo se obtienen de los cuadros de
+[demo-walkthrough.js](scripts/demo-walkthrough.js): menú, personaje,
+tienda e inventario en `120×44`, y pelea en `80×24`. Se captura el elemento
+`.terminal` con un viewport suficiente para mostrarlo entero. Los mismos
+cuadros se reproducen en el video. `tripo-modelos.png` muestra los cuatro
+GLB originales en el visor local. El nivel, el oro y la espada del combate
+son datos preparados para demostrar la integración; la compra y los
+golpes se ejecutan con las entradas reales del juego.
 
 ## Arquitectura
 

@@ -5,7 +5,6 @@ const os = require('bare-os')
 const path = require('bare-path')
 const {
   Runa,
-  COMBAT_TURN_TICKS,
   QUESTS,
   REALMS,
   normalizeRealm,
@@ -47,6 +46,7 @@ const { SaveStore } = require('../lib/saves.js')
 const { World } = require('../lib/world.js')
 const { WORLD_BOSS } = require('../lib/world-boss.js')
 const { WorldBossEvent } = require('../lib/world-boss-event.js')
+const { turnLimit } = require('../lib/combat-rules.js')
 const {
   BEGIN_SYNCHRONIZED_UPDATE,
   END_SYNCHRONIZED_UPDATE,
@@ -60,6 +60,26 @@ require('./wallet.test.js')
 require('./duel-chain.test.js')
 require('./duel.test.js')
 require('./net.test.js')
+require('./story.test.js')
+require('./red-webrtc.test.js')
+require('./lugares.test.js')
+require('./movil.test.js')
+require('./combate.test.js')
+require('./atlas-estado.test.js')
+require('./nox-ciudad.test.js')
+require('./jugadores.test.js')
+require('./sonido.test.js')
+require('./voces.test.js')
+require('./musica.test.js')
+require('./voces-npc.test.js')
+require('./vecinos.test.js')
+require('./balance.test.js')
+require('./reglas.test.js')
+require('./viaje.test.js')
+require('./skills.test.js')
+require('./progression.test.js')
+require('./guardado.test.js')
+require('./forja.test.js')
 
 function press(game, name) {
   return game.onKey({ type: 'key', is: (...keys) => keys.includes(name) })
@@ -91,9 +111,9 @@ function keyMessage(name) {
 
 function removeSaveFixture(dir) {
   for (let slot = 1; slot <= 3; slot++) {
-    for (const suffix of ['', '.tmp']) {
+    for (const suffix of ['.json', '.json.tmp', '.last.json', '.prev.json']) {
       try {
-        fs.unlinkSync(path.join(dir, `slot-${slot}.json${suffix}`))
+        fs.unlinkSync(path.join(dir, `slot-${slot}${suffix}`))
       } catch {}
     }
   }
@@ -195,8 +215,7 @@ test('title turntable rotates on ticks without hiding menu controls', (t) => {
     game.update({ type: 'resize', width, height })
     game.animationTick = 0
     const first = style.stripAnsi(game.view())
-    game.update({ type: 'tick' })
-    game.update({ type: 'tick' })
+    for (let tick = 0; tick < 10; tick++) game.update({ type: 'tick' })
     const next = style.stripAnsi(game.view())
     t.is(next.split('\n').length, height)
     t.ok(next.split('\n').every((line) => line.length === width))
@@ -209,10 +228,73 @@ test('title turntable rotates on ticks without hiding menu controls', (t) => {
   const menu = { page: 'main', slots: [], frame: 0 }
   t.is(
     render.titleScreen(80, 44, '', menu),
-    render.titleScreen(80, 44, '', { ...menu, frame: 24 }),
-    'the landscape wraps after one rotation'
+    render.titleScreen(80, 44, '', { ...menu, frame: 87 }),
+    'the colossus wraps after one rotation'
   )
-  t.ok(style.stripAnsi(render.titleScreen(80, 44, '', { ...menu, frame: 24 })).includes('HEROE'))
+  t.ok(style.stripAnsi(render.titleScreen(80, 44, '', { ...menu, frame: 24 })).includes('COLOSO'))
+  const slow = new Runa({ presence: false })
+  slow.update({ type: 'resize', width: 120, height: 44 })
+  const initial = slow.view()
+  slow.update({ type: 'tick' })
+  slow.update({ type: 'tick' })
+  t.is(initial, slow.view(), 'the menu holds each angle long enough to read it')
+  t.ok(initial.includes('\x1b[36m'), 'the colossus is colored cyan')
+  t.absent(initial.includes('REINO'), 'the menu shows only the colossus')
+})
+
+test('language selection localizes views without changing names, items or other games', (t) => {
+  const key = (name) => ({ type: 'key', is: (...keys) => keys.includes(name) })
+  const english = new Runa({ presence: false, language: 'en', name: 'oro' })
+  const spanish = new Runa({ presence: false })
+  english.width = spanish.width = 120
+  english.height = spanish.height = 44
+  t.ok(style.stripAnsi(english.view()).includes('NEW GAME'))
+  t.ok(style.stripAnsi(spanish.view()).includes('NUEVA PARTIDA'))
+  english.onKey(key('l'))
+  t.is(english.language, 'es')
+  t.ok(style.stripAnsi(english.view()).includes('NUEVA PARTIDA'))
+  english.onKey(key('l'))
+  english.onKey(key('enter'))
+  t.ok(style.stripAnsi(english.view()).includes('HOME KINGDOM'))
+  english.onKey(key('enter'))
+  english.player.xp = 60
+  english.player.gold = 100
+  english.shop = 'armor'
+  english.cursor = 5
+  const before = english.player.gold
+  t.ok(style.stripAnsi(english.view()).includes('IRON HELMET'))
+  english.onKey(key('enter'))
+  t.is(english.player.gold, before - 75)
+  t.is(english.player.equipped.head, 'iron_helmet')
+  english.onKey(key('escape'))
+  english.openInventory()
+  const inventory = style.stripAnsi(english.view())
+  t.ok(inventory.includes('GEAR AND BACKPACK'))
+  t.ok(
+    inventory.includes('oro'),
+    'player names are preserved even when they match a translated word'
+  )
+  t.absent(inventory.includes('YELMO DE HIERRO'))
+  for (const [width, height] of [
+    [64, 16],
+    [80, 24],
+    [120, 44]
+  ]) {
+    english.width = width
+    english.height = height
+    const lines = style.stripAnsi(english.view()).split('\n')
+    t.is(lines.length, height)
+    t.ok(
+      lines.every((line) => line.length === width),
+      'English keeps the terminal frame geometry'
+    )
+  }
+  t.ok(style.stripAnsi(spanish.view()).includes('NUEVA PARTIDA'), 'locale scope is restored')
+  const { withLanguage, mapLabels } = require('../lib/locale.js')
+  const sign = '| mercado del alba |'
+  const translated = withLanguage('en', () => mapLabels(sign))
+  t.is(translated.length, sign.length)
+  t.ok(translated.includes('dawn market'))
 })
 
 test('the controls button opens a complete overlay and returns to the previous state', (t) => {
@@ -328,7 +410,8 @@ test('new game asks for a name and puts its initial on the hero', (t) => {
   t.is(game.name, 'Quinn', 'q is accepted as part of a name instead of quitting')
   t.ok(screen.includes('la ciudad'))
   t.ok(screen.includes('wasd o flechas'))
-  t.ok(screen.includes('/Q\\'), 'the first letter of the name is painted on the chest')
+  // Con la daga de inicio el torso es /|Q\ en vez de /Q\: la inicial sigue ahi.
+  t.ok(/[/|]Q[\\-]/.test(screen), 'the first letter of the name is painted on the chest')
 })
 
 test('character creation chooses, saves and restores the birth realm', (t) => {
@@ -820,6 +903,8 @@ test('inventory equips five slots and the home chest deposits persistent items',
   game.title = false
   game.width = 100
   game.height = 30
+  // La mochila arranca vacia en esta prueba (sin la daga de inicio).
+  game.player.items.clear()
   for (const id of ['sword', 'shield', 'leather', 'leather_cap', 'boots']) {
     game.player.items.add(id)
     game.player.equip(id)
@@ -1464,7 +1549,7 @@ test('the field pane paints the whole field, not one stringified line', (t) => {
   // stayed green, so only an assertion about the painted frame can see it.
   t.ok(painted.length > 10, 'terrain covers the pane rather than a single row')
   t.ok(
-    lines.some((line) => line.includes('/T\\') || line.includes('\\T-')),
+    lines.some((line) => /[/|\\]T[\\-]/.test(line)),
     'the small moving hero is somewhere on screen'
   )
 
@@ -1948,8 +2033,12 @@ test('hitbox combat stays on the field and advances on attack input', (t) => {
   t.ok(!paused.includes('un encuentro'), 'there is no encounter card')
   t.ok(!paused.includes('combate por turnos'), 'there is no separate arena')
 
+  // L3 (docs/combate.md): una tecla corre hasta el proximo golpe de cualquiera.
+  const blows = world.blows
   press(game, 'space')
-  t.is(world.tick, before + COMBAT_TURN_TICKS, 'one input resolves one visible turn')
+  t.ok(world.tick > before, 'one input resolves one visible turn')
+  t.ok(world.tick - before <= turnLimit(), 'never longer than the turn cap')
+  t.ok(world.blows > blows || world.tick - before === turnLimit(), 'it ends on a blow')
   t.is(game.sheet().hp, Math.ceil(world.hero.hp), 'the side sheet follows direct combat damage')
   t.ok(
     game.log.some((line) => String(line).includes('pegas')),
@@ -1964,7 +2053,7 @@ test('el heroe y los NPCs no colapsan visualmente de cerca', (t) => {
   for (let dx of [1, 2, 3, -1, -2, -3]) {
     game.walker.placeAt('city', alma.x + dx, alma.y)
     const screen = style.stripAnsi(game.view())
-    t.ok(screen.includes('/T\\') || screen.includes('\\T-'), 'heroe presente (dx ' + dx + ')')
+    t.ok(/[/|\\]T[\\-]/.test(screen), 'heroe presente (dx ' + dx + ')')
     t.ok(screen.includes('.+.'), 'alma top presente (dx ' + dx + ')')
     t.ok(screen.match(/\(o[\\., ]o\)/), 'alma cara presente (dx ' + dx + ')')
     t.ok(screen.includes('/[+]\\'), 'alma torso presente (dx ' + dx + ')')
@@ -2327,6 +2416,17 @@ test('the larger meadow contains three removable barbarian settlements', (t) => 
   field.player.y = first.y
   const events = field.walk(1, 0)
   t.ok(events.some((event) => event.type === 'barbarian-enter' && event.campId === first.id))
+
+  // On foot from the meadow: below the facade, straight up through the gate.
+  t.absent(field.settlementStructureAt(first.x, first.y + 1), 'the gate under the J is open')
+  field.player.x = first.x
+  field.player.y = first.y + 2
+  field.walk(0, -1)
+  const fromOutside = field.walk(0, -1)
+  t.ok(
+    fromOutside.some((event) => event.type === 'barbarian-enter' && event.campId === first.id),
+    'the J is reachable walking in from outside the palisade'
+  )
   t.ok(field.clearSettlement(first.id), 'a conquered settlement can be removed from the meadow')
   t.absent(field.settlementAt(first.x, first.y), 'its entrance disappears after conquest')
 })
@@ -2902,4 +3002,66 @@ test('a save slot restores the current dungeon floor and defeated monsters', (t)
   } finally {
     removeSaveFixture(dir)
   }
+})
+
+test('una partida nueva arranca con la daga puesta y le gana al primer mosquito', (t) => {
+  const { World } = require('../lib/world.js')
+  const player = new Player()
+  t.ok(player.owns('dagger'), 'la daga viene en la mochila')
+  t.is(player.snapshot().equipped.left_hand, 'dagger', 'y puesta en la mano')
+  t.is(player.gold, 30, 'el oro de inicio no cambia')
+  const world = player.outfit(new World('mosquito'))
+  world.foe.x = 1
+  for (let i = 0; i < 30 * 60 && !world.over; i++) world.step()
+  t.is(world.over, 'ganaste', 'nivel 1 con la daga le gana al mosquito')
+})
+
+test('un guardado viejo sin armas recibe la daga una sola vez', (t) => {
+  const old = {
+    version: 4,
+    gold: 12,
+    xp: 0,
+    hp: 20,
+    potions: 1,
+    items: ['leather'],
+    storage: [],
+    equipped: { chest: 'leather' }
+  }
+  const player = Player.fromJSON(old)
+  t.ok(player.owns('dagger'), 'recibe la daga')
+  t.is(player.snapshot().equipped.left_hand, 'dagger', 'puesta en la mano libre')
+  t.is(player.snapshot().equipped.chest, 'leather', 'el resto del equipo queda igual')
+  const armed = Player.fromJSON({ ...old, items: ['sword'], equipped: { left_hand: 'sword' } })
+  t.absent(armed.owns('dagger'), 'quien ya tiene un arma no recibe otra')
+  const sold = Player.fromJSON({ ...player.toJSON(), items: [] })
+  t.absent(sold.owns('dagger'), 'un guardado version 5 que vendio la daga no la recupera')
+})
+
+test('NOX tiene salida real a la pradera y la pradera devuelve a su puerta sur', (t) => {
+  const { Field } = require('../lib/field.js')
+  const gates = []
+  MAPS.nox.rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const tile = TILES[row[x]]
+      if (tile && tile.enter && tile.enter.kind === 'travel') {
+        gates.push(`${row[x]}${x},${y}:${tile.enter.to}`)
+      }
+    }
+  })
+  t.ok(gates.includes('>160,194:field'), 'la puerta sur sale a la pradera')
+  t.absent(
+    gates.some((g) => g.startsWith('<')),
+    'el cartel de la forja ya no esconde un porton a la ciudad'
+  )
+  for (let y = 179; y < 194; y++) {
+    t.absent(TILES[MAPS.nox.rows[y][160]].solid, `el camino al porton se pisa (y ${y})`)
+  }
+  const field = new Field({ arrival: 'nox' })
+  t.is(field.player.x, field.noxGate.x - 1, 'desde NOX se llega junto al porton oriental')
+  t.is(field.player.y, field.noxGate.y)
+  const arrival = MAPS.nox.arrivals.meadow
+  t.absent(
+    TILES[MAPS.nox.rows[arrival.y][arrival.x]].solid,
+    'la llegada desde la pradera es una celda libre'
+  )
 })
