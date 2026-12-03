@@ -65,6 +65,11 @@ const LIBS = {
   'three/addons/environments/RoomEnvironment.js': [
     THREE + 'examples/jsm/environments/RoomEnvironment.js',
     '55f466192cc84298755a424c5e040345006b2ee1455589b3b54126c2ea4123f4'
+  ],
+  // Chapter Zero: Tripo Studio delivers GLBs with EXT_meshopt_compression.
+  'three/addons/libs/meshopt_decoder.module.js': [
+    THREE + 'examples/jsm/libs/meshopt_decoder.module.js',
+    'd428e73a000057c6c94bfcedc3412d0c2dc14ca8800e88553aab05113ad2bf19'
   ]
 }
 const PORT = process.env.PORT ? Number(process.env.PORT) : 4173

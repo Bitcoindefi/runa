@@ -738,6 +738,8 @@
     <script type="module">
       import * as THREE from 'three'
       import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+      // Tripo Studio delivers GLBs compressed with EXT_meshopt_compression.
+      import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
       import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
       import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
       import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js'
@@ -1422,6 +1424,7 @@
 
       // Modelos de Tripo
       const loader = new GLTFLoader()
+      loader.setMeshoptDecoder(MeshoptDecoder)
       const loaded = new Map()
       let models = new Map()
 

@@ -97,6 +97,10 @@ Existing files only gained hooks:
 - Five guardian requests hit the plan's concurrency limit and were not generated; they are listed as pending rather than retried blindly, so nothing is paid twice.
 - Each step took 5 to 60 seconds. The development session cannot reach Tripo's file host, so the GLBs still have to be brought into `assets/tripo/` from Studio before the browser can show them.
 
+### 2026-12-03 — Loading Tripo Studio models
+
+Tripo Studio delivers GLBs compressed with `EXT_meshopt_compression`. The browser page now registers three.js's `MeshoptDecoder` (pinned by hash like the other vendored libraries), and `scripts/chapter-zero/decompress-glb.js` (glTF Transform + meshoptimizer) writes an uncompressed copy so `scripts/glb-to-ascii.py` can bake the terminal frames. Tested by compressing an existing model the same way, loading it in the page without errors and baking its 24 views.
+
 ## Tripo usage
 
 See [TRIPO_EVIDENCE.md](TRIPO_EVIDENCE.md). The generation list is in
@@ -110,7 +114,7 @@ See [TRIPO_EVIDENCE.md](TRIPO_EVIDENCE.md). The generation list is in
 - **Tripo tooling:** `scripts/tripo-generate.js` and `scripts/glb-to-ascii.py`, used unchanged.
 - **Tripo models from São Paulo:** kingdom landscape, stone Colossus, medieval hero, iron helmet.
   In Hyperborea, **the sleeping Colossus** beside the road to the tower reuses the São Paulo Colossus: its GLB (`coloso.glb`) with an ice tint in the browser, and its existing 43x13 ASCII frame (`assets/ascii/coloso-field.json`) as the statue's shape in the terminal. It is reused content, not a new Tripo generation.
-- **Third-party:** three.js (MIT), model-viewer (Apache-2.0), esbuild, numpy, Prettier, brittle.
+- **Third-party:** three.js (MIT), model-viewer (Apache-2.0), esbuild, numpy, Prettier, brittle, glTF Transform (MIT), meshoptimizer (MIT).
 
 ## AI tools
 

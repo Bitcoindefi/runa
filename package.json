@@ -37,18 +37,21 @@
     "paparam": "^1.10.1",
     "pear-runtime": "^1.2.0",
     "ready-resource": "^1.2.0",
-    "which-runtime": "^1.4.0",
-    "text-encoding-polyfill": "^0.6.7"
+    "text-encoding-polyfill": "^0.6.7",
+    "which-runtime": "^1.4.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@stellar/stellar-base": "^15.0.0",
     "bare-build": "^1.0.2",
     "bare-runtime": "1.29.4",
     "brittle": "^3.19.0",
+    "esbuild": "^0.28.2",
     "lunte": "^1.2.0",
+    "meshoptimizer": "^0.22.0",
     "prettier": "^3.6.2",
-    "prettier-config-holepunch": "^2.0.0",
-    "@stellar/stellar-base": "^15.0.0",
-    "esbuild": "^0.28.2"
+    "prettier-config-holepunch": "^2.0.0"
   },
   "repository": {
     "type": "git",
