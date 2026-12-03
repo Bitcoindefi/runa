@@ -101,6 +101,10 @@ Existing files only gained hooks:
 
 Tripo Studio delivers GLBs compressed with `EXT_meshopt_compression`. The browser page now registers three.js's `MeshoptDecoder` (pinned by hash like the other vendored libraries), and `scripts/chapter-zero/decompress-glb.js` (glTF Transform + meshoptimizer) writes an uncompressed copy so `scripts/glb-to-ascii.py` can bake the terminal frames. Tested by compressing an existing model the same way, loading it in the page without errors and baking its 24 views.
 
+### 2026-12-03 — Tooling research and the live build
+
+Reviewed ten game-development libraries (only meshoptimizer fits; Effekseer kept for later effects), tried Forma for GPU-free model previews and a low-poly crypt module, and found that playruna.vercel.app is deployed from a local copy that is not on GitHub. Details and open items: [TOOLING_RESEARCH.md](TOOLING_RESEARCH.md).
+
 ## Tripo usage
 
 See [TRIPO_EVIDENCE.md](TRIPO_EVIDENCE.md). The generation list is in
