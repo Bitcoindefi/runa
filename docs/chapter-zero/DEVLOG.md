@@ -91,6 +91,12 @@ Existing files only gained hooks:
 - Three people now live in the tower and talk with E: Nabu the brick scribe (floor 1), Enhedu the interpreter (floor 3) and Tabni the bronze smith (floor 6).
 - The pipeline was tested end to end against a local fake of the Tripo API; no fake output was kept.
 
+### 2026-12-03 — Generating with the team's Tripo Studio account
+
+- Connected the official Tripo Studio MCP to the session and generated in the team's own Studio account: 16 models (Smart Mesh Nexus v2, low-poly triangles with PBR), 10 auto-rigged with Tripo, 24 preset animations retargeted, 10 GLB exports with the clips baked in. 63 successful Tripo tasks, all listed in `tripo-manifest.json`.
+- Five guardian requests hit the plan's concurrency limit and were not generated; they are listed as pending rather than retried blindly, so nothing is paid twice.
+- Each step took 5 to 60 seconds. The development session cannot reach Tripo's file host, so the GLBs still have to be brought into `assets/tripo/` from Studio before the browser can show them.
+
 ## Tripo usage
 
 See [TRIPO_EVIDENCE.md](TRIPO_EVIDENCE.md). The generation list is in
