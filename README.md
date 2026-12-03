@@ -2,6 +2,19 @@
 
 **Un videojuego donde los gráficos evolucionan con vos: un regalo para quienes crecen mientras expanden su propia imaginación.**
 
+## Chapter Zero: Hyperborea (Tripothon S1.5)
+
+**New level for the Tripothon S1.5 Game Jam: Chapter Zero.** Beyond the north
+wind lies Hyperborea, a snow continent of about 4 x 4 km streamed in chunks, and
+at its centre the tower of Babel: seven floors, seven tongues, seven guardians.
+It is part of the same game: reach it through the boreal gate in the volcanic
+ruins, or choose **Chapter Zero: Hyperborea** in the browser menu.
+
+- New code: [`lib/chapter-zero/`](lib/chapter-zero), [`scripts/chapter-zero/`](scripts/chapter-zero), [`test/chapter-zero.test.js`](test/chapter-zero.test.js).
+- Devlog, starting point and what is reused: [docs/chapter-zero/DEVLOG.md](docs/chapter-zero/DEVLOG.md).
+- Tripo API usage: [docs/chapter-zero/TRIPO_EVIDENCE.md](docs/chapter-zero/TRIPO_EVIDENCE.md).
+- The rest of this README describes Runa v0.2.0, the São Paulo version, unchanged.
+
 RUNA parte de un mundo ASCII: explorás dos reinos, conseguís equipo y escribís
 las reglas que usa tu personaje al combatir. La progresión visual por nivel
 es la dirección del proyecto. Hoy el sprite refleja el equipo que llevás y

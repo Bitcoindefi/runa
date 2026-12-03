@@ -1,0 +1,44 @@
+[
+  {
+    "name": "babel",
+    "role": "The tower of Babel: 3D landmark in the browser, turntable in the terminal",
+    "prompt": "a tall stepped ziggurat tower of Babel with seven terraces and a spiral ramp climbing around it, sun-dried mud brick, small blue shrine on the summit, ancient Mesopotamian style, low-poly game landmark, single isolated building",
+    "faces": 5000,
+    "ascii": ["64x22,40x10,28x5"]
+  },
+  {
+    "name": "voz-de-las-lenguas",
+    "role": "Final guardian of floor 7, the voice of all tongues",
+    "prompt": "a tall robed oracle figure made of pale light surrounded by floating ancient masks, Mesopotamian priest silhouette, single character, low-poly fantasy game boss",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5", "43x13"]
+  },
+  {
+    "name": "lobo-boreal",
+    "role": "Boreal wolf, the most common creature of Hyperborea",
+    "prompt": "a white arctic wolf standing, thick fur, single animal, low-poly game creature",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"]
+  },
+  {
+    "name": "centinela-runico",
+    "role": "Rune sentinel guarding the roads around the tower",
+    "prompt": "a stone sentinel golem covered in glowing blue rune carvings, blocky body, single character, low-poly game enemy",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"]
+  },
+  {
+    "name": "piedra-de-paso",
+    "role": "Waystone used for fast travel across the continent",
+    "prompt": "a tall standing runestone with one glowing carved rune, snow piled at its base, single prop, low-poly game asset",
+    "faces": 2000,
+    "ascii": ["64x22,40x10,28x5"]
+  },
+  {
+    "name": "puerta-boreal",
+    "role": "The boreal gate between the volcanic ruins and Hyperborea",
+    "prompt": "an ancient stone portal arch with glowing frost runes and icicles, single prop, low-poly game asset",
+    "faces": 3000,
+    "ascii": ["64x22,40x10,28x5"]
+  }
+]
