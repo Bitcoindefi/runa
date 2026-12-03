@@ -81,7 +81,7 @@ Existing files only gained hooks:
 ### 2026-12-03 — Reuse while the new models are pending
 
 - No new Tripo model could be generated from the development session (no API access there). The level now loads Chapter Zero's own models by file name as soon as they exist (`babel.glb`, `lobo-boreal.glb`, `centinela-runico.glb`, `voz-de-las-lenguas.glb`, `piedra-de-paso.glb`, `puerta-boreal.glb`), replacing the procedural stand-ins.
-- Meanwhile the São Paulo Colossus was reused as a frozen statue on the critical path, with a new character, Bran, who tells its story.
+- Meanwhile the São Paulo Colossus was reused as a frozen statue on the critical path.
 
 ## Tripo usage
 

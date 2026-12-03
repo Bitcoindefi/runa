@@ -114,8 +114,7 @@ function translateCell(ch, inTower) {
 const NPC_KINDS = {
   hermitana: 'priest',
   peregrino: 'villager',
-  pescadora: 'resident',
-  cantor: 'tavern'
+  pescadora: 'resident'
 }
 
 // Chapter Zero's own Tripo models (scripts/chapter-zero/tripo-assets.json).
