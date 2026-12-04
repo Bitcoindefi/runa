@@ -1465,6 +1465,9 @@
       import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
       import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js'
       import { buildWorld, label, labels, seeView, CX, CZ } from './mundo.js'
+      // Capitulo Cero: Hiperborea por partes y los siete pisos de babel, y sus
+      // peleas en el combate 3D de la pradera (chapterZeroPlaces).
+      import { buildHyperborea, buildBabel, chapterZeroPlaces } from './hiperborea.js'
       import { hangHands } from './gente.js'
       import { buildTitle } from './titulo.js'
       import { createEffects } from './efectos.js'
@@ -2819,6 +2822,12 @@
         // Un mapa que arma la pagina (la pradera, de pradera.js) no se pide al visor.
         const local = meadow && meadow.provide(id)
         if (local) return Promise.resolve(local)
+        // El Capitulo Cero sale del juego empaquetado: Hiperborea se arma por
+        // partes alrededor del heroe y cada piso de babel entero
+        // (scripts/chapter-zero/hiperborea-3d.js, por data.build).
+        if (juego && juego.chapterZero && (id === 'hyperborea' || /^babel-\d+$/.test(id))) {
+          return Promise.resolve(chapterZeroData(id))
+        }
         // Un piso de la cripta o un campamento que el juego ya cerro (cambio de
         // piso a medio armar): no esta en el visor, se espera la proxima celda.
         if (/^crypt-\d+$|^camp:/.test(id)) {
@@ -2837,6 +2846,35 @@
           request.catch(() => maps.delete(id))
         }
         return maps.get(id)
+      }
+
+      // Un mapa del Capitulo Cero para buildWorld: sin filas propias (el modulo
+      // las saca del juego) y con su propio armado. Los modelos con esqueleto se
+      // cargan aunque los NPC del reino vayan dibujados.
+      function chapterZeroData(id) {
+        const hyperborea = id === 'hyperborea'
+        const floor = hyperborea ? 0 : Number(id.slice(6))
+        const size = hyperborea ? juego.chapterZero.HYPERBOREA : juego.chapterZero.floorPlan(floor)
+        return {
+          id,
+          kind: 'map',
+          name: placeName(id),
+          width: size.width,
+          height: size.height,
+          rows: [],
+          tiles: {},
+          npcs: [],
+          build: (data, extras) => {
+            const own = {
+              ...extras,
+              rig: (file) => (models.has(file) ? loadRig(file) : Promise.resolve(null)),
+              has: (file) => models.has(file)
+            }
+            return hyperborea
+              ? buildHyperborea(juego, { extras: own, scene, camera, at: lastAt })
+              : buildBabel(juego, floor, { extras: own })
+          }
+        }
       }
 
       // Los carteles, las puertas y los NPC en el idioma elegido, con la tabla
@@ -2885,6 +2923,8 @@
         lastAt = at
         if (world && world.map === at.map) {
           heroTarget.copy(world.built.toWorld(at.x, at.y))
+          // Hiperborea arma y suelta sus partes alrededor del heroe.
+          if (world.built.follow) world.built.follow(at)
           return
         }
         if (loadingMap === at.map) return
@@ -5066,7 +5106,9 @@
         // El sonido y la vibracion de los golpes en el campo.
         cue,
         // Lo que dice el monstruo de la pelea (voces-player.js).
-        voice: (event, info) => voices.say(info.monster, event, info)
+        voice: (event, info) => voices.say(info.monster, event, info),
+        // Hiperborea y los pisos de babel pelean en 3D como la pradera.
+        places: chapterZeroPlaces()
       })
       const inventory = createInventory({
         tr: (name) => tr(name),
@@ -5532,7 +5574,7 @@
               wantNetNext = want
               play({ load: latest.slot })
             } else {
-              newGamePage()
+              newGamePage({})
               wantNetNext = want
             }
           },
@@ -5546,7 +5588,21 @@
             juego
               ? L('A hero of RUNA or of NOX', 'Un heroe de RUNA o de NOX')
               : L('loading the game...', 'cargando el juego...'),
-            newGamePage,
+            () => newGamePage(),
+            !juego
+          )
+        )
+        // Capitulo Cero (Tripothon S1.5): un heroe nuevo, directo a Hiperborea.
+        menuMain.append(
+          button(
+            L('Chapter Zero: Hyperborea', 'Capitulo Cero: Hiperborea'),
+            juego
+              ? L(
+                  'The continent beyond the north wind and the tower of Babel',
+                  'El continente mas alla del viento del norte y la torre de Babel'
+                )
+              : L('loading the game...', 'cargando el juego...'),
+            () => newGamePage({ chapterZero: true }),
             !juego
           )
         )
@@ -5646,9 +5702,26 @@
         if (first) first.focus()
       }
 
-      function newGamePage() {
+      function newGamePage(opts = {}) {
+        // Capitulo Cero: el mismo formulario, y el heroe nace en la puerta boreal.
+        const chapterZero = !!(opts && opts.chapterZero)
         subPage((box, back) => {
-          const done = sheet(box, L('New game', 'Partida nueva'), back)
+          const done = sheet(
+            box,
+            chapterZero
+              ? L('Chapter Zero: Hyperborea', 'Capitulo Cero: Hiperborea')
+              : L('New game', 'Partida nueva'),
+            back
+          )
+          if (chapterZero) {
+            line(
+              box,
+              L(
+                'A new hero starts at the boreal gate with a traveller kit. Climb the seven floors of Babel. The rest of Runa stays one portal away.',
+                'Un heroe nuevo empieza en la puerta boreal con un equipo de viajero. Subi los siete pisos de Babel. El resto de Runa queda a un portal.'
+              )
+            )
+          }
           const form = document.createElement('form')
           form.className = 'sheet'
           const name = document.createElement('input')
@@ -5739,7 +5812,7 @@
               return
             }
             try {
-              play({ begin: { name: typed, realm, slot } })
+              play({ begin: { name: typed, realm, slot, chapterZero } })
             } catch (failure) {
               // Que se vea por que no arranca (en el celular no hay consola).
               error.textContent = L('Could not start: ', 'No pudo empezar: ') + failure.message
@@ -6256,6 +6329,9 @@
         }
         dressFrom(st)
         bossMarks(st.boss, time)
+        // Las criaturas del Capitulo Cero: las de su propio modulo, salvo cuando
+        // las dibuja la pradera con su combate en 3D (built.handOver).
+        if (world && world.built.actors) world.built.actors(st.actors || [], time)
         dodgeFrame(st.boss, time)
         fightFrame(dt, time, st)
         othersFrame(dt, st)
@@ -8097,6 +8173,10 @@
       })
 
       function placeName(map) {
+        if (map === 'hyperborea') return L('Hyperborea', 'Hiperborea')
+        if (/^babel-\d+$/.test(map)) {
+          return L('Tower of Babel, floor ', 'Torre de Babel, piso ') + map.slice(6)
+        }
         const place = PLACES.find((entry) => entry.map === map)
         return place ? pick(place.name) : map
       }

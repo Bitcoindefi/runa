@@ -24,6 +24,10 @@ const CONTENT = require('../lib/content.js')
 const fs = require('bare-fs')
 const estado = require('./tripo-estado.js')
 const red = require('./navegador/red-webrtc.js')
+// Capitulo Cero: el continente y los pisos de babel, para la vista 3D.
+const continent = require('../lib/chapter-zero/continent.js')
+const chapterZeroGame = require('../lib/chapter-zero/index.js')
+const babel = require('../lib/chapter-zero/babel.js')
 
 // La pradera para la vista 3D (tripo-pradera.js): el campo del juego tal cual,
 // para armar una sin partida (el recorrido) y para leer el suelo y el arte de
@@ -47,6 +51,9 @@ const meadow = {
 
 // Donde quedan las ranuras dentro de localStorage (bare-fs del navegador).
 const SAVES = '/runa/saves'
+
+// Lo que begin({ chapterZero: true }) espera a que nazca el heroe.
+const CHAPTER_ZERO_WAIT_MS = 5000
 
 // Las teclas con nombre, con los bytes que mandaria una terminal.
 const NAMED = {
@@ -252,7 +259,7 @@ function start(opts = {}) {
      * Partida nueva por el mismo camino que el menu de la terminal: la ranura,
      * el nombre en el cuadro de texto, el reino y Enter.
      */
-    begin({ name, realm = 'runa', slot = null } = {}) {
+    begin({ name, realm = 'runa', slot = null, chapterZero = false, onStart = null } = {}) {
       const target = slot || (runa.firstEmptySlot() || {}).slot
       if (!target) return false
       runa.title = true
@@ -260,6 +267,28 @@ function start(opts = {}) {
       runa.startNaming(target)
       runa.realmCursor = realm === 'nox' ? 1 : 0
       program.send(keyMsg('enter'))
+      // Capitulo Cero: el Enter lo procesa el programa despues, asi que se
+      // espera a que el heroe exista y se lo lleva a la puerta boreal. Con un
+      // tope: si en CHAPTER_ZERO_WAIT_MS no nace (otra pantalla, un error), se
+      // deja de esperar y onStart(false) lo dice.
+      if (chapterZero) {
+        const since = Date.now()
+        const done = (ok) => {
+          clearInterval(wait)
+          if (typeof onStart === 'function') onStart(ok)
+        }
+        const wait = setInterval(() => {
+          if (!running) return done(false)
+          if (runa.title || runa.naming) {
+            if (Date.now() - since > CHAPTER_ZERO_WAIT_MS) done(false)
+            return
+          }
+          chapterZeroGame.startChapterZero(runa)
+          runa.saveCurrent()
+          program.send({ type: 'redraw' })
+          done(true)
+        }, 30)
+      }
       return true
     },
 
@@ -510,5 +539,22 @@ module.exports = {
     SETTLE_MS: red.SETTLE_MS
   },
   // false en la version sin wallet (Steam).
-  wallet: WALLET
+  wallet: WALLET,
+  // Capitulo Cero (scripts/chapter-zero/hiperborea-3d.js lo dibuja).
+  chapterZero: {
+    continent: new continent.Continent(),
+    HYPERBOREA: continent.HYPERBOREA,
+    TILES: continent.TILES,
+    TOWER: continent.TOWER,
+    TOWER_DOOR: continent.TOWER_DOOR,
+    ARRIVAL: continent.ARRIVAL,
+    COLOSSUS: continent.COLOSSUS,
+    WAYSTONES: continent.WAYSTONES,
+    GUIDES: continent.GUIDES,
+    floorPlan: babel.floorPlan,
+    FLOORS: babel.FLOORS,
+    // Adonde lleva el portal del arribo (las ruinas o el reino): la ayuda de la
+    // vista 3D dice lo mismo que el pie de la terminal.
+    portalLeadsHome: chapterZeroGame.portalLeadsHome
+  }
 }

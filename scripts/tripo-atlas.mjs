@@ -188,11 +188,14 @@ export function regionName(id, { L, tr, camps = [] }) {
     dungeon: L('Ruins', 'Ruinas'),
     coliseum: L('Colosseum', 'Coliseo'),
     field: L('Meadow', 'Pradera'),
-    boss: L('Volcanic ruins', 'Ruinas volcanicas')
+    boss: L('Volcanic ruins', 'Ruinas volcanicas'),
+    hyperborea: L('Hyperborea', 'Hiperborea')
   }
   if (Object.hasOwn(fixed, id)) return fixed[id]
   const crypt = /^crypt-(\d+)$/.exec(id || '')
   if (crypt) return L('Crypt ', 'Cripta ') + crypt[1]
+  const babel = /^babel-(\d+)$/.exec(id || '')
+  if (babel) return L('Tower of Babel ', 'Torre de Babel ') + babel[1]
   if (typeof id === 'string' && id.startsWith('camp:')) {
     const camp = camps.find((c) => 'camp:' + c.id === id)
     return camp ? tr(camp.name) : L('Camp', 'Campamento')
@@ -556,7 +559,14 @@ export function createAtlas(ctx) {
     }
     return fogNow
   }
-  const blockOf = () => (st && st.atlas && st.atlas.discovered && st.atlas.discovered.block) || 4
+  // El lado del bloque de niebla de esta region: Hiperborea usa bloques mas
+  // grandes (lib/discovery.js BLOCKS).
+  const blockOf = () => {
+    const found = st && st.atlas && st.atlas.discovered
+    if (!found) return 4
+    const own = found.blocks && found.blocks[st.atlas.region]
+    return own || found.block || 4
+  }
   // Si la celda ya se vio (siempre, en una region sin niebla).
   function seen(x, y) {
     const fog = regionFog()
@@ -1557,7 +1567,9 @@ export function createAtlas(ctx) {
       state &&
       state.atlas &&
       state.atlas.region === mapData.id &&
-      mapData.rows
+      mapData.rows &&
+      // Hiperborea no trae filas: es un continente por partes, sin minimapa.
+      mapData.rows.length
         ? mapData
         : null
     if (data !== shown) {

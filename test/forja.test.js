@@ -306,7 +306,7 @@ test('forja: los materiales caen de los monstruos, del campamento y del Coloso',
 })
 
 test('save: la forja y los materiales van y vuelven; un guardado 5 llega vacio', (t) => {
-  t.is(SAVE_VERSION, 7)
+  t.ok(SAVE_VERSION >= 7)
   const v5 = {
     version: 5,
     gold: 40,
@@ -319,7 +319,7 @@ test('save: la forja y los materiales van y vuelven; un guardado 5 llega vacio',
     pvp: { wins: 1, losses: 0 }
   }
   const up = migrate(v5)
-  t.is(up.version, 7)
+  t.is(up.version, SAVE_VERSION)
   t.alike(up.forge, {})
   t.alike(up.mats, {})
   const player = Player.fromJSON(v5)

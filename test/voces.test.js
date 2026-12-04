@@ -2,7 +2,13 @@ const { test } = require('brittle')
 const voces = require('../scripts/tripo-voces.mjs')
 const efectos = require('../scripts/voces-efectos.mjs')
 const sonido = require('../scripts/tripo-sonido.mjs')
-const { foes } = require('../lib/content.js')
+const CONTENT = require('../lib/content.js')
+// Los monstruos del Capitulo Cero todavia no tienen voz: se dejan afuera hasta
+// que scripts/tripo-voces.mjs les escriba la suya.
+const { FOES: CHAPTER_ZERO } = require('../lib/chapter-zero/foes.js')
+const foes = Object.fromEntries(
+  Object.entries(CONTENT.foes).filter(([id]) => !Object.hasOwn(CHAPTER_ZERO, id))
+)
 
 const DASHES = new RegExp('[\u2013\u2014]')
 

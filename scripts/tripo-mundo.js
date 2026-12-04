@@ -387,6 +387,15 @@ const LEAVES = {
   ]
 }
 
+// Un mapa puede traer su propio tono, suelos, copas, flores y paleta (los de
+// Hiperborea y babel, scripts/chapter-zero/hiperborea-3d.js); si no, las tablas
+// de arriba por id. `soil` suma suelos nuevos (nieve, hielo) a SOIL.
+const moodOf = (data) =>
+  data.mood ? { ...MOOD.city, ...data.mood, ground: data.ground || {} } : MOOD[data.id] || MOOD.city
+const soilOf = (data) => (data.soil ? { ...SOIL, ...data.soil } : SOIL)
+const bloomsOf = (data) => data.blooms || BLOOM[data.id] || BLOOM.city
+const leavesOf = (data) => data.leaves || LEAVES[data.id] || LEAVES.city
+
 const smooth01 = (t) => t * t * (3 - 2 * t)
 
 // Ruido de valor suave en una grilla de nx por nz puntos: cada octava es
@@ -746,10 +755,11 @@ function soilRow(job, v) {
 function soilTexture(data, kinds) {
   const { width, height, rows } = data
   const boss = data.kind === 'boss'
-  const mood = MOOD[data.id] || MOOD.city
+  const mood = moodOf(data)
   const { tint } = mood
   const colors = { ...GROUND, ...mood.ground }
-  const keys = Object.keys(SOIL)
+  const soils = soilOf(data)
+  const keys = Object.keys(soils)
   // El ultimo suelo es lo que queda tapado del todo, dentro de un edificio.
   const count = keys.length + 1
   const hidden = count - 1
@@ -759,14 +769,14 @@ function soilTexture(data, kinds) {
   const family = new Uint8Array(count)
   keys.forEach((key, k) => {
     base.set(soilColor(colors[key], tint), k * 3)
-    grain[k] = SOIL[key].grain * 255
-    pattern[k] = SOIL[key].pattern || 0
-    family[k] = SOIL[key].family
+    grain[k] = soils[key].grain * 255
+    pattern[k] = soils[key].pattern || 0
+    family[k] = soils[key].family
   })
   base.set(soilColor(UNDER, tint), hidden * 3)
   family[hidden] = 9
   const index = Object.fromEntries(keys.map((key, k) => [key, k]))
-  const blooms = BLOOM[data.id] || BLOOM.city
+  const blooms = bloomsOf(data)
 
   // El suelo de cada celda. Lo alto (paredes, edificios) toma el de una vecina,
   // asi su borde no se oscurece de golpe: la sombra al pie va aparte.
@@ -789,7 +799,7 @@ function soilTexture(data, kinds) {
       if (boss) {
         if (kind === 'lava') key = 'scorch'
         else if (!kind) key = ch === '=' ? '=' : 'ash'
-      } else if (!kind) key = SOIL[ch] ? ch : '`'
+      } else if (!kind) key = soils[ch] ? ch : '`'
       else if (kind === 'tree') key = 'moss'
       else if (kind === 'water') key = 'bed'
       // Un adoquin suelto entre el pasto es una piedra que asoma, no una baldosa.
@@ -1000,7 +1010,7 @@ function fungusSpots(data, kinds, palette) {
 // las grietas tienen brasas. `glow` es la luz propia del suelo (soilGlow).
 function soilMaterial(texture, data, w, d, { clock = { value: 0 }, glow = null } = {}) {
   const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 1 })
-  const { patch } = MOOD[data.id] || MOOD.city
+  const { patch } = moodOf(data)
   material.defines = {}
   if (data.id === 'coliseum') material.defines.SOIL_SAND = ''
   if (data.kind === 'boss') material.defines.SOIL_ASH = ''
@@ -1655,8 +1665,8 @@ function natureMeshes(data, kinds, clock, fungi = []) {
   const night = data.id === 'nox'
   // En la arena del Coliseo casi no hay piedritas: es arena rastrillada.
   const gravelStones = data.id === 'coliseum' ? 0.025 : 0.2
-  const leaves = LEAVES[data.id] || LEAVES.city
-  const blooms = BLOOM[data.id] || BLOOM.city
+  const leaves = leavesOf(data)
+  const blooms = bloomsOf(data)
   const stones = boss ? [0x2a2420, 0x3b332e, 0x4a2a1e] : [0xa39c8f, 0x857e73, 0xb8b0a0, 0x6f695f]
   const trees = [[], [], []]
   const bushes = []
@@ -2920,7 +2930,7 @@ function blobTexture() {
 export function buildWorld(data, extras = {}) {
   if (typeof data.build === 'function') return data.build(data, extras)
   const { width, height, rows, tiles } = data
-  const palette = PALETTES[data.id] || PALETTES.city
+  const palette = data.palette || PALETTES[data.id] || PALETTES.city
   const group = new THREE.Group()
   const toWorld = (x, y) => new THREE.Vector3(x * CX + CX / 2, 0, y * CZ + CZ / 2)
   const text = extras.text || ((name) => name)
@@ -3223,20 +3233,25 @@ export function buildWorld(data, extras = {}) {
 
   // Lo que terreno.js suma: el paisaje alrededor del mapa y el pasto con viento.
   // Comparte el grano del suelo y su tono, asi el borde del mapa no se nota.
-  const terrain = buildTerrain({
-    data,
-    kinds,
-    inBuilding,
-    toWorld,
-    CX,
-    CZ,
-    palette,
-    ground,
-    clock,
-    group,
-    detail: soilDetail(),
-    mood: MOOD[data.id] || MOOD.city
-  })
+  // Una parte de un mapa mas grande (las de Hiperborea) va pegada a sus
+  // vecinas: sin paisaje de afuera (extras.terrain false).
+  const terrain =
+    extras.terrain === false
+      ? null
+      : buildTerrain({
+          data,
+          kinds,
+          inBuilding,
+          toWorld,
+          CX,
+          CZ,
+          palette,
+          ground,
+          clock,
+          group,
+          detail: soilDetail(),
+          mood: moodOf(data)
+        })
 
   // Puertas: una columna de luz y el nombre. Un porton que dibujo murallas.js
   // lleva solo el nombre, a la altura que pida.

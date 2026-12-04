@@ -3,8 +3,9 @@
 // del Field que el juego tiene abierto. Sin three.js: la pagina lo pide como
 // lugares.js y las pruebas (test/lugares.test.js) lo cargan en Bare.
 //
-//   placeId(field)          'field', 'crypt-<piso>' o 'camp:<id>': el id del mapa
-//                           3D de ese Field, o null si no es ninguno de esos
+//   placeId(field)          'field', 'crypt-<piso>', 'camp:<id>', 'hyperborea' o
+//                           'babel-<piso>': el id del mapa 3D de ese Field, o
+//                           null si no es ninguno de esos
 //   placeOfId(id)           al reves: { mode, floor } o { mode, campId }, o null
 //   mergeRects(w, h, test)  las celdas donde test(x, y) es true, en rectangulos
 //                           { x0, y0, x1, y1 } (bordes incluidos) que no se pisan
@@ -39,12 +40,18 @@ export function placeId(field) {
   if (field.mode === 'field') return 'field'
   if (field.mode === 'dungeon') return 'crypt-' + field.floor
   if (field.mode === 'barbarian-camp' && field.camp) return 'camp:' + field.camp.id
+  // El Capitulo Cero (lib/chapter-zero): el continente y cada piso de babel.
+  if (field.mode === 'hyperborea') return 'hyperborea'
+  if (field.mode === 'babel') return 'babel-' + (Math.floor(Number(field.floor)) || 1)
   return null
 }
 
 export function placeOfId(id) {
   if (typeof id !== 'string') return null
   if (id === 'field') return { mode: 'field' }
+  if (id === 'hyperborea') return { mode: 'hyperborea' }
+  const babel = /^babel-(\d+)$/.exec(id)
+  if (babel) return { mode: 'babel', floor: Number(babel[1]) }
   const crypt = /^crypt-(\d+)$/.exec(id)
   if (crypt) return { mode: 'dungeon', floor: Number(crypt[1]) }
   if (id.startsWith('camp:') && id.length > 5) {

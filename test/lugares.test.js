@@ -281,6 +281,25 @@ test('lugares: barbarian camps as 3D map data', (t) => {
   t.is(ids.size, CAMPS.length, 'every camp has its own map id')
 })
 
+test('lugares: chapter zero fields get the map ids of the game and the page', (t) => {
+  const chapterZero = require('../lib/chapter-zero/index.js')
+  const { Hyperborea } = require('../lib/chapter-zero/hyperborea.js')
+  const { BabelFloor } = require('../lib/chapter-zero/babel.js')
+  const { Runa } = require('../lib/game.js')
+  const game = new Runa({ presence: false })
+  const continent = new Hyperborea({ player: game.player, seed: 7 })
+  t.is(lugares.placeId(continent), 'hyperborea')
+  t.is(lugares.placeId(continent), chapterZero.region(continent), 'the region the game names')
+  t.alike(lugares.placeOfId(lugares.placeId(continent)), { mode: 'hyperborea' })
+  for (const floor of [1, 4, 7]) {
+    const babel = new BabelFloor({ player: game.player, seed: 7, floor })
+    const id = lugares.placeId(babel)
+    t.is(id, 'babel-' + floor)
+    t.is(id, chapterZero.region(babel))
+    t.alike(lugares.placeOfId(id), { mode: 'babel', floor }, 'and back')
+  }
+})
+
 test('lugares: map ids, moods and the indoor fog', (t) => {
   t.alike(lugares.placeOfId('crypt-2'), { mode: 'dungeon', floor: 2 })
   t.alike(lugares.placeOfId('camp:hachas-negras'), {
@@ -290,6 +309,9 @@ test('lugares: map ids, moods and the indoor fog', (t) => {
   t.alike(lugares.placeOfId('field'), { mode: 'field' })
   t.is(lugares.placeOfId('city'), null)
   t.is(lugares.placeId(null), null)
+  t.alike(lugares.placeOfId('hyperborea'), { mode: 'hyperborea' })
+  t.alike(lugares.placeOfId('babel-3'), { mode: 'babel', floor: 3 })
+  t.is(lugares.placeOfId('babel-'), null)
 
   const moods = { city: 1, boss: 2, 'crypt-1': 3, crypt: 4, camp: 5 }
   t.is(lugares.moodKey({ id: 'crypt-1', kind: 'crypt' }, moods), 'crypt-1', 'own id first')
