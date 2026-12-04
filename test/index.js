@@ -3087,3 +3087,4 @@ test('NOX tiene salida real a la pradera y la pradera devuelve a su puerta sur',
     'la llegada desde la pradera es una celda libre'
   )
 })
+require('./spellcast3d.test.js')
