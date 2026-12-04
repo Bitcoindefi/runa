@@ -56,7 +56,8 @@ Existing files only gained hooks:
 - `lib/locale.js`: merges the new English table over the original one.
 - `scripts/tripo-mundo.js`: a map may bring its own ground colours, soil kinds, mood, leaves, flowers and palette.
 - `scripts/tripo-estado.js`, `scripts/tripo-juego.js`, `scripts/tripo-atlas.mjs`: the page learns about Chapter Zero regions, gates and awake creatures; the bundle exports the continent and the floor plans.
-- `scripts/tripo-heroe.html`: loads the new module, a "Chapter Zero: Hyperborea" menu entry.
+- `scripts/tripo-heroe.html`: loads the new module, a "Chapter Zero: Hyperborea" menu entry, and hands the module's fight places to the meadow.
+- `scripts/tripo-lugares.mjs`: the map ids `hyperborea` and `babel-N`, so the meadow's 3D combat finds the new places.
 - `scripts/tripo-viewer.js`: serves `hiperborea.js` as one of the page's modules, so `scripts/build-web.js` publishes it with the rest.
 - `test/index.js`, `test/balance.test.js`, `test/viaje.test.js`, `test/voces.test.js`: the new test file, the new foes on the balance, the larger waystone list, and the voices left for later.
 
@@ -118,6 +119,12 @@ The live build is now `main`, so Chapter Zero was carried onto it (branch `chapt
 - **Waystones:** Hyperborea's own stones and the free `e` cycling are gone. Its six stones are part of `lib/discovery.js`: discovered by walking near them, listed with `m` or `e` in the same travel list as the kingdom's, travel to and from the kingdom, and the continent has fog (32 x 32 cell blocks, about 1 KB in the save). The save version stays 7: a save from the first branch has its attuned stones handed to the atlas on load.
 - **Boreal gate:** sealed until the Colossus is beaten, with a line in the log and the hud saying why.
 - **Browser:** `hiperborea.js` is one of the page's modules (`MODULES` in `scripts/tripo-viewer.js`), the title menu has its own entry, and starting a Chapter Zero hero waits for the new character with a timeout instead of an endless poll.
+
+### 2026-12-03: Fights in 3D, and the portal's footer
+
+- **3D combat:** fights in Hyperborea and on the Babel floors no longer open the text combat screen. Both are indoor places of `scripts/tripo-pradera.js`, like the crypt and the camps (`chapterZeroPlaces()` in `hiperborea.js`, map ids `hyperborea` and `babel-N` in `scripts/tripo-lugares.mjs`): the meadow's crowd draws the foes as procedural stand-ins, and its effects show the blows, damage numbers, hp bars, charge rings, the second wind and the touch buttons. The rules stay in `lib/`: `Field.retreat`, each field's `endFight`, `Runa.syncCombat` (a retreat never wakes the hero at a waystone) and the forge materials.
+- **Footer:** for a hero who started straight in Chapter Zero, with no way back and the Colossus standing, the arrival portal leads to their capital; the Hyperborea footer now says so ("P vuelve a tu reino", "P back to your kingdom") instead of naming the ruins. `chapterZero.portalLeadsHome` holds the rule for both.
+- Checked in muted headless Chrome at desktop size and at 412 x 915 with touch.
 
 ## Tripo usage
 

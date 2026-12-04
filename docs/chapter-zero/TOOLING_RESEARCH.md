@@ -86,7 +86,9 @@ and `decimate()` to lighten heavy Tripo models for the browser.
   `assets/tripo`, and generate the five guardians whose generation was refused
   for concurrency.
 - Per-model facing for the Tripo models (section 3, Forma test 1).
-- Fights in Hyperborea and Babel show the text combat screen; the 3D combat of
-  the meadow (`scripts/tripo-pradera.js` places) could take them over later.
+- ~~Fights in Hyperborea and Babel show the text combat screen.~~ Done: they
+  use the meadow's 3D combat (`scripts/tripo-pradera.js` places). The foes are
+  procedural stand-ins in the crowd; the Tripo creature GLBs, once in
+  `assets/tripo`, still need a rigged path in that crowd.
 - Voices for the twelve new foes (`scripts/tripo-voces.mjs`).
 - Crypt and Babel floor kit with Forma; optional Effekseer effects.
