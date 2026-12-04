@@ -150,6 +150,19 @@ async function main() {
     }
   }
   write('assets/cc0/README.md', fs.readFileSync(path.join(free, 'README.md')))
+  // Static props made with Spellcast3D (scripts/spellcast3d/import.js), if any.
+  let castCount = 0
+  if (fs.existsSync(viewer.SPELLCAST3D)) {
+    for (const pack of fs.readdirSync(viewer.SPELLCAST3D, { withFileTypes: true })) {
+      if (!pack.isDirectory()) continue
+      for (const name of fs.readdirSync(path.join(viewer.SPELLCAST3D, pack.name))) {
+        if (!viewer.SPELLCAST3D_FILE.test(`${pack.name}/${name}`)) continue
+        const file = path.join(viewer.SPELLCAST3D, pack.name, name)
+        write(`assets/spellcast3d/${pack.name}/${name}`, fs.readFileSync(file))
+        castCount++
+      }
+    }
+  }
   // Las voces de los monstruos (scripts/generar-voces.mjs), si ya se generaron:
   // el manifiesto y sus mp3, con los mismos nombres que sirve el visor. Sin
   // ellas la pagina muestra solo los globos.
@@ -202,7 +215,7 @@ async function main() {
   write('.nojekyll', '')
   const kb = Math.round(game.bytes / 1024)
   console.log(
-    `${out}: el juego (${kb} KB), ${models.length} modelos de Tripo (mas ${Math.round(lightBytes / 1024)} KB de copias livianas), ${freeCount} libres (CC0), ${voiceCount} voces, ${faceCount} retratos y ${ids.length} mapas`
+    `${out}: el juego (${kb} KB), ${models.length} modelos de Tripo (mas ${Math.round(lightBytes / 1024)} KB de copias livianas), ${freeCount} libres (CC0), ${castCount} de Spellcast3D, ${voiceCount} voces, ${faceCount} retratos y ${ids.length} mapas`
   )
 }
 

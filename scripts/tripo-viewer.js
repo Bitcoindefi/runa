@@ -243,6 +243,11 @@ const UI_PNG = /^[a-z0-9-]+\.png$/
 const CC0 = path.join(root, 'assets/cc0')
 const CC0_PREFIX = '/assets/cc0/'
 const CC0_FILE = /^[a-z0-9-]+\/(?:[\w-]+(?:\.gltf)?\.glb|Textures\/[\w-]+\.png)$/
+// Static props made with Spellcast3D and brought in by
+// scripts/spellcast3d/import.js: <pack>/<model>.glb (docs/tools/spellcast3d-guide.md).
+const SPELLCAST3D = path.join(root, 'assets/spellcast3d')
+const SPELLCAST3D_PREFIX = '/assets/spellcast3d/'
+const SPELLCAST3D_FILE = /^[a-z0-9-]+\/[a-z0-9-]+\.glb$/
 // Las voces de los monstruos (scripts/generar-voces.mjs): el manifiesto y un
 // mp3 por frase, <monstruo>/<idioma>/<evento>-<n>.mp3.
 const VOCES = path.join(root, 'assets/voces')
@@ -731,6 +736,12 @@ function serve() {
         const type = free.endsWith('.png') ? 'image/png' : 'model/gltf-binary'
         return send(res, path.join(CC0, free), type)
       }
+      const cast = urlPath.startsWith(SPELLCAST3D_PREFIX)
+        ? urlPath.slice(SPELLCAST3D_PREFIX.length)
+        : ''
+      if (SPELLCAST3D_FILE.test(cast)) {
+        return send(res, path.join(SPELLCAST3D, cast), 'model/gltf-binary')
+      }
       const voz = urlPath.startsWith(VOCES_PREFIX) ? urlPath.slice(VOCES_PREFIX.length) : ''
       if (VOCES_FILE.test(voz)) {
         const type = voz.endsWith('.json') ? 'application/json' : 'audio/mpeg'
@@ -791,6 +802,8 @@ module.exports = {
   VOCES_NPC_FILE,
   RETRATOS_NPC,
   RETRATOS_NPC_FILE,
+  SPELLCAST3D,
+  SPELLCAST3D_FILE,
   listModels,
   worldMap
 }
