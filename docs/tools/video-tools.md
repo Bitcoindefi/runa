@@ -64,8 +64,7 @@ confidence 0.38 without a vision model.
 ## three.js (`mrdoob/three.js`, MIT)
 
 Runa already uses it: the web page pins `three@0.186.1` from jsDelivr with
-sha256 checks (`scripts/tripo-viewer.js`), and Chapter Zero adds its
-`MeshoptDecoder`. npm's latest on 2026-12-03 is `0.187.0`. Upgrading means
+sha256 checks (`scripts/tripo-viewer.js`). npm's latest on 2026-12-03 is `0.187.0`. Upgrading means
 updating the version and every pinned hash together, then checking the page.
 
 ## Rules if they are used
