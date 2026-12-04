@@ -14,7 +14,9 @@ const { BOSS_ZONE, volcanicRows } = require('../lib/boss-zone.js')
 const { FRAME_TICKS } = require('../lib/world-boss-event.js')
 const { COMBAT_RULES, turnLimit } = require('../lib/combat-rules.js')
 const { DUEL_BODY_GAP } = require('../lib/duel.js')
-const { WAYSTONES, BLOCK, TRAVEL_FEE, fogged } = require('../lib/discovery.js')
+const { WAYSTONES, BLOCK, BLOCKS, TRAVEL_FEE, fogged } = require('../lib/discovery.js')
+const { HYPERBOREA, ARRIVAL, TOWER_DOOR } = require('../lib/chapter-zero/continent.js')
+const { BABEL, floorPlan } = require('../lib/chapter-zero/babel.js')
 const { MAX_PLUS, TEMPERS, forgeLabel } = require('../lib/forge.js')
 
 const SLOTS = ['left_hand', 'right_hand', 'chest', 'head', 'boots']
@@ -36,6 +38,7 @@ function item(id, forge = null) {
 // Una escena por zona: el Coloso en sus ruinas, el reino en las ciudades y un
 // suelo segun el resto. Durante un duelo el juego guarda la ubicacion previa.
 function sceneOf(location) {
+  if (location.kind === 'hyperborea' || location.kind === 'babel') return 'hiperborea'
   if (location.kind === 'boss') return 'ruinas'
   if (location.kind === 'dungeon') return 'cripta'
   if (location.kind === 'field' || location.kind === 'barbarian-camp') return 'pradera'
@@ -46,6 +49,13 @@ function sceneOf(location) {
 function worldOf(location) {
   const at = { x: Math.floor(Number(location.x) || 0), y: Math.floor(Number(location.y) || 0) }
   if (location.kind === 'boss') return { map: 'boss', ...at }
+  // Capitulo Cero: el continente por partes y los siete pisos de babel
+  // (scripts/chapter-zero/hiperborea-3d.js los arma).
+  if (location.kind === 'hyperborea') return { map: 'hyperborea', ...at }
+  if (location.kind === 'babel') {
+    const floor = Math.min(BABEL.floors, Math.max(1, Math.floor(Number(location.floor) || 1)))
+    return { map: 'babel-' + floor, ...at }
+  }
   if (location.kind === 'map' && WORLD_MAPS.includes(location.mapId)) {
     return { map: location.mapId, ...at }
   }
@@ -87,6 +97,8 @@ function locationOf(runa) {
   if (field) {
     const at = { x: field.player.x, y: field.player.y }
     if (field.mode === 'boss') return { kind: 'boss', ...at }
+    if (field.mode === 'hyperborea') return { kind: 'hyperborea', ...at }
+    if (field.mode === 'babel') return { kind: 'babel', floor: field.floor, ...at }
     if (field.mode === 'dungeon') return { kind: 'dungeon', ...at }
     if (field.mode === 'barbarian-camp') return { kind: 'barbarian-camp', ...at }
     return { kind: 'field', ...at }
@@ -128,7 +140,9 @@ function nearOf(runa) {
   }
   const field = runa.field
   if (field) {
-    if (field.mode !== 'field' || field.combat || !field.player) return null
+    // Hiperborea habla y viaja como la pradera (lib/chapter-zero, `interactive`).
+    const open = field.mode === 'field' || field.mode === 'hyperborea'
+    if (!open || field.combat || !field.player) return null
     const guide =
       typeof field.guideAt === 'function' && field.guideAt(field.player.x, field.player.y, 2)
     return guide ? null : waystone()
@@ -285,6 +299,26 @@ function smithyButtons(smithy) {
 
 // Los monstruos vivos de un campo (la pradera, la cripta, un campamento) y sus
 // guias, para dibujarlos en 3D: donde esta cada uno y que es.
+// Las criaturas de un campo del Capitulo Cero, con vuelo, guardian y pelea.
+function actorsOf(field) {
+  const fighting = field.combat && field.combat.foe
+  return field.foes
+    .filter((foe) => !foe.dead)
+    .map((foe) => {
+      const def = foes[foe.kind] || {}
+      return {
+        id: String(foe.id),
+        kind: foe.kind,
+        name: def.name || foe.kind,
+        x: foe.x,
+        y: foe.y,
+        flying: !!def.flying,
+        guardian: !!def.guardian,
+        fighting: foe === fighting
+      }
+    })
+}
+
 function foesOf(field) {
   if (!field || !Array.isArray(field.foes)) return null
   const list = []
@@ -488,6 +522,8 @@ function regionOf(runa) {
     if (field.mode === 'dungeon') return 'crypt-' + (Math.floor(Number(field.floor)) || 1)
     if (field.mode === 'barbarian-camp' && field.camp) return 'camp:' + field.camp.id
     if (field.mode === 'boss') return 'boss'
+    if (field.mode === 'hyperborea') return 'hyperborea'
+    if (field.mode === 'babel') return 'babel-' + (Math.floor(Number(field.floor)) || 1)
     return 'field'
   }
   return runa.walker ? runa.walker.mapId : null
@@ -499,6 +535,8 @@ function regionOfMapId(mapId) {
   const id = String(mapId || '')
   const crypt = /^crypt(\d+)$/.exec(id)
   if (crypt) return 'crypt-' + crypt[1]
+  const babel = /^babel(\d+)$/.exec(id)
+  if (babel) return 'babel-' + babel[1]
   if (id.startsWith('camp-') && id.length > 5) return 'camp:' + id.slice(5)
   return id || null
 }
@@ -549,7 +587,17 @@ function gateGraph() {
     add('crypt-' + floor, floor === 1 ? 'field' : 'crypt-' + (floor - 1), plan.up)
     if (plan.down) add('crypt-' + floor, 'crypt-' + (floor + 1), plan.down)
   }
-  add('boss', 'field', volcanicRows(BOSS_ZONE.width, BOSS_ZONE.height).portal)
+  const ruins = volcanicRows(BOSS_ZONE.width, BOSS_ZONE.height)
+  add('boss', 'field', ruins.portal)
+  // Capitulo Cero: la puerta boreal, la torre y sus pisos.
+  add('boss', 'hyperborea', ruins.boreal)
+  add('hyperborea', 'boss', ARRIVAL)
+  add('hyperborea', 'babel-1', TOWER_DOOR)
+  for (let floor = 1; floor <= BABEL.floors; floor++) {
+    const plan = floorPlan(floor)
+    add('babel-' + floor, floor === 1 ? 'hyperborea' : 'babel-' + (floor - 1), plan.down)
+    if (plan.up) add('babel-' + floor, 'babel-' + (floor + 1), plan.up)
+  }
   gates = graph
   return graph
 }
@@ -662,6 +710,7 @@ function playersByRegion(runa) {
 // pestana Reino (u, v de 0 a 1 dentro de su caja).
 function regionSize(region) {
   if (region === 'field') return { width: FIELD.width, height: FIELD.height }
+  if (region === 'hyperborea') return { width: HYPERBOREA.width, height: HYPERBOREA.height }
   const map = MAPS[region]
   return map ? { width: map.width, height: map.height } : { width: 1, height: 1 }
 }
@@ -678,13 +727,17 @@ const FOGGY = [
 // pagina lo pide en cada cuadro y la niebla solo cambia al caminar.
 const discoveredCache = new WeakMap()
 function discoveredOf(atlas) {
-  if (!atlas) return { revision: 0, block: BLOCK, waystones: [], fog: {}, foggy: FOGGY }
+  if (!atlas) {
+    return { revision: 0, block: BLOCK, blocks: BLOCKS, waystones: [], fog: {}, foggy: FOGGY }
+  }
   const cached = discoveredCache.get(atlas)
   if (cached && cached.revision === atlas.revision) return cached
   const saved = atlas.toJSON()
   const value = {
     revision: atlas.revision,
     block: BLOCK,
+    // Las regiones con otro tamano de bloque (Hiperborea: 32).
+    blocks: BLOCKS,
     waystones: saved.waystones,
     fog: saved.fog,
     foggy: FOGGY
@@ -829,6 +882,9 @@ function live(runa) {
     mats: { ...(sheet.mats || {}) },
     smithy: smithyOf(runa),
     foes: foesOf(field),
+    // Capitulo Cero: las criaturas despiertas con lo que la vista 3D necesita
+    // para dibujarlas (scripts/chapter-zero/hiperborea-3d.js).
+    actors: field && field.chapterZero ? actorsOf(field) : null,
     fight: fightOf(field),
     // El capitulo del modo historia, para un rastreador: titulo, objetivo,
     // progreso y a quien volver. Los textos van en castellano y la pagina los

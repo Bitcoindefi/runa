@@ -32,6 +32,8 @@ const WORLD_JS = path.join(__dirname, 'tripo-mundo.js')
 // pradera con su combate, el inventario y la vitrina.
 const MODULES = {
   'mundo.js': WORLD_JS,
+  // El Capitulo Cero en 3D: Hiperborea por partes y los siete pisos de babel.
+  'hiperborea.js': path.join(__dirname, 'chapter-zero', 'hiperborea-3d.js'),
   'murallas.js': path.join(__dirname, 'tripo-murallas.js'),
   'terreno.js': path.join(__dirname, 'tripo-terreno.js'),
   'titulo.js': path.join(__dirname, 'tripo-titulo.js'),
