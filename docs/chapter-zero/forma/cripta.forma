@@ -1,0 +1,15 @@
+# Crypt module, 6 x 8 m, low poly
+w = 6
+d = 8
+h = 3.2
+t = 0.5
+floor = box(w, d, 0.3, z0=-0.3) | mat("crypt_floor", color=(0.30, 0.30, 0.33), roughness=0.9)
+wall_l = box(t, d, h, at=(-w/2 - t/2, 0, h/2)) | mat("crypt_stone", color=(0.42, 0.42, 0.46), roughness=0.95)
+wall_r = box(t, d, h, at=(w/2 + t/2, 0, h/2)) | mat("crypt_stone", color=(0.42, 0.42, 0.46), roughness=0.95)
+_gate = extrude2d([(-3.5,0),(-1.0,0),(-1.0,1.6),(-0.951,1.909),(-0.809,2.188),(-0.588,2.409),(-0.309,2.551),(0.0,2.6),(0.309,2.551),(0.588,2.409),(0.809,2.188),(0.951,1.909),(1.0,1.6),(1.0,0),(3.5,0),(3.5,3.2),(-3.5,3.2)], 0, t)
+gate = _gate | rot(90, 0, 0) | move(0, d/2 + t, 0) | mat("crypt_stone", color=(0.42, 0.42, 0.46), roughness=0.95)
+pillars = cyl(0.28, h, segs=8, z0=0, at=[(-2, -2, 0), (2, -2, 0), (-2, 1.5, 0), (2, 1.5, 0)]) | mat("crypt_pillar", color=(0.52, 0.50, 0.47), roughness=0.9)
+_base = box(1.1, 2.3, 0.7, z0=0) | bevel(vertical, 0.08)
+_lid = box(1.25, 2.45, 0.22, z0=0.7) | bevel(top_rim, 0.08)
+sarcophagus = _base | add(_lid) | move(0, -0.2, 0) | mat("crypt_tomb", color=(0.55, 0.47, 0.38), roughness=0.8)
+braziers = cone(0.25, 0.12, 0.9, at=[(-2.4, 3.2, 0.45), (2.4, 3.2, 0.45)]) | mat("crypt_iron", color=(0.20, 0.18, 0.17), metallic=0.8, roughness=0.5)

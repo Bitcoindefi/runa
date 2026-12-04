@@ -1,0 +1,719 @@
+{
+  "about": "Tripo usage for Runa: Chapter Zero (Hyperborea and the tower of Babel)",
+  "account": "Tripo Studio personal account, through the official Tripo Studio MCP connector (msapi.tripo3d.ai/mcp)",
+  "generator": {
+    "text_to_model": "Smart Mesh, Nexus-v2.0-20260801, triangles, texture and PBR",
+    "rig_model": "v3.0-20260909",
+    "retarget": "Tripo platform presets",
+    "export": "glb with the retarget clips baked in, 1024 px textures"
+  },
+  "note": "Task and model ids are from the Studio account and can be checked there. Credits are charged to that account; the connector does not report balances. Signed download URLs are short-lived and deliberately not stored here.",
+  "assets": [
+    {
+      "name": "npc-ilse",
+      "group": "character",
+      "role": "Ilse, hermit of the arrival",
+      "prompt": "an old hermit woman of the far north in a white fur hooded cloak holding a tall staff with a blue rune crystal, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "task_id": "01a23d0b-8d6d-70f9-b3e3-e9a9fbfef841",
+          "model_id": "01a23d0c-2748-7b45-be2d-a44c7b09b9e5",
+          "family": "smart_mesh",
+          "model_version": "Nexus-v2.0-20260801",
+          "face_limit": 8000,
+          "created": "2026-12-03T17:54:57.028Z",
+          "finished": "2026-12-03T17:55:36.393Z",
+          "status": "success"
+        },
+        {
+          "step": "rig_model",
+          "task_id": "01a23d0c-e3c4-7efc-bf41-0face97742c5",
+          "source_model_id": "01a23d0c-2748-7b45-be2d-a44c7b09b9e5",
+          "topology": "biped",
+          "model_version": "v3.0-20260909",
+          "created": "2026-12-03T17:56:24.654Z",
+          "status": "success",
+          "model_id": "01a23d0d-8083-79a6-aeb0-47b247427f6f",
+          "finished": "2026-12-03T17:57:04.772Z"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:idle",
+          "task_id": "01a23d0e-16d1-7c5b-86b6-374e7a32342b",
+          "created": "2026-12-03T17:57:43.253Z",
+          "status": "success",
+          "model_id": "01a23d0d-8083-79a6-aeb0-47b247427f6f",
+          "finished": "2026-12-03T17:57:48.344Z"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:walk",
+          "task_id": "01a23d0e-18cf-7737-8ed1-bec9e85982e1",
+          "created": "2026-12-03T17:57:43.763Z",
+          "status": "success",
+          "model_id": "01a23d0d-8083-79a6-aeb0-47b247427f6f",
+          "finished": "2026-12-03T17:57:48.365Z"
+        },
+        {
+          "step": "export_model",
+          "task_id": "01a23d0f-7e3c-7278-aaf5-635b863059c3",
+          "source_model_id": "01a23d0d-8083-79a6-aeb0-47b247427f6f",
+          "format": "glb",
+          "animations": ["preset:biped:idle", "preset:biped:walk"],
+          "created": "2026-12-03T17:59:15.274Z",
+          "status": "success",
+          "export_id": "01a23d0f-a392-77dd-ae96-56b3f466a755",
+          "finished": "2026-12-03T17:59:24.819Z"
+        }
+      ]
+    },
+    {
+      "name": "babel",
+      "group": "landmark",
+      "role": "The tower of Babel: 3D landmark in the browser, turntable in the terminal",
+      "prompt": "a tall stepped ziggurat tower of Babel with seven terraces and a spiral ramp climbing around it, sun-dried mud brick, small blue shrine on the summit, ancient Mesopotamian style, stylized low-poly fantasy game prop, clean readable silhouette, single isolated object, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "task_id": "01a23d0d-111d-75a7-b2f9-7d5698cf6c76",
+          "family": "smart_mesh",
+          "model_version": "Nexus-v2.0-20260801",
+          "face_limit": 20000,
+          "created": "2026-12-03T17:56:36.274Z",
+          "status": "success",
+          "model_id": "01a23d0d-e885-7567-be30-81be40ba7786",
+          "finished": "2026-12-03T17:57:31.398Z"
+        }
+      ]
+    },
+    {
+      "name": "lobo-boreal",
+      "group": "monster",
+      "role": "Boreal wolf",
+      "prompt": "a white arctic wolf with thick fur, stylized low-poly fantasy game creature, clean readable silhouette, full body, single creature, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "task_id": "01a23d0d-157a-755b-a160-e616c6a66d8c",
+          "family": "smart_mesh",
+          "model_version": "Nexus-v2.0-20260801",
+          "face_limit": 8000,
+          "created": "2026-12-03T17:56:37.395Z",
+          "status": "success",
+          "model_id": "01a23d0e-1445-780d-a547-2e7569ba6c3e",
+          "finished": "2026-12-03T17:57:42.598Z"
+        },
+        {
+          "step": "rig_model",
+          "task_id": "01a23d0f-8239-783a-be5d-de9883d2bf49",
+          "topology": "quadruped",
+          "created": "2026-12-03T17:59:16.292Z",
+          "status": "success",
+          "model_id": "01a23d0f-dd2a-73a0-96ad-1ce8099c15bc",
+          "finished": "2026-12-03T17:59:39.563Z"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:quadruped:walk",
+          "task_id": "01a23d10-8b51-7c4d-87fd-41cb692872e8",
+          "created": "2026-12-03T18:00:24.149Z",
+          "status": "success",
+          "finished": "2026-12-03T18:00:27.472Z"
+        },
+        {
+          "step": "export_model",
+          "task_id": "01a23d11-9998-7c36-ae0b-95685ec6eba7",
+          "created": "2026-12-03T18:01:33.349Z",
+          "status": "success",
+          "export_id": "01a23d11-cdec-7374-bd8e-31afd3e6cd9e",
+          "finished": "2026-12-03T18:01:46.733Z"
+        }
+      ]
+    },
+    {
+      "name": "npc-oren",
+      "group": "character",
+      "role": "Oren, pilgrim of the tower",
+      "prompt": "a weary pilgrim man with a wide hat, long travel coat, backpack and walking stick, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "task_id": "01a23d0e-4141-78fb-8ccd-ddf712da9f5d",
+          "created": "2026-12-03T17:57:54.134Z",
+          "status": "success",
+          "model_id": "01a23d0f-30ae-74ee-9dca-d8e41583a1f6",
+          "finished": "2026-12-03T17:58:55.407Z"
+        },
+        {
+          "step": "rig_model",
+          "task_id": "01a23d0f-8012-72c6-9993-a4a6fd0e8743",
+          "topology": "biped",
+          "created": "2026-12-03T17:59:15.738Z",
+          "status": "success",
+          "model_id": "01a23d0f-dee6-7b69-8923-95e6d40965a7",
+          "finished": "2026-12-03T17:59:40.007Z"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:idle",
+          "task_id": "01a23d10-6909-772b-8ab8-cc35e08f6825",
+          "created": "2026-12-03T18:00:15.373Z",
+          "status": "success",
+          "finished": "2026-12-03T18:00:20.157Z"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:walk",
+          "task_id": "01a23d10-6ad5-7857-ad72-bba8c39a4e0a",
+          "created": "2026-12-03T18:00:15.832Z",
+          "status": "success",
+          "finished": "2026-12-03T18:00:18.449Z"
+        },
+        {
+          "step": "export_model",
+          "task_id": "01a23d11-9794-7281-b65e-6e01e511a484",
+          "created": "2026-12-03T18:01:32.834Z",
+          "status": "success",
+          "export_id": "01a23d11-d193-7e2b-a3d5-fc42bc9fb30c",
+          "finished": "2026-12-03T18:01:47.668Z"
+        }
+      ]
+    },
+    {
+      "name": "npc-saga",
+      "group": "character",
+      "role": "Saga, fisher of the frozen lake",
+      "prompt": "an ice fisher woman in a thick knitted sweater and fur boots holding a fishing rod, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "task_id": "01a23d0e-47d1-7b86-8e01-4b303e8628d8",
+          "created": "2026-12-03T17:57:55.813Z",
+          "status": "success",
+          "model_id": "01a23d0f-5190-769f-b3f2-498d7afc4483",
+          "finished": "2026-12-03T17:59:03.825Z"
+        },
+        {
+          "step": "rig_model",
+          "task_id": "01a23d10-6ca0-7eec-9e01-cd4121060b17",
+          "topology": "biped",
+          "created": "2026-12-03T18:00:16.296Z",
+          "status": "success",
+          "model_id": "01a23d10-a66f-7030-a03d-616601f7a9d7",
+          "finished": "2026-12-03T18:00:31.088Z"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:idle",
+          "task_id": "01a23d11-9b99-77c4-a0ca-d7252207568b",
+          "created": "2026-12-03T18:01:33.853Z",
+          "status": "success",
+          "finished": "2026-12-03T18:01:40.805Z"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:walk",
+          "task_id": "01a23d11-9d9c-7ef9-9cf0-e3edc51053fb",
+          "created": "2026-12-03T18:01:34.369Z",
+          "status": "success",
+          "finished": "2026-12-03T18:01:39.051Z"
+        },
+        {
+          "step": "export_model",
+          "task_id": "01a23d14-d412-754a-a31c-43bf54c08e7f",
+          "created": "2026-12-03T18:05:04.928Z",
+          "status": "success",
+          "export_id": "01a23d14-ffd7-70ca-ab0e-23d5141f675a",
+          "finished": "2026-12-03T18:05:16.12Z"
+        }
+      ]
+    },
+    {
+      "name": "npc-nabu",
+      "group": "character",
+      "role": "Nabu, brick scribe of floor 1",
+      "prompt": "an ancient Mesopotamian scribe with a shaved head and a linen robe holding a clay tablet and a stylus, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "task_id": "01a23d10-8e7a-79b9-a88e-ab5eada24a8a",
+          "created": "2026-12-03T18:00:24.971Z",
+          "status": "success",
+          "model_id": "01a23d11-5fe4-795e-93f2-17c53c30e70f",
+          "finished": "2026-12-03T18:01:18.565Z"
+        },
+        {
+          "step": "rig_model",
+          "task_id": "01a23d11-9f88-7329-802d-ce27c2bf24a3",
+          "created": "2026-12-03T18:01:34.866Z",
+          "status": "success",
+          "model_id": "01a23d12-9a2c-7711-8a30-0ae308ea8ad9",
+          "finished": "2026-12-03T18:02:39.021Z"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:idle",
+          "task_id": "01a23d14-d605-7c65-a506-607f52812673",
+          "created": "2026-12-03T18:05:05.417Z",
+          "status": "success",
+          "finished": "2026-12-03T18:05:09.674Z"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:walk",
+          "task_id": "01a23d14-d814-74e0-a80d-da635897d8f1",
+          "created": "2026-12-03T18:05:05.943Z",
+          "status": "success",
+          "finished": "2026-12-03T18:05:11.691Z"
+        },
+        {
+          "step": "export_model",
+          "task_id": "01a23d17-c581-7877-9c0f-9261a3c76c3c",
+          "created": "2026-12-03T18:08:17.808Z",
+          "status": "success",
+          "export_id": "01a23d17-ff5c-7d3d-b595-969c90c4109e",
+          "finished": "2026-12-03T18:08:32.605Z"
+        }
+      ]
+    },
+    {
+      "name": "npc-enhedu",
+      "group": "character",
+      "role": "Enhedu, interpreter of floor 3",
+      "prompt": "a Mesopotamian interpreter priestess in layered blue robes and a headdress holding several scrolls, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "task_id": "01a23d10-9112-73e3-b6f9-d0cc1e1ed6d5",
+          "created": "2026-12-03T18:00:25.634Z",
+          "status": "success",
+          "model_id": "01a23d11-79d1-7112-9979-d5b1fcc961b0",
+          "finished": "2026-12-03T18:01:25.202Z"
+        },
+        {
+          "step": "rig_model",
+          "task_id": "01a23d14-df26-7e1f-8fbb-305249d87294",
+          "created": "2026-12-03T18:05:07.759Z",
+          "status": "success",
+          "model_id": "01a23d16-6e0b-7323-b95b-a9be9e2b7527",
+          "finished": "2026-12-03T18:06:49.868Z"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:idle",
+          "task_id": "01a23d17-c8eb-7b35-bb02-1e860630b122",
+          "created": "2026-12-03T18:08:18.671Z",
+          "status": "success"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:walk",
+          "task_id": "01a23d17-cad5-734c-b455-6434be78bf4a",
+          "created": "2026-12-03T18:08:19.161Z",
+          "status": "success"
+        },
+        {
+          "step": "export_model",
+          "task_id": "01a23d19-7acb-7968-b2d4-efdef1f08592",
+          "created": "2026-12-03T18:10:09.752Z",
+          "status": "success",
+          "export_id": "01a23d19-c105-7c68-b3c8-5404d23510ef",
+          "finished": "2026-12-03T18:10:27.718Z"
+        }
+      ]
+    },
+    {
+      "name": "npc-tabni",
+      "group": "character",
+      "role": "Tabni, bronze smith of floor 6",
+      "prompt": "a Mesopotamian bronze smith woman with a leather apron, bronze bracelets and a hammer, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "task_id": "01a23d11-a20f-7524-860a-69e9f9c9708e",
+          "created": "2026-12-03T18:01:35.521Z",
+          "status": "success",
+          "model_id": "01a23d12-6575-7889-9502-a0ee503fdeeb",
+          "finished": "2026-12-03T18:02:25.526Z"
+        },
+        {
+          "step": "rig_model",
+          "task_id": "01a23d14-e150-715f-81bd-6b47843d363d",
+          "created": "2026-12-03T18:05:08.312Z",
+          "status": "success",
+          "model_id": "01a23d15-28f0-738a-8fb7-882dd7674997",
+          "finished": "2026-12-03T18:05:26.641Z"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:idle",
+          "task_id": "01a23d17-ccca-70e6-904c-7acaf0dc335e",
+          "created": "2026-12-03T18:08:19.661Z",
+          "status": "success"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:walk",
+          "task_id": "01a23d17-cec7-7308-8c27-544cae66664f",
+          "created": "2026-12-03T18:08:20.17Z",
+          "status": "success"
+        },
+        {
+          "step": "export_model",
+          "task_id": "01a23d19-7cec-7834-8b2e-d2674e066d25",
+          "created": "2026-12-03T18:10:10.3Z",
+          "status": "success",
+          "export_id": "01a23d19-b936-734d-8cbd-4792b74c8e11",
+          "finished": "2026-12-03T18:10:25.719Z"
+        }
+      ]
+    },
+    {
+      "name": "centinela-runico",
+      "group": "monster",
+      "role": "Rune sentinel guarding the roads around the tower",
+      "prompt": "a stone sentinel golem covered in glowing blue rune carvings with a blocky body, stylized low-poly fantasy game creature, clean readable silhouette, full body, single creature, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "task_id": "01a23d11-fe98-74b8-9163-18046271dd33",
+          "model_id": "01a23d12-e7bf-7e70-bcf9-fcb48b69a924",
+          "created": "2026-12-03T18:01:59.215Z",
+          "finished": "2026-12-03T18:02:58.881Z",
+          "status": "success"
+        },
+        {
+          "step": "rig_model",
+          "task_id": "01a23d15-034f-7d63-9204-2844943c2870",
+          "created": "2026-12-03T18:05:17.019Z",
+          "status": "success",
+          "model_id": "01a23d16-7cd5-7232-9631-c800e43b6831",
+          "finished": "2026-12-03T18:06:53.654Z"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:idle",
+          "task_id": "01a23d18-6d2e-7801-9123-d25d712edc25",
+          "created": "2026-12-03T18:09:00.722Z",
+          "status": "success"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:walk",
+          "task_id": "01a23d18-6ee5-7808-bed2-92a76a943117",
+          "created": "2026-12-03T18:09:01.161Z",
+          "status": "success"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:slash",
+          "task_id": "01a23d18-70d2-7cac-90bf-744592ce1c68",
+          "created": "2026-12-03T18:09:01.656Z",
+          "status": "success"
+        },
+        {
+          "step": "export_model",
+          "task_id": "01a23d19-7f16-70b1-a5e0-125aae690f85",
+          "created": "2026-12-03T18:10:10.853Z",
+          "status": "success",
+          "export_id": "01a23d19-e40a-7898-84de-1c0cb5b7132a",
+          "finished": "2026-12-03T18:10:36.683Z"
+        }
+      ]
+    },
+    {
+      "name": "albanil-maldito",
+      "group": "monster",
+      "role": "Cursed mason of the tower",
+      "prompt": "a cursed bricklayer made of cracked clay holding a trowel and a brick, stylized low-poly fantasy game creature, clean readable silhouette, full body, single creature, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "task_id": "01a23d12-016c-747c-827e-cf2a3e714c61",
+          "model_id": "01a23d13-10ea-76f2-aded-be88e4c486ed",
+          "created": "2026-12-03T18:01:59.934Z",
+          "finished": "2026-12-03T18:03:09.419Z",
+          "status": "success"
+        },
+        {
+          "step": "rig_model",
+          "task_id": "01a23d15-0831-78b0-822b-325cc6050eac",
+          "created": "2026-12-03T18:05:18.269Z",
+          "status": "success",
+          "model_id": "01a23d15-6f60-77cf-8b38-81a02976493c",
+          "finished": "2026-12-03T18:05:44.673Z"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:idle",
+          "task_id": "01a23d18-72bc-731e-9e4a-0eead243f464",
+          "created": "2026-12-03T18:09:02.144Z",
+          "status": "success"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:walk",
+          "task_id": "01a23d18-7480-7dea-ae41-0b2d97b532e8",
+          "created": "2026-12-03T18:09:02.596Z",
+          "status": "success"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:slash",
+          "task_id": "01a23d18-76b9-72df-962d-4a9ba8db30fe",
+          "created": "2026-12-03T18:09:03.165Z",
+          "status": "success"
+        },
+        {
+          "step": "export_model",
+          "task_id": "01a23d19-8144-736f-a255-b5f87ac0cf41",
+          "created": "2026-12-03T18:10:11.41Z",
+          "status": "success",
+          "export_id": "01a23d19-a68d-7c02-a0d0-0a56adbc9034",
+          "finished": "2026-12-03T18:10:20.942Z"
+        }
+      ]
+    },
+    {
+      "name": "fantasma-de-escarcha",
+      "group": "monster",
+      "role": "Frost phantom",
+      "prompt": "a floating hooded frost wraith made of translucent ice and snow with no legs, stylized low-poly fantasy game creature, clean readable silhouette, full body, single creature, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "task_id": "01a23d12-04e2-7f31-80fd-797f4b030c71",
+          "model_id": "01a23d12-a9fb-7e22-8695-dedeade4a205",
+          "created": "2026-12-03T18:02:00.825Z",
+          "finished": "2026-12-03T18:02:43.069Z",
+          "status": "success"
+        }
+      ]
+    },
+    {
+      "name": "eco",
+      "group": "monster",
+      "role": "Echo, a floating voice of the tower",
+      "prompt": "a floating orb of violet light with ancient letters orbiting it on thin rings, stylized low-poly fantasy game creature, clean readable silhouette, full body, single creature, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "task_id": "01a23d12-076d-73d7-9235-c32be0429ab4",
+          "model_id": "01a23d13-b00b-7a33-a998-a4af11215ecd",
+          "created": "2026-12-03T18:02:01.472Z",
+          "finished": "2026-12-03T18:03:50.156Z",
+          "status": "success"
+        }
+      ]
+    },
+    {
+      "name": "puerta-boreal",
+      "group": "prop",
+      "role": "The boreal gate between the volcanic ruins and Hyperborea",
+      "prompt": "an ancient stone portal arch with glowing frost runes and icicles, stylized low-poly fantasy game prop, clean readable silhouette, single isolated object, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "task_id": "01a23d12-0a01-721d-8984-70a4783b7e94",
+          "model_id": "01a23d13-0121-7a2f-8d42-365a7a1c5faf",
+          "created": "2026-12-03T18:02:02.135Z",
+          "finished": "2026-12-03T18:03:05.378Z",
+          "status": "success"
+        }
+      ]
+    },
+    {
+      "name": "piedra-de-paso",
+      "group": "prop",
+      "role": "Waystone used for fast travel across the continent",
+      "prompt": "a tall standing runestone with one glowing carved rune and snow piled at its base, stylized low-poly fantasy game prop, clean readable silhouette, single isolated object, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "task_id": "01a23d12-0cb6-7557-a98e-5ad2d2cbf117",
+          "model_id": "01a23d12-b0d6-74f9-b75c-cda0b787dbac",
+          "created": "2026-12-03T18:02:02.824Z",
+          "finished": "2026-12-03T18:02:44.823Z",
+          "status": "success"
+        }
+      ]
+    },
+    {
+      "name": "guardian-1-capataz",
+      "group": "guardian",
+      "role": "Floor 1 guardian: brick foreman",
+      "prompt": "a huge Sumerian brick foreman in a kilt with brick shoulder armor holding a whip, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "task_id": "01a23d12-4eb1-7421-bc3e-d49f4a5f5e2d",
+          "model_id": "01a23d12-fc89-7331-babe-76d825619a0f",
+          "created": "2026-12-03T18:02:19.723Z",
+          "finished": "2026-12-03T18:03:04.202Z",
+          "status": "success"
+        },
+        {
+          "step": "rig_model",
+          "task_id": "01a23d15-0a1d-7b0f-a367-817bc46e94ba",
+          "created": "2026-12-03T18:05:18.758Z",
+          "status": "success",
+          "model_id": "01a23d16-84fe-7a56-a498-5e832b917837",
+          "finished": "2026-12-03T18:06:55.743Z"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:idle",
+          "task_id": "01a23d18-9c61-762e-817d-38db2d72e317",
+          "created": "2026-12-03T18:09:12.805Z",
+          "status": "success"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:walk",
+          "task_id": "01a23d18-9e46-71e0-87d1-0758f875d2f8",
+          "created": "2026-12-03T18:09:13.29Z",
+          "status": "success"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:slash",
+          "task_id": "01a23d18-a036-7691-8e32-a0983bb9506d",
+          "created": "2026-12-03T18:09:13.785Z",
+          "status": "success"
+        },
+        {
+          "step": "export_model",
+          "task_id": "01a23d19-8328-7e83-8993-9487c97af57e",
+          "created": "2026-12-03T18:10:11.897Z",
+          "status": "success",
+          "export_id": "01a23d1a-00a5-781a-9a52-32da4f631ea9",
+          "finished": "2026-12-03T18:10:44.006Z"
+        }
+      ]
+    },
+    {
+      "name": "guardian-2-betun",
+      "group": "guardian",
+      "role": "Floor 2 guardian: bitumen warden",
+      "prompt": "a tall warden woman in black bitumen tar armor holding a long ladle spear, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "task_id": "01a23d12-5133-7af6-84a5-31c5283c91a3",
+          "model_id": "01a23d12-f6e7-73c2-93fa-110fab61d0ac",
+          "created": "2026-12-03T18:02:20.359Z",
+          "finished": "2026-12-03T18:03:02.76Z",
+          "status": "success"
+        },
+        {
+          "step": "rig_model",
+          "task_id": "01a23d15-0c08-7672-a9da-4a1192b86a5a",
+          "created": "2026-12-03T18:05:19.248Z",
+          "status": "success",
+          "model_id": "01a23d16-94aa-7a77-bf09-31ffc086fae5",
+          "finished": "2026-12-03T18:06:59.755Z"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:idle",
+          "task_id": "01a23d18-a219-73ff-8b15-e8f1b3743290",
+          "created": "2026-12-03T18:09:14.268Z",
+          "status": "success"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:walk",
+          "task_id": "01a23d18-a3dc-7292-9785-191ea1613c0c",
+          "created": "2026-12-03T18:09:14.72Z",
+          "status": "success"
+        },
+        {
+          "step": "retarget_model",
+          "motion": "preset:biped:slash",
+          "task_id": "01a23d18-a5e7-790a-89c6-bbfab662c230",
+          "created": "2026-12-03T18:09:15.243Z",
+          "status": "success"
+        },
+        {
+          "step": "export_model",
+          "task_id": "01a23d19-854d-78a6-a603-2d402e848f66",
+          "created": "2026-12-03T18:10:12.444Z",
+          "status": "success",
+          "export_id": "01a23d19-edeb-7901-8a96-3441cb05707f",
+          "finished": "2026-12-03T18:10:39.212Z"
+        }
+      ]
+    },
+    {
+      "name": "guardian-3-heraldo",
+      "group": "guardian",
+      "role": "Floor 3 guardian: herald of tongues",
+      "prompt": "a herald in golden robes with a long trumpet surrounded by floating speech scrolls, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "idempotency_key": "runa-cz-guardian-3-heraldo-v1",
+          "task_id": "01a23d12-53a1-74cc-a644-4bbdf57733dd",
+          "status": "rejected: concurrency_limit_reached, stuck in admitting"
+        }
+      ]
+    },
+    {
+      "name": "guardian-4-jardinero",
+      "group": "guardian",
+      "role": "Floor 4 guardian: hanging gardener",
+      "prompt": "a gardener knight covered in hanging vines and leaves holding a bronze sickle, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "idempotency_key": "runa-cz-guardian-4-jardinero-v1",
+          "task_id": "01a23d12-5564-7e45-9e13-3861c786623c",
+          "status": "rejected: concurrency_limit_reached, stuck in admitting"
+        }
+      ]
+    },
+    {
+      "name": "guardian-5-astrologo",
+      "group": "guardian",
+      "role": "Floor 5 guardian: Chaldean astrologer",
+      "prompt": "a Chaldean astrologer in a dark blue star-patterned robe and tall hat holding an astrolabe staff, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "idempotency_key": "runa-cz-guardian-5-astrologo-v1",
+          "task_id": "01a23d12-5715-7227-bfce-b9e20028f00e",
+          "status": "rejected: concurrency_limit_reached, stuck in admitting"
+        }
+      ]
+    },
+    {
+      "name": "guardian-6-portero",
+      "group": "guardian",
+      "role": "Floor 6 guardian: bronze doorkeeper",
+      "prompt": "a giant bronze doorkeeper automaton shaped like a heavy door with arms and legs, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "idempotency_key": "runa-cz-guardian-6-portero-v1",
+          "task_id": "01a23d12-58dc-71f2-947e-172d3a533f34",
+          "status": "rejected: concurrency_limit_reached, stuck in admitting"
+        }
+      ]
+    },
+    {
+      "name": "guardian-7-voz",
+      "group": "guardian",
+      "role": "Floor 7 guardian: the voice of all tongues",
+      "prompt": "a tall robed oracle made of pale golden light with many masks floating around its head, stylized low-poly fantasy game character, chunky toy-like proportions, clean readable silhouette, full body, A-pose, single character, no base",
+      "tasks": [
+        {
+          "step": "text_to_model",
+          "idempotency_key": "runa-cz-guardian-7-voz-v1",
+          "task_id": "01a23d12-5aa6-77b6-af21-a97d993e3ce4",
+          "status": "rejected: concurrency_limit_reached, stuck in admitting"
+        }
+      ]
+    }
+  ]
+}
