@@ -1,11 +1,12 @@
 const { test } = require('brittle')
 const { World, TPS } = require('../lib/world.js')
 const CONTENT = require('../lib/content.js')
-const { Player, xpToLeave } = require('../lib/shop.js')
+const { Player, xpToLeave, reward } = require('../lib/shop.js')
+const { MATERIAL_IDS } = require('../lib/forge.js')
 const { COMBAT_RULES, playTurn } = require('../lib/combat-rules.js')
 // El Capitulo Cero suma sus monstruos y guardianes a la misma tabla: la balanza
 // los pesa con las mismas reglas, sin importar quien cargo el juego antes.
-const { GUARDIANS } = require('../lib/chapter-zero/foes.js')
+const { FOES: CHAPTER_ZERO, GUARDIANS } = require('../lib/chapter-zero/foes.js')
 
 // El balance de las armas por tamano (docs/combate.md): peleas de verdad de
 // lib/world.js, como las arma el campo (contacto a una celda, el equipo de la
@@ -198,4 +199,53 @@ test('balance: el turno hasta el golpe (L3) no cambia la pelea, solo donde se co
     }
   }
   t.is(same, FOES.length * WEAPONS.length, 'atacando siempre, el mismo final con los dos turnos')
+})
+
+test('balance: los monstruos del Capitulo Cero quedan en las bandas del reino', (t) => {
+  const roaming = Object.keys(CHAPTER_ZERO).filter((id) => !BOSSES.has(id))
+  t.ok(roaming.length === 5, 'cinco monstruos sueltos')
+  for (const id of roaming) {
+    t.ok(FOES.includes(id), `${id} esta en la tabla que pesa la balanza`)
+    // Como la pradera y la cripta: en el nivel 3 cualquier arma les gana.
+    for (const weapon of WEAPONS) {
+      const r = result(3, id, weapon)
+      t.ok(r.won, `nivel 3 con ${weapon} le gana al ${id} (${r.seconds.toFixed(1)} s)`)
+    }
+  }
+  const winsAt = (id, level) => WEAPONS.filter((weapon) => result(level, id, weapon).won).length
+  const ids = GUARDIANS.map((guardian) => guardian.id)
+  for (const [floor, id] of ids.entries()) {
+    t.ok(winsAt(id, 5) >= 1, `piso ${floor + 1}: en el nivel 5 algun arma le gana al ${id}`)
+  }
+  // El primer guardian se pelea como un caballero esqueleto; el de la cima,
+  // como el rey: solo de lejos, y con las dos ballestas.
+  t.ok(winsAt(ids[0], 3) === WEAPONS.length, 'el primer piso: cualquier arma en el nivel 3')
+  t.ok(
+    winsAt(ids[6], 3) <= winsAt('skeleton_king', 3),
+    'la cima no es mas facil que el rey esqueleto'
+  )
+  for (const weapon of ['crossbow', 'longbow']) {
+    t.ok(result(5, ids[6], weapon).won, `la cima cae con ${weapon} en el nivel 5`)
+  }
+  const hardest = Math.min(...ids.map((id) => winsAt(id, 3)))
+  t.is(winsAt(ids[6], 3), hardest, 'la cima es el piso mas dificil')
+})
+
+test('balance: el Capitulo Cero deja materiales de la herreria, nunca la esquirla', (t) => {
+  for (const [id, def] of Object.entries(CHAPTER_ZERO)) {
+    const mats = def.mats || {}
+    const ids = Object.keys(mats)
+    t.ok(ids.length > 0, `${id} deja materiales`)
+    for (const mat of ids) {
+      t.ok(MATERIAL_IDS.includes(mat), `${id}: ${mat} es de la herreria`)
+      t.not(mat, 'shard', `${id}: la esquirla sigue siendo solo de jefe`)
+      t.ok(Number.isInteger(mats[mat]) && mats[mat] > 0, `${id}: ${mat} es una cantidad entera`)
+    }
+    t.alike(reward(id).mats, mats, `${id}: Player.settle los cobra (shop.js reward)`)
+  }
+  t.is(
+    CHAPTER_ZERO.voz_de_todas_las_lenguas.mats.rune,
+    CONTENT.foes.skeleton_king.mats.rune,
+    'la cima paga como el rey esqueleto'
+  )
 })
