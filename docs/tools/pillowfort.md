@@ -2,7 +2,8 @@
 
 Status: **not used yet.** Recorded on 2026-12-03 so the team can try it later.
 Source: <https://labs.google.com/pillowfort/about> and
-<https://labs.google.com/pillowfort/help>.
+<https://labs.google.com/pillowfort/help>, re-checked on 2026-12-03 together
+with Google's Terms of Service.
 
 ## What it is
 
@@ -29,8 +30,20 @@ or extend the code outside the app.
 - Free preview with weekly and per-session generation limits that Google may
   change, queue or restrict.
 - Use is governed by Google's Terms of Service and Generative AI Prohibited Use
-  Policy. The pages do not say who owns the generated output; check the terms
-  before shipping anything made with it.
+  Policy.
+
+## Ownership and training
+
+- **Ownership.** Google's Terms of Service (effective 2026-07-30, "Your
+  content") say that some services let you generate original content and that
+  Google won't claim ownership over it
+  (<https://policies.google.com/terms>). That is not a licence check: the
+  output may still resemble someone else's work, so review anything before it
+  goes into Runa.
+- **Training.** The help page says uploaded reference images and custom images
+  are always excluded from model training, whatever a training toggle is set
+  to. It does not say what that toggle covers for prompts, chats or generated
+  games, so keep confidential material out of them, as the page also advises.
 
 ## How it could help Runa
 
@@ -50,7 +63,9 @@ Not suitable for:
 
 ## Rules if it is used
 
-- Disclose it in the devlog's AI tools section, with what it was used for.
+- Disclose it in the pull request that adds anything based on it, and in the
+  AI tools section of the Chapter Zero devlog once that file exists (PR #57
+  adds `docs/chapter-zero/DEVLOG.md`).
 - Do not paste generated code or assets into the repository without checking
   the terms and recording where they came from.
 - Keep uploads to images the team owns or is cleared to use.
