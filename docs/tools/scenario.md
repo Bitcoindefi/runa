@@ -26,10 +26,13 @@ and an MCP server.
 - **You own what you generate (terms 4.3).** Scenario assigns you its rights in
   your Generated Assets, and you may use, sell and license them, commercially
   included, with no fee beyond your plan. API outputs may be used commercially
-  within the scope of your plan (7.4). The Free plan is for personal and
-  evaluation use only, so anything meant for Runa needs a paid plan. Section
-  4.5 adds that outputs are not guaranteed unique or copyrightable, and that
-  infringement checks are on you.
+  within the scope of your plan (7.4). Section 4.5 adds that outputs are not
+  guaranteed unique or copyrightable, and that infringement checks are on you.
+- **Free plan outputs are not for commercial use (pricing page).** The pricing
+  article says Free plan outputs are for personal and evaluation use only, and
+  that upgrading does not extend commercial rights back to assets made on
+  Free: they have to be regenerated on a paid plan. Anything meant for Runa
+  should therefore be generated on a paid plan from the start.
 - **Your content may train their models (terms 4.6).** On self-serve plans
   (Free, Starter, Pro, Max) Scenario may use your content and de-identified
   usage data to operate, secure and improve the Services and its AI models.
@@ -57,9 +60,10 @@ dataset out of training.
   moves back to Free. Custom model training is also a paid feature (listed
   under Pro on the pricing page).
 - **One credit pool.** The plan's Compute Units (CU) are shared by the web app
-  and the API; there is no separate API allowance. A Flux image costs about
-  5 CU, while training a model costs from a few hundred to several thousand
-  CU depending on the base model, dataset size and epochs.
+  and the API; there is no separate API allowance. An image costs roughly 2
+  to 15 CU depending on the model (FLUX 2 Dev from about 3 CU), while training
+  a model costs from a few hundred to several thousand CU depending on the
+  base model, dataset size and epochs.
 - **REST API:** `https://api.cloud.scenario.com/v1`, Basic auth with an API key
   and secret. Generation is asynchronous: start a job, then poll
   `GET /jobs/{jobId}` for the asset ids.
@@ -122,11 +126,14 @@ download generated files by hand or from a machine with normal network access.
 ## Use for Runa
 
 - **Tripo through Scenario.** The Tripo API credits are spent, and Scenario
-  offers the Tripo family as models: text-to-3D (Tripo P2, preview),
-  image-to-3D (Tripo 3.1 and 3.1 Multi View) and auto rigging (Tripo Rigging
-  2.5 and 1.0 Biped). That would let us keep making GLBs for the 3D page from
-  scripts or the MCP, paid from the Scenario plan. Scenario marks these models
-  as preview, and Tripo's own terms still apply to what they generate.
+  offers the Tripo family as models: text-to-3D (Tripo P2 Text to 3D,
+  preview), image-to-3D (Tripo 3.1 with Multi View, plus P1, P2 and 3.0; Tripo
+  2.5 stopped working on 2026-12-01) and auto rigging (Tripo Rigging 1.0
+  [Biped] for humanoids such as Runa's characters; Tripo Rigging 2.5 is for
+  quadrupeds and other non-biped bodies). Only the P2 models are marked
+  preview. That would let us keep making GLBs for the 3D page from scripts or
+  the MCP, paid from the Scenario plan. Tripo's usage policies still apply to
+  what they generate (terms 9.2).
 - **Consistent portraits and icons:** NPC and foe portraits, item icons and UI
   frames from one style model, so new art matches the old.
 - **Skyboxes and textures for the 3D maps:** sky domes (aurora, snowstorm),

@@ -59,6 +59,8 @@ Good for quick prototypes, not for the shipped game:
 Not suitable for:
 
 - Hosting Runa: players would need an eligible Google sign-in.
+- Phone players: the showcase games on the about page are marked "Play on
+  desktop only".
 - Copying generated code or art straight into Runa without a licence check.
 
 ## Rules if it is used
