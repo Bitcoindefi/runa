@@ -1,4 +1,6 @@
 const { test } = require('brittle')
+const fs = require('bare-fs')
+const path = require('bare-path')
 const movil = require('../scripts/tripo-movil.mjs')
 
 // Un historial de mentira con pushState, replaceState y back como el del
@@ -184,6 +186,52 @@ test('movil: en el recorrido el atras va al titulo sin reponer la guardia', (t) 
   t.is(win.history.state, null, 'el proximo atras ya sale de la pagina')
 })
 
+test('movil: pellizcar no acerca la pagina mientras se juega (iOS)', (t) => {
+  const on = {}
+  const doc = {
+    addEventListener(name, fn, opts) {
+      on[name] = { fn, opts }
+    }
+  }
+  let playing = true
+  movil.blockPinch(doc, () => playing)
+  t.ok(on.gesturestart && on.gesturechange, 'escucha el pellizco de WebKit')
+  t.is(on.gesturestart.opts.passive, false, 'puede cancelarlo')
+  const gesture = () => {
+    const event = {
+      prevented: false,
+      preventDefault() {
+        this.prevented = true
+      }
+    }
+    on.gesturestart.fn(event)
+    return event.prevented
+  }
+  t.ok(gesture(), 'jugando no acerca')
+  playing = false
+  t.absent(gesture(), 'en el titulo se puede acercar')
+
+  // createMobile lo engancha con la misma pantalla que la guardia del atras,
+  // y solo con el dedo: el trackpad de una Mac sigue acercando.
+  const page = fakePage()
+  const seen = {}
+  page.win.document.addEventListener = (name, fn) => {
+    seen[name] = fn
+  }
+  let coarse = true
+  page.win.matchMedia = () => ({ matches: coarse })
+  mobileOn(page)
+  t.ok(seen.gesturestart && seen.gesturechange)
+  const pinch = () => {
+    let prevented = false
+    seen.gesturestart({ preventDefault: () => (prevented = true) })
+    return prevented
+  }
+  t.ok(pinch(), 'telefono jugando')
+  coarse = false
+  t.absent(pinch(), 'con mouse o trackpad no se toca')
+})
+
 test('movil: los campos piden la tecla Enter y las mayusculas', (t) => {
   const attrs = {}
   const input = { setAttribute: (name, value) => (attrs[name] = value) }
@@ -193,6 +241,26 @@ test('movil: los campos piden la tecla Enter y las mayusculas', (t) => {
   t.is(attrs.autocorrect, 'off')
   t.is(input.enterKeyHint, 'go')
   t.ok(/font-size: 16px/.test(movil.MOBILE_CSS), 'los campos a 16 px: iOS no acerca la pagina')
+})
+
+test('movil: el campo de 44 px es solo el de la sala, no el del titulo', (t) => {
+  const html = fs.readFileSync(path.join(__dirname, '../scripts/tripo-heroe.html'), 'utf8')
+  t.ok(
+    /class="sheet"[^>]*id="menu-page"|id="menu-page"[^>]*class="sheet"/.test(html),
+    'el titulo tambien es .sheet'
+  )
+  const coarse = html
+    .slice(html.indexOf('@media (pointer: coarse)'))
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+  const tall = [...coarse.matchAll(/([^{}]+)\{[^{}]*min-height:\s*44px/g)].map((m) => m[1].trim())
+  const inputs = tall.filter((sel) => /input/.test(sel))
+  t.ok(inputs.length > 0, 'hay una regla de 44 px para el campo')
+  for (const sel of inputs) {
+    t.ok(
+      sel.split(',').every((one) => /#pause\b/.test(one)),
+      `solo en la pausa: ${sel}`
+    )
+  }
 })
 
 test('movil: el atras no le saca la sala privada a la direccion', (t) => {

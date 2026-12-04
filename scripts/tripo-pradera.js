@@ -81,6 +81,7 @@ import {
   hitStopMs,
   shakeOf,
   numberScale,
+  fitLabel,
   nearFoes,
   CombatPace,
   HitStop,
@@ -2726,9 +2727,10 @@ class Effects {
     sprite.scale.set(w, h, 1)
     sprite.renderOrder = 12
     sprite.visible = false
-    sprite.position.set(x + (hash(this.numbers.length, Math.round(time * 100)) - 0.5) * 0.3, y, z)
+    const at = x + (hash(this.numbers.length, Math.round(time * 100)) - 0.5) * 0.3
+    sprite.position.set(at, y, z)
     this.group.add(sprite)
-    this.numbers.push({ sprite, start: time + delay, y, w: w * size, h: h * size })
+    this.numbers.push({ sprite, start: time + delay, x: at, y, z, w: w * size, h: h * size, size })
     if (this.numbers.length > 10) this.drop(this.numbers[0])
   }
 
@@ -3089,6 +3091,11 @@ class Effects {
       this.foeBar.hide()
     }
     this.aggroRings(time)
+    // En un telefono los carteles entran en la pantalla (labelScreen); en la PC
+    // se ven como siempre.
+    const screen = this.numbers.length ? labelScreen() : null
+    const camera = this.ctx.camera
+    if (screen && camera) camera.updateMatrixWorld()
     for (const entry of [...this.numbers]) {
       const k = (time - entry.start) / 1.1
       if (k < 0) continue
@@ -3096,12 +3103,40 @@ class Effects {
         this.drop(entry)
         continue
       }
-      entry.sprite.visible = true
-      entry.sprite.position.y = entry.y + k * 1.1
-      entry.sprite.material.opacity = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3
+      const sprite = entry.sprite
+      sprite.visible = true
+      sprite.position.set(entry.x, entry.y + k * 1.1, entry.z)
+      sprite.material.opacity = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3
       const pop = k < 0.12 ? 0.6 + (k / 0.12) * 0.55 : 1.15 - Math.min(0.15, (k - 0.12) * 0.5)
-      entry.sprite.scale.set(entry.w * pop, entry.h * pop, 1)
+      sprite.scale.set(entry.w * pop, entry.h * pop, 1)
+      if (screen && camera) this.fitNumber(entry, pop, screen, camera)
     }
+  }
+
+  // Achica el cartel y lo corre adentro de la zona segura (fitLabel), a la
+  // misma distancia de la camara. El grupo de la pelea esta en el origen.
+  fitNumber(entry, pop, screen, camera) {
+    const sprite = entry.sprite
+    const depth = -FIT_AT.copy(sprite.position).applyMatrix4(camera.matrixWorldInverse).z
+    if (!(depth > camera.near)) return
+    const ndc = FIT_AT.copy(sprite.position).project(camera)
+    const size = entry.size || 1
+    const fit = fitLabel({
+      w: entry.w / size,
+      h: entry.h / size,
+      size: size * pop,
+      depth,
+      fov: camera.fov,
+      width: screen.width,
+      height: screen.height,
+      x: ((ndc.x + 1) / 2) * screen.width,
+      y: ((1 - ndc.y) / 2) * screen.height,
+      safe: screen.safe
+    })
+    sprite.scale.multiplyScalar(fit.scale)
+    ndc.x = (fit.x / screen.width) * 2 - 1
+    ndc.y = 1 - (fit.y / screen.height) * 2
+    sprite.position.copy(ndc.unproject(camera))
   }
 
   // La recarga de los dos (L3: se llena durante el turno, en los segundos del
@@ -3487,6 +3522,45 @@ addPlace(campPlace)
 // de la camara que el (el del porton del campamento, el de la escalera de la
 // cripta con el heroe al lado) se vuelven casi transparentes; al correrse
 // vuelven. Mide los rectangulos en la pantalla con el tamano de cada cartel.
+const FIT_AT = new THREE.Vector3()
+let fitProbe = null
+let fitCache = null
+
+// La pantalla de un telefono para los carteles de la pelea: el tamano y la zona
+// segura (la muesca y la barra de inicio, env(safe-area-inset-*)), en px CSS.
+// Con mouse (la PC) devuelve null: los carteles quedan como siempre.
+function labelScreen() {
+  const win = globalThis.window
+  if (!win || !win.document || !win.matchMedia) return null
+  if (!win.matchMedia('(pointer: coarse)').matches) return null
+  const width = win.innerWidth
+  const height = win.innerHeight
+  if (fitCache && fitCache.width === width && fitCache.height === height) return fitCache
+  const doc = win.document
+  if (!fitProbe) {
+    fitProbe = doc.createElement('div')
+    fitProbe.setAttribute('aria-hidden', 'true')
+    fitProbe.style.cssText =
+      'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+      'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) ' +
+      'env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)'
+    doc.body.append(fitProbe)
+  }
+  const style = win.getComputedStyle(fitProbe)
+  const px = (value) => parseFloat(value) || 0
+  fitCache = {
+    width,
+    height,
+    safe: {
+      top: px(style.paddingTop),
+      right: px(style.paddingRight),
+      bottom: px(style.paddingBottom),
+      left: px(style.paddingLeft)
+    }
+  }
+  return fitCache
+}
+
 const ASIDE_SIGN = new THREE.Vector3()
 const ASIDE_HERO = new THREE.Vector3()
 function signsAside(signs, camera, hero, dt) {

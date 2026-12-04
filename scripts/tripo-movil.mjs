@@ -150,6 +150,22 @@ export function typing(input, { hint = 'go', caps = 'none' } = {}) {
 }
 
 /**
+ * iOS acerca la pagina con dos dedos aunque el viewport no quiera (Safari
+ * ignora user-scalable desde iOS 10): mientras `active()` (jugar, recorrer) el
+ * pellizco no hace nada (gesturestart y gesturechange, solo de WebKit). En el
+ * titulo y los textos se sigue pudiendo acercar. Devuelve el que escucha.
+ */
+export function blockPinch(doc, active) {
+  const stop = (event) => {
+    if (active()) event.preventDefault()
+  }
+  for (const name of ['gesturestart', 'gesturechange']) {
+    doc.addEventListener(name, stop, { passive: false })
+  }
+  return stop
+}
+
+/**
  * Engancha todo a la pagina. Recibe:
  *  - canvas: el del renderer, para el contexto perdido;
  *  - save(): guarda la partida si hay una;
@@ -179,6 +195,9 @@ export function createMobile({
   doc.head.append(style)
 
   const guard = createBackGuard(win, { wanted, onBack })
+  // Solo con el dedo: el pellizco del trackpad de una Mac sigue acercando.
+  const coarse = () => !win.matchMedia || win.matchMedia('(pointer: coarse)').matches
+  blockPinch(doc, () => coarse() && wanted())
 
   // Guardar al ocultarse: el telefono puede cerrar la pestana sin otro aviso.
   const keep = () => {

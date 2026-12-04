@@ -242,6 +242,65 @@ test('el stick hacia otro lado no ataca', (t) => {
   t.ok(combate.towardFoe(0, 1, hero, null), 'sin posicion, como el juego')
 })
 
+test('los carteles de la pelea entran en la pantalla del telefono', (t) => {
+  // +segundo aliento (4,67 x 0,9 m) a 3 m de la camara de tercera persona de un
+  // Pixel 7 parado: sin achicar mide unos 940 px en una pantalla de 412.
+  const phone = { width: 412, height: 915, fov: 75, depth: 2.95 }
+  const wind = { w: 4.67, h: 0.9 }
+  const box = (fit, size, view) => {
+    const perMeter = view.height / (2 * view.depth * Math.tan((view.fov * Math.PI) / 360))
+    const w = wind.w * perMeter * size * fit.scale
+    const h = wind.h * perMeter * size * fit.scale
+    return {
+      left: fit.x - w / 2,
+      right: fit.x + w / 2,
+      top: fit.y - h / 2,
+      bottom: fit.y + h / 2,
+      w,
+      h
+    }
+  }
+  const safe = { top: 47, right: 0, bottom: 34, left: 0 }
+  const fit = combate.fitLabel({ ...wind, ...phone, size: 1.15, x: 206, y: 20, safe })
+  const b = box(fit, 1.15, phone)
+  t.ok(fit.scale < 0.3, 'se achica')
+  t.ok(b.left >= 0 && b.right <= 412, 'entra de costado')
+  t.ok(b.top >= 47 && b.bottom <= 915 - 34, 'no queda bajo la isla ni la barra')
+  t.ok(b.h <= 0.1 * 412 * 1.15 + 0.5, 'la letra escala con el lado corto')
+
+  // Acostado, cerca del borde de la muesca: se corre adentro.
+  const land = { width: 915, height: 412, fov: 52, depth: 3 }
+  const side = { top: 0, right: 47, bottom: 21, left: 47 }
+  const left = combate.fitLabel({ ...wind, ...land, x: 0, y: 200, safe: side })
+  t.ok(box(left, 1, land).left >= 47, 'fuera de la muesca izquierda')
+  const right = combate.fitLabel({ ...wind, ...land, x: 915, y: 200, safe: side })
+  t.ok(box(right, 1, land).right <= 915 - 47, 'fuera de la muesca derecha')
+
+  // Uno chico y lejos en el medio no cambia.
+  const far = combate.fitLabel({
+    w: 1,
+    h: 0.9,
+    depth: 14,
+    fov: 52,
+    width: 915,
+    height: 412,
+    x: 450,
+    y: 200
+  })
+  t.is(far.scale, 1)
+  t.is(far.x, 450)
+  t.is(far.y, 200)
+
+  // Un golpe fuerte sigue mas grande que uno chico.
+  const small = combate.fitLabel({ w: 1, h: 0.9, size: 0.85, ...phone, x: 206, y: 400 })
+  const big = combate.fitLabel({ w: 1, h: 0.9, size: 1.8, ...phone, x: 206, y: 400 })
+  t.ok(big.scale * 1.8 > small.scale * 0.85)
+
+  // Valores raros no rompen nada.
+  const odd = combate.fitLabel({ w: NaN, h: undefined, depth: 0, fov: null, width: 0, height: 0 })
+  t.ok(Number.isFinite(odd.scale) && Number.isFinite(odd.x) && Number.isFinite(odd.y))
+})
+
 test('la pausa, el temblor y el numero crecen con el golpe', (t) => {
   t.is(combate.hitStopMs(0.05), 60)
   t.is(combate.hitStopMs(0.15), 90)

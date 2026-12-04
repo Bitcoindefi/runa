@@ -138,6 +138,14 @@ const CSS = `
   .hab-pts { order: 3; flex-basis: 100%; }
 }
 @media (pointer: coarse) {
+  /* La hoja centrada entre la muesca, la isla y la barra de inicio. */
+  .hab {
+    left: calc(50% + (var(--sal, 0px) - var(--sar, 0px)) / 2);
+    top: calc(50% + (var(--sat, 0px) - var(--sab, 0px)) / 2);
+    width: min(560px, calc(100vw - 24px - var(--sal, 0px) - var(--sar, 0px)));
+    max-height: calc(100vh - 24px - var(--sat, 0px) - var(--sab, 0px));
+    max-height: calc(100dvh - 24px - var(--sat, 0px) - var(--sab, 0px));
+  }
   .hab-head kbd, .hab-foot kbd { display: none; }
   .hab-close { min-height: 44px; min-width: 44px; }
   /* Con un dialogo abierto abajo, el boton no queda encima. */
