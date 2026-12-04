@@ -1465,8 +1465,9 @@
       import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
       import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js'
       import { buildWorld, label, labels, seeView, CX, CZ } from './mundo.js'
-      // Capitulo Cero: Hiperborea por partes y los siete pisos de babel.
-      import { buildHyperborea, buildBabel } from './hiperborea.js'
+      // Capitulo Cero: Hiperborea por partes y los siete pisos de babel, y sus
+      // peleas en el combate 3D de la pradera (chapterZeroPlaces).
+      import { buildHyperborea, buildBabel, chapterZeroPlaces } from './hiperborea.js'
       import { hangHands } from './gente.js'
       import { buildTitle } from './titulo.js'
       import { createEffects } from './efectos.js'
@@ -5105,7 +5106,9 @@
         // El sonido y la vibracion de los golpes en el campo.
         cue,
         // Lo que dice el monstruo de la pelea (voces-player.js).
-        voice: (event, info) => voices.say(info.monster, event, info)
+        voice: (event, info) => voices.say(info.monster, event, info),
+        // Hiperborea y los pisos de babel pelean en 3D como la pradera.
+        places: chapterZeroPlaces()
       })
       const inventory = createInventory({
         tr: (name) => tr(name),
@@ -6326,7 +6329,8 @@
         }
         dressFrom(st)
         bossMarks(st.boss, time)
-        // Las criaturas del Capitulo Cero las mueve su propio modulo.
+        // Las criaturas del Capitulo Cero: las de su propio modulo, salvo cuando
+        // las dibuja la pradera con su combate en 3D (built.handOver).
         if (world && world.built.actors) world.built.actors(st.actors || [], time)
         dodgeFrame(st.boss, time)
         fightFrame(dt, time, st)

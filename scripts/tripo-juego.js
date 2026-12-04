@@ -552,6 +552,9 @@ module.exports = {
     WAYSTONES: continent.WAYSTONES,
     GUIDES: continent.GUIDES,
     floorPlan: babel.floorPlan,
-    FLOORS: babel.FLOORS
+    FLOORS: babel.FLOORS,
+    // Adonde lleva el portal del arribo (las ruinas o el reino): la ayuda de la
+    // vista 3D dice lo mismo que el pie de la terminal.
+    portalLeadsHome: chapterZeroGame.portalLeadsHome
   }
 }

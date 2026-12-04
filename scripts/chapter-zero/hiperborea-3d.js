@@ -413,6 +413,10 @@ function actorLayer(group, toWorld, text, extras = {}) {
         live.delete(id)
       }
     },
+    /** Take every figure off the map (the meadow's crowd draws them instead). */
+    clear() {
+      this.sync([], last === null ? 0 : last)
+    },
     dispose() {
       for (const entry of live.values()) dispose(entry.root)
       live.clear()
@@ -808,12 +812,19 @@ export function buildHyperborea(juego, opts = {}) {
   // The tile under the hero is ready before the first frame.
   if (queue.length) buildTile(...queue.shift().split(',').map(Number))
 
+  // While the meadow's combat view (chapterZeroPlaces) draws the creatures, the
+  // figures of this module stay off.
+  let handed = false
   return {
     group,
     toWorld,
     chapterZero: true,
     follow,
-    actors: (list, time) => actors.sync(list, time),
+    actors: (list, time) => (handed ? null : actors.sync(list, time)),
+    handOver(on) {
+      handed = !!on
+      if (handed) actors.clear()
+    },
     update(time) {
       const dt = clock === null ? 0 : Math.min(0.1, Math.max(0, time - clock))
       clock = time
@@ -961,11 +972,16 @@ export function buildBabel(juego, floor, opts = {}) {
   const mid = built.toWorld(plan.width / 2, plan.height / 2)
   title.position.set(mid.x, 9, built.toWorld(0, 0).z - 2)
   built.group.add(title)
+  let handed = false
   return {
     ...built,
     chapterZero: true,
     follow() {},
-    actors: (list, time) => actors.sync(list, time),
+    actors: (list, time) => (handed ? null : actors.sync(list, time)),
+    handOver(on) {
+      handed = !!on
+      if (handed) actors.clear()
+    },
     update(time) {
       const dt = clock === null ? 0 : Math.min(0.1, Math.max(0, time - clock))
       clock = time
@@ -978,4 +994,230 @@ export function buildBabel(juego, floor, opts = {}) {
       built.dispose()
     }
   }
+}
+
+// --- The fights, in the meadow's 3D combat ----------------------------------
+//
+// A fight in Hyperborea or on a Babel floor is shown the way the meadow, the
+// crypt and the barbarian camps show theirs: tripo-pradera.js's crowd draws the
+// creatures, its effects play every turn (blows, numbers, hp bars, the charge
+// rings, the second wind) and its pace sends one F per turn. Each mode is an
+// "indoor place" of pradera.js (addPlace, or ctx.places): the map is still the
+// page's (chapterZeroData builds it with buildHyperborea or buildBabel), so
+// data() gives nothing, and while the place is shown the figures of actorLayer
+// step aside (handOver). The rules stay the game's: Field.retreat, endFight,
+// Runa.syncCombat and the mats of each foe are untouched.
+
+// Stand-ins in the crowd's format (pradera.js FOE_MODELS): one merged geometry
+// per kind, built from the same LOOKS as the figures above.
+const CROWD_STYLE = {
+  beast: 'walk',
+  humanoid: 'walk',
+  golem: 'stomp',
+  wraith: 'float',
+  orb: 'float'
+}
+const CROWD_TAG = { beast: 'gray', humanoid: 'red', golem: 'gray', wraith: 'cyan', orb: 'magenta' }
+
+function crowdModel(PARTS, kind, guardian) {
+  const { Kit, THREE: T } = PARTS
+  const look = LOOKS[kind]
+  const body = new Kit()
+  const arms = new Kit()
+  const tone = look.color
+  const glow = look.glow || 0
+  const eye = (x, y, z, r = 0.05) => body.ball(r, x, y, z, 0xfff4c0, { detail: 0, glow: 1.6 })
+  let height = 1.8
+  let girth = 0.4
+  let hover = 0
+  let material = 'solid'
+  let pivot = null
+  if (look.shape === 'beast') {
+    body.box(0.5, 0.45, 1.1, 0, 0.55, 0, tone)
+    body.box(0.38, 0.36, 0.45, 0, 0.78, 0.68, tone)
+    body.cone(0.08, 0.2, 4, -0.12, 1.02, 0.62, tone)
+    body.cone(0.08, 0.2, 4, 0.12, 1.02, 0.62, tone)
+    for (const [x, z] of [
+      [-0.17, 0.4],
+      [0.17, 0.4],
+      [-0.17, -0.4],
+      [0.17, -0.4]
+    ]) {
+      body.box(0.12, 0.4, 0.12, x, 0.2, z, tone)
+    }
+    body.box(0.1, 0.1, 0.5, 0, 0.7, -0.7, tone)
+    eye(0.09, 0.84, 0.91, 0.04)
+    eye(-0.09, 0.84, 0.91, 0.04)
+    height = 1.1
+    girth = 0.5
+  } else if (look.shape === 'wraith') {
+    body.add(new T.ConeGeometry(0.45, 1.5, 7, 1, true), tone, 0, 0.9, 0, { glow })
+    body.ball(0.3, 0, 1.8, 0, tone, { detail: 0, glow })
+    eye(0.1, 1.84, 0.24)
+    eye(-0.1, 1.84, 0.24)
+    height = 2.1
+    hover = 0.3
+    material = 'ghost'
+  } else if (look.shape === 'orb') {
+    body.ball(0.35, 0, 1.2, 0, tone, { detail: 1, glow })
+    body.add(new T.TorusGeometry(0.55, 0.04, 6, 24), tone, 0, 1.2, 0, { rx: Math.PI / 2.5, glow })
+    eye(0.12, 1.26, 0.3)
+    eye(-0.12, 1.26, 0.3)
+    height = 1.6
+    girth = 0.55
+    material = 'gloss'
+  } else if (look.shape === 'golem') {
+    body.box(0.9, 1.1, 0.6, 0, 1.15, 0, tone)
+    body.box(0.5, 0.45, 0.5, 0, 1.95, 0, tone)
+    body.box(0.32, 0.6, 0.32, -0.22, 0.3, 0, tone)
+    body.box(0.32, 0.6, 0.32, 0.22, 0.3, 0, tone)
+    if (look.rune) body.box(0.35, 0.35, 0.04, 0, 1.25, 0.31, look.rune, { glow: 1.4 })
+    eye(0.12, 2.0, 0.26)
+    eye(-0.12, 2.0, 0.26)
+    arms.box(0.3, 0.9, 0.3, -0.65, 1.1, 0, tone)
+    arms.box(0.3, 0.9, 0.3, 0.65, 1.1, 0, tone)
+    pivot = [0, 1.5, 0]
+    height = 2.2
+    girth = 0.6
+    if (look.metal) material = 'gloss'
+  } else {
+    body.cyl(0.28, 0.34, 0.85, 6, 0, 0.95, 0, tone, { glow })
+    body.ball(0.24, 0, 1.55, 0, tone, { detail: 0, glow })
+    body.box(0.14, 0.55, 0.14, -0.13, 0.28, 0, tone)
+    body.box(0.14, 0.55, 0.14, 0.13, 0.28, 0, tone)
+    eye(0.08, 1.58, 0.2, 0.04)
+    eye(-0.08, 1.58, 0.2, 0.04)
+    arms.box(0.12, 0.6, 0.12, -0.36, 0.95, 0, tone)
+    arms.box(0.12, 0.6, 0.12, 0.36, 0.95, 0, tone)
+    pivot = [0, 1.25, 0]
+  }
+  const parts = [{ geometry: body.geometry(), motion: 'body', material }]
+  if (pivot) parts.push({ geometry: arms.geometry(), motion: 'arms', material, pivot })
+  return {
+    parts,
+    height,
+    girth,
+    hover,
+    scale: look.size,
+    style: CROWD_STYLE[look.shape] || 'walk',
+    // The name tag: gold for a guardian, as in the hud of the tower.
+    color: guardian ? 'yellow' : CROWD_TAG[look.shape] || 'gray'
+  }
+}
+
+function addCrowdModels(PARTS) {
+  const models = PARTS.FOE_MODELS
+  if (!models) return
+  const guardians = new Set([
+    'capataz_de_ladrillo',
+    'guardiana_del_betun',
+    'heraldo_de_las_lenguas',
+    'jardinero_colgante',
+    'astrologo_caldeo',
+    'portero_de_bronce',
+    'voz_de_todas_las_lenguas'
+  ])
+  for (const kind of Object.keys(LOOKS)) {
+    if (!models[kind]) models[kind] = () => crowdModel(PARTS, kind, guardians.has(kind))
+  }
+}
+
+const near = (spot, at, rx, ry) =>
+  !!spot && Math.abs(spot.x - at.x) <= rx && Math.abs(spot.y - at.y) <= ry
+
+/** The help line out of a fight, in Hyperborea. */
+function hyperboreaHint(page, st, field, touch, L) {
+  const at = st.location
+  if (!at || !field) return ''
+  const text = (page && page.text) || ((name) => name)
+  const key = (letter) => (touch ? '' : letter + ' · ')
+  for (const guide of field.guides || []) {
+    if (near(guide, at, 2, 2)) return key('E') + L('talk to ', 'hablar con ') + text(guide.name)
+  }
+  if (near(field.towerDoor, at, 5, 3)) {
+    return L(
+      'Step on the door to enter the tower of Babel',
+      'Pisa la puerta para entrar a la torre de Babel'
+    )
+  }
+  if (near(field.portal, at, 5, 3)) {
+    const game = page && page.session ? page.session() : null
+    const juego = page && page.bundle ? page.bundle() : null
+    const leads = juego && juego.chapterZero && juego.chapterZero.portalLeadsHome
+    return leads && game && game.runa && leads(game.runa)
+      ? L('The arrival portal: back to your kingdom', 'El portal del arribo: vuelve a tu reino')
+      : L(
+          'The arrival portal: back to the volcanic ruins',
+          'El portal del arribo: vuelve a las ruinas volcanicas'
+        )
+  }
+  if (typeof field.waystoneAt === 'function' && field.waystoneAt(at.x, at.y)) {
+    return key('M') + L('travel between waystones', 'viajar entre piedras de paso')
+  }
+  return ''
+}
+
+/** The help line out of a fight, on a floor of Babel. */
+function babelHint(page, st, field, touch, L) {
+  const at = st.location
+  if (!at || !field || !field.layout) return ''
+  const text = (page && page.text) || ((name) => name)
+  const key = (letter) => (touch ? '' : letter + ' · ')
+  for (const guide of field.guides || []) {
+    if (near(guide, at, 2, 2)) return key('E') + L('talk to ', 'hablar con ') + text(guide.name)
+  }
+  const { up, down } = field.layout
+  if (near(up, at, 3, 2)) {
+    return field.guardianDown
+      ? L(
+          `Step on ^ to climb to floor ${field.floor + 1}`,
+          `Pisa la ^ para subir al piso ${field.floor + 1}`
+        )
+      : L(
+          'The stairs up stay sealed until the guardian falls',
+          'La subida sigue sellada hasta que caiga el guardian'
+        )
+  }
+  if (near(down, at, 3, 2)) {
+    return field.floor === 1
+      ? L('Step on v to leave the tower', 'Pisa la v para salir de la torre')
+      : L(
+          `Step on v to go down to floor ${field.floor - 1}`,
+          `Pisa la v para bajar al piso ${field.floor - 1}`
+        )
+  }
+  return ''
+}
+
+function chapterZeroPlace(PARTS, mode) {
+  addCrowdModels(PARTS)
+  // The page's ctx (text, session, bundle), from the last landmarks() call.
+  let page = null
+  return {
+    mode,
+    // The map is the page's own (chapterZeroData, data.build): nothing here.
+    data: () => null,
+    landmarks(world, ctx) {
+      page = ctx
+      const built = world.built
+      if (built && built.handOver) built.handOver(true)
+      return {
+        group: null,
+        dispose() {
+          if (built && built.handOver) built.handOver(false)
+        }
+      }
+    },
+    hint: (st, field, touch, L) =>
+      (mode === 'babel' ? babelHint : hyperboreaHint)(page, st, field, touch, L)
+  }
+}
+
+/**
+ * The two Chapter Zero places for createMeadow({ places }) in pradera.js:
+ * Hyperborea and the floors of Babel fight in 3D like the meadow.
+ * @returns {Function[]} factories that take pradera.js PARTS
+ */
+export function chapterZeroPlaces() {
+  return ['hyperborea', 'babel'].map((mode) => (PARTS) => chapterZeroPlace(PARTS, mode))
 }
