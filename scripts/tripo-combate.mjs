@@ -438,6 +438,62 @@ export function numberScale(share) {
 }
 
 /**
+ * Un cartel de la pelea (el dano, +pocion, +segundo aliento) en la pantalla de
+ * un telefono: con la camara cerca en tercera persona el sprite (en metros)
+ * sale mas grande que la pantalla y cortado en los bordes. Devuelve la escala
+ * (1 o menos) y el centro en pantalla (px CSS) para que entre en la zona segura.
+ *  - w, h: el cartel en metros, al tamano de siempre (sin el de un golpe fuerte);
+ *  - size: el tamano del golpe (numberScale) por el salto de la animacion: lo
+ *    grande sigue mas grande que lo chico;
+ *  - depth: la distancia a la camara a lo largo de su vista; fov: el vertical;
+ *  - width, height: la pantalla; x, y: el centro proyectado del cartel;
+ *  - safe: { top, right, bottom, left } la muesca y la barra de inicio;
+ *  - cap: el alto maximo del cartel de siempre, en partes del lado corto;
+ *  - wide: el ancho maximo, en partes del ancho libre; margin: el aire al borde.
+ */
+export function fitLabel({
+  w,
+  h,
+  size = 1,
+  depth,
+  fov,
+  width,
+  height,
+  x,
+  y,
+  safe = {},
+  cap = 0.1,
+  wide = 0.62,
+  margin = 6
+}) {
+  const top = Math.max(0, num(safe.top))
+  const right = Math.max(0, num(safe.right))
+  const bottom = Math.max(0, num(safe.bottom))
+  const left = Math.max(0, num(safe.left))
+  const W = Math.max(1, num(width))
+  const H = Math.max(1, num(height))
+  const grow = Math.max(0.01, num(size) || 1)
+  const far = Math.max(0.05, num(depth))
+  // Los pixeles por metro a esa distancia.
+  const perMeter = H / (2 * far * Math.tan(((num(fov) || 50) * Math.PI) / 360))
+  const baseW = Math.max(0.001, num(w)) * perMeter
+  const baseH = Math.max(0.001, num(h)) * perMeter
+  const freeW = Math.max(1, W - left - right - 2 * margin)
+  const freeH = Math.max(1, H - top - bottom - 2 * margin)
+  // El de siempre no pasa del tope; uno grande tampoco pasa de la zona libre.
+  let scale = Math.min(1, (cap * Math.min(W, H)) / baseH, (wide * freeW) / baseW)
+  scale = Math.min(scale, freeW / (baseW * grow), freeH / (baseH * grow))
+  const halfW = (baseW * grow * scale) / 2
+  const halfH = (baseH * grow * scale) / 2
+  const clamp = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)))
+  return {
+    scale,
+    x: clamp(num(x), left + margin + halfW, W - right - margin - halfW),
+    y: clamp(num(y), top + margin + halfH, H - bottom - margin - halfH)
+  }
+}
+
+/**
  * La pausa del golpe: kick(ms, now) la empieza (o la alarga), scale(now) es la
  * velocidad del reloj de la pelea (casi parado durante la pausa, 1 despues).
  * now en segundos.
