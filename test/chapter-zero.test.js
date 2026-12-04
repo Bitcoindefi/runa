@@ -505,3 +505,69 @@ test('chapter zero: a save from this build is newer than a build without the cha
   t.is(onDisk.location.kind, 'hyperborea')
   t.ok(onDisk.player.version > 7, 'a build that stops at version 7 refuses this save')
 })
+
+test('chapter zero: the hyperborea footer names where the arrival portal goes', (t) => {
+  const { withLanguage, t: tr } = require('../lib/locale.js')
+  const footerOf = (game) => chapterZero.footer(game.field.snapshot(), game)
+  const crossPortal = (game) => {
+    game.field.player.x = ARRIVAL.x
+    game.field.player.y = ARRIVAL.y + 1
+    game.move(0, -1)
+  }
+
+  // A hero who started straight in Chapter Zero: the portal goes home.
+  const kit = new Runa({ presence: false })
+  startGame(kit)
+  kit.field = null
+  chapterZero.startChapterZero(kit)
+  t.ok(chapterZero.portalLeadsHome(kit), 'no way back and the Colossus stands')
+  t.ok(footerOf(kit).includes('P vuelve a tu reino'), 'the footer says home')
+  t.absent(footerOf(kit).includes('ruinas'), 'and not the ruins')
+  kit.width = 220
+  t.ok(
+    style.stripAnsi(kit.view()).includes('P vuelve a tu reino'),
+    'the screen shows the same footer'
+  )
+  t.is(
+    withLanguage('en', () => tr(footerOf(kit))),
+    'wasd move | e talk | m travel | B enters the tower | P back to your kingdom',
+    'and in English'
+  )
+  crossPortal(kit)
+  t.is(kit.field, null, 'and the portal does take the hero home')
+
+  // A hero who came through the boreal gate: the portal goes back to the ruins.
+  const walker = new Runa({ presence: false })
+  startGame(walker)
+  ruinsAfterColossus(walker)
+  walker.field.player.x = walker.field.borealGate.x
+  walker.field.player.y = walker.field.borealGate.y + 1
+  walker.move(0, -1)
+  t.is(walker.field.mode, 'hyperborea')
+  t.absent(chapterZero.portalLeadsHome(walker), 'the ruins are behind the portal')
+  t.ok(footerOf(walker).includes('P vuelve a las ruinas'), 'the footer says the ruins')
+  t.is(
+    withLanguage('en', () => tr(footerOf(walker))),
+    'wasd move | e talk | m travel | B enters the tower | P back to the ruins'
+  )
+  crossPortal(walker)
+  t.is(walker.field && walker.field.mode, 'boss', 'and the portal does lead to the ruins')
+
+  // A kit hero who later beat the Colossus has the ruins open behind the portal.
+  const later = new Runa({ presence: false })
+  startGame(later)
+  later.field = null
+  chapterZero.startChapterZero(later)
+  later.worldBossState = { hp: 0, defeated: true }
+  t.absent(chapterZero.portalLeadsHome(later), 'with the Colossus down the gate is open')
+  t.ok(footerOf(later).includes('P vuelve a las ruinas'))
+
+  // Without the game the old wording stays, and Babel does not mention the portal.
+  t.ok(chapterZero.footer({ mode: 'hyperborea' }).includes('P vuelve a las ruinas'))
+  t.absent(chapterZero.footer({ mode: 'babel' }).includes('P vuelve'))
+  t.is(
+    withLanguage('en', () => tr('atraviesas el portal del arribo y vuelves a tu reino')),
+    'you pass through the arrival portal back to your kingdom',
+    'the line on the way home is translated whole'
+  )
+})
