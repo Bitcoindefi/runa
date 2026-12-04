@@ -1065,6 +1065,42 @@
         gap: 8px;
       }
 
+      /* Con el dedo, jugando: un toque doble no acerca la pagina, pellizcar
+         sobre un cartel tampoco (el 3D ya tiene touch-action: none), y apoyar
+         el dedo sobre un texto no lo selecciona ni abre el menu de iOS. Los
+         campos de texto siguen como siempre. */
+      @media (pointer: coarse) {
+        html,
+        body {
+          touch-action: manipulation;
+          -webkit-tap-highlight-color: transparent;
+        }
+        :is(#play, #talk, #bag, #dialogo, #term, #rotate, #toast, #pause, .hab, .inv) {
+          touch-action: pan-x pan-y;
+          -webkit-user-select: none;
+          user-select: none;
+          -webkit-touch-callout: none;
+        }
+        :is(#pause, .inv, .hab) :is(input, textarea) {
+          -webkit-user-select: text;
+          user-select: text;
+          -webkit-touch-callout: default;
+        }
+        .sheet input[type='text'] {
+          min-height: 44px;
+          box-sizing: border-box;
+        }
+        /* El boton En linea de la ficha se ve chico (32 px) para no agrandar
+           la ficha, pero se toca en 44 px. */
+        #stats .online {
+          position: relative;
+        }
+        #stats .online::after {
+          content: '';
+          position: absolute;
+          inset: -6px;
+        }
+      }
       /* En pantallas tactiles: el texto con fondo y corto, los lugares en una
          fila que se desliza, y la cruceta y los botones a mano. */
       @media (pointer: coarse) {
@@ -8751,17 +8787,28 @@
         if (screen === 'play') playKey(event, false)
         else if (screen === 'tour') tourKey(event, false)
       })
-      window.addEventListener('blur', () => {
+      // Al perder la ventana (otra app, otra pestana, el aviso del sistema) se
+      // suelta todo: las teclas, el joystick y los botones tactiles. El dedo
+      // que estaba apoyado puede no mandar nunca su pointerup.
+      function dropInput() {
         demo.held.clear()
         demo.fingers.clear()
         mover.held.clear()
         mover.fingers.clear()
         shiftHeld = false
+        dropStick()
+        stopStrike()
+        for (const a of Object.values(ACT)) a.b.classList.remove('down')
         // Una tecla de ataque soltada fuera de la ventana no llega: se suelta
         // aca, con el turno guardado.
         if (meadow) meadow.attack('cancel')
         mover.striking = false
         restPose()
+      }
+      window.addEventListener('blur', dropInput)
+      window.addEventListener('pagehide', dropInput)
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) dropInput()
       })
       // Cerrar la pagina es dejar la sala: con un duelo abierto, rendirse y
       // avisarle al rival, que se queda con la victoria y vuelve a la ciudad.
@@ -8886,11 +8933,45 @@
         }
         fingersNow().set(stickId, dir)
       }
+      // Si el dedo del joystick todavia es del joystick: el que se fue sin su
+      // pointerup (otra app, un gesto del sistema) ya no tiene la captura.
+      function stickAlive() {
+        try {
+          return stickId !== null && pad.hasPointerCapture(stickId)
+        } catch {
+          return false
+        }
+      }
+      // Suelta el joystick: la perilla al centro y ninguna direccion.
+      function dropStick() {
+        if (stickId === null) return
+        const id = stickId
+        clearInterval(padRepeat)
+        mover.fingers.delete(id)
+        demo.fingers.delete(id)
+        stickId = null
+        stickDir = null
+        stickAngle = null
+        pad.classList.remove('held')
+        knob.style.transform = ''
+        try {
+          if (pad.hasPointerCapture(id)) pad.releasePointerCapture(id)
+        } catch {
+          // Ese dedo ya no existe.
+        }
+      }
       pad.addEventListener('pointerdown', (event) => {
         event.preventDefault()
-        if (stickId !== null) return
+        // Otro dedo sobre el joystick no lo roba; uno nuevo despues de un dedo
+        // perdido si.
+        if (stickId !== null && stickAlive()) return
+        dropStick()
         stickId = event.pointerId
-        pad.setPointerCapture(event.pointerId)
+        try {
+          pad.setPointerCapture(event.pointerId)
+        } catch {
+          // Sin captura el joystick anda igual mientras el dedo siga encima.
+        }
         pad.classList.add('held')
         stickSet(stickAt(event))
       })
@@ -8899,13 +8980,7 @@
       })
       const lift = (event) => {
         if (event.pointerId !== stickId) return
-        clearInterval(padRepeat)
-        fingersNow().delete(stickId)
-        stickId = null
-        stickDir = null
-        stickAngle = null
-        pad.classList.remove('held')
-        knob.style.transform = ''
+        dropStick()
       }
       pad.addEventListener('pointerup', lift)
       pad.addEventListener('pointercancel', lift)

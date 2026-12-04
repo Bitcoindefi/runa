@@ -476,6 +476,13 @@ const CSS = `
   width: 16px;
   height: 16px;
 }
+/* Con el dedo, el minimo tactil (44 px). */
+@media (pointer: coarse) {
+  .inv-close {
+    min-width: 44px;
+    height: 44px;
+  }
+}
 .inv-close:hover,
 .inv-act:hover,
 .inv-tab:hover {
@@ -1051,7 +1058,9 @@ const CSS = `
     z-index: 6;
     inset: 0;
     width: auto;
-    padding: max(12px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom));
+    /* Acostado, la muesca del iPhone queda a un costado: tambien se respeta. */
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     background:
       radial-gradient(120% 40% at 50% 0%, rgba(224, 192, 96, 0.08), rgba(224, 192, 96, 0) 60%),
       #0c0b0a;

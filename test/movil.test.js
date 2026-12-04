@@ -184,6 +184,52 @@ test('movil: en el recorrido el atras va al titulo sin reponer la guardia', (t) 
   t.is(win.history.state, null, 'el proximo atras ya sale de la pagina')
 })
 
+test('movil: pellizcar no acerca la pagina mientras se juega (iOS)', (t) => {
+  const on = {}
+  const doc = {
+    addEventListener(name, fn, opts) {
+      on[name] = { fn, opts }
+    }
+  }
+  let playing = true
+  movil.blockPinch(doc, () => playing)
+  t.ok(on.gesturestart && on.gesturechange, 'escucha el pellizco de WebKit')
+  t.is(on.gesturestart.opts.passive, false, 'puede cancelarlo')
+  const gesture = () => {
+    const event = {
+      prevented: false,
+      preventDefault() {
+        this.prevented = true
+      }
+    }
+    on.gesturestart.fn(event)
+    return event.prevented
+  }
+  t.ok(gesture(), 'jugando no acerca')
+  playing = false
+  t.absent(gesture(), 'en el titulo se puede acercar')
+
+  // createMobile lo engancha con la misma pantalla que la guardia del atras,
+  // y solo con el dedo: el trackpad de una Mac sigue acercando.
+  const page = fakePage()
+  const seen = {}
+  page.win.document.addEventListener = (name, fn) => {
+    seen[name] = fn
+  }
+  let coarse = true
+  page.win.matchMedia = () => ({ matches: coarse })
+  mobileOn(page)
+  t.ok(seen.gesturestart && seen.gesturechange)
+  const pinch = () => {
+    let prevented = false
+    seen.gesturestart({ preventDefault: () => (prevented = true) })
+    return prevented
+  }
+  t.ok(pinch(), 'telefono jugando')
+  coarse = false
+  t.absent(pinch(), 'con mouse o trackpad no se toca')
+})
+
 test('movil: los campos piden la tecla Enter y las mayusculas', (t) => {
   const attrs = {}
   const input = { setAttribute: (name, value) => (attrs[name] = value) }
