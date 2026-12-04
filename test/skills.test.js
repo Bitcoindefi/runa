@@ -227,7 +227,7 @@ test('L8: buen trago, piel dura y mano rapida', (t) => {
 })
 
 test('save: version 7 trae habilidades, herreria y materiales', (t) => {
-  t.is(SAVE_VERSION, 7)
+  t.ok(SAVE_VERSION >= 7)
   const v6 = {
     version: 6,
     gold: 50,
@@ -240,7 +240,7 @@ test('save: version 7 trae habilidades, herreria y materiales', (t) => {
     atlas: { waystones: ['runa-plaza'], fog: {} }
   }
   const up = migrate(v6)
-  t.is(up.version, 7)
+  t.is(up.version, SAVE_VERSION)
   t.alike(up.skills, {})
   t.alike(up.forge, {})
   t.alike(up.mats, {})
@@ -248,7 +248,7 @@ test('save: version 7 trae habilidades, herreria y materiales', (t) => {
   t.is(player.skillPoints, 2, 'nivel 3: dos puntos libres')
   t.ok(player.learnSkill('tough').ok)
   const json = JSON.parse(JSON.stringify(player.toJSON()))
-  t.is(json.version, 7)
+  t.is(json.version, SAVE_VERSION)
   t.is(json.skills.tough, 1)
   t.alike(json.mats, { bone: 0, iron: 0, steel: 0, rune: 0, shard: 0 })
   const back = Player.fromJSON(json)

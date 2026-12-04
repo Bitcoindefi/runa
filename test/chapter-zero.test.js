@@ -412,7 +412,7 @@ test('chapter zero: progress and location survive save and load', (t) => {
 
   const onDisk = saves.load(1)
   t.is(onDisk.location.kind, 'hyperborea')
-  t.is(onDisk.player.version, SAVE_VERSION, 'the save version did not move')
+  t.is(onDisk.player.version, SAVE_VERSION, 'saved at the current version')
   t.ok(onDisk.player.atlas.waystones.includes('hyperborea-torre'), 'the stone is in the atlas')
   t.ok(onDisk.player.atlas.fog.hyperborea, 'and so is the fog of the continent')
   t.is(onDisk.chapterZero.hyperborea.lastWaystone, 'hyperborea-torre')
@@ -470,4 +470,38 @@ test('chapter zero: a save without chapter zero loads as before', (t) => {
   t.ok(loaded.loadSlot(1))
   t.is(loaded.field, null, 'still in town')
   t.alike(loaded.chapterZero, chapterZero.emptyState(), 'empty progress')
+})
+
+test('chapter zero: a hero who started there takes the arrival portal home, not to the Colossus', (t) => {
+  const game = new Runa({ presence: false })
+  startGame(game)
+  game.field = null
+  chapterZero.startChapterZero(game)
+  t.is(game.worldBossState, null, 'the ruins were never crossed')
+  game.field.player.x = ARRIVAL.x
+  game.field.player.y = ARRIVAL.y + 1
+  game.move(0, -1)
+  t.is(game.field, null, 'out of the continent and not in the boss arena')
+  t.is(game.walker.mapId, 'city', 'back in the capital')
+  t.absent(
+    game.log.some((line) => String(line.text || line).includes('Coloso')),
+    'the Colossus did not wake'
+  )
+  const back = game.fastTravel('hyperborea-arribo')
+  t.ok(back.ok, 'the arrival stone still takes the hero back')
+  t.is(game.field.mode, 'hyperborea')
+})
+
+test('chapter zero: a save from this build is newer than a build without the chapter', (t) => {
+  const saves = tempSaves(t)
+  const game = new Runa({ presence: false, saves })
+  startGame(game)
+  ruinsAfterColossus(game)
+  game.field.player.x = game.field.borealGate.x
+  game.field.player.y = game.field.borealGate.y + 1
+  game.move(0, -1)
+  t.ok(game.saveCurrent())
+  const onDisk = saves.load(1)
+  t.is(onDisk.location.kind, 'hyperborea')
+  t.ok(onDisk.player.version > 7, 'a build that stops at version 7 refuses this save')
 })
