@@ -737,8 +737,9 @@ function serve() {
       const cast = urlPath.startsWith(SPELLCAST3D_PREFIX)
         ? urlPath.slice(SPELLCAST3D_PREFIX.length)
         : ''
-      if (SPELLCAST3D_FILE.test(cast))
+      if (SPELLCAST3D_FILE.test(cast)) {
         return send(res, path.join(SPELLCAST3D, cast), 'model/gltf-binary')
+      }
       const voz = urlPath.startsWith(VOCES_PREFIX) ? urlPath.slice(VOCES_PREFIX.length) : ''
       if (VOCES_FILE.test(voz)) {
         const type = voz.endsWith('.json') ? 'application/json' : 'audio/mpeg'

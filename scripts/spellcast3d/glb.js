@@ -96,8 +96,9 @@ function utf8Encode(text) {
  */
 function parseGlb(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  if (bytes.byteLength < 20 || view.getUint32(0, true) !== GLB_MAGIC)
+  if (bytes.byteLength < 20 || view.getUint32(0, true) !== GLB_MAGIC) {
     throw new Error('not a GLB file')
+  }
   if (view.getUint32(4, true) !== 2) throw new Error('only glTF 2.0 GLB files are supported')
   let offset = 12
   let json = null
