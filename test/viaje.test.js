@@ -69,9 +69,11 @@ const stone = (id) => waystoneById(id)
 test('waystones: every stone stands on a walkable cell where E reaches it', (t) => {
   t.is(discovery.Y_SCALE, field.Y_SCALE, 'the same visual distance as the meadow')
   t.is(new Set(WAYSTONES.map((s) => s.id)).size, WAYSTONES.length, 'ids are unique')
-  t.is(WAYSTONES.length, 7)
+  t.is(WAYSTONES.length, 13)
   const meadow = new field.Field({ seed: 1 })
   for (const s of WAYSTONES) {
+    // Las seis de Hiperborea las prueba test/chapter-zero.test.js sobre el continente.
+    if (s.region === 'hyperborea') continue
     if (s.region === 'field') {
       t.ok(s.x > 0 && s.y > 0 && s.x < meadow.width - 1 && s.y < meadow.height - 1, s.id)
       t.ok(meadow.canStand(s.x, s.y), `${s.id}: free, no door, no camp wall`)

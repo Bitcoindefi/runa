@@ -3,6 +3,9 @@ const { World, TPS } = require('../lib/world.js')
 const CONTENT = require('../lib/content.js')
 const { Player, xpToLeave } = require('../lib/shop.js')
 const { COMBAT_RULES, playTurn } = require('../lib/combat-rules.js')
+// El Capitulo Cero suma sus monstruos y guardianes a la misma tabla: la balanza
+// los pesa con las mismas reglas, sin importar quien cargo el juego antes.
+const { GUARDIANS } = require('../lib/chapter-zero/foes.js')
 
 // El balance de las armas por tamano (docs/combate.md): peleas de verdad de
 // lib/world.js, como las arma el campo (contacto a una celda, el equipo de la
@@ -13,8 +16,14 @@ const { COMBAT_RULES, playTurn } = require('../lib/combat-rules.js')
 const WEAPONS = ['dagger', 'sword', 'spear', 'crossbow', 'warhammer', 'longbow']
 const LEVELS = [1, 3, 5]
 const FOES = Object.keys(CONTENT.foes)
-// Los jefes de la cripta y de los campamentos: peleas mas largas a proposito.
-const BOSSES = new Set(['skeleton_king', 'barbarian_chief', 'skeleton_elite'])
+// Los jefes de la cripta y de los campamentos, y los siete guardianes de babel:
+// peleas mas largas a proposito.
+const BOSSES = new Set([
+  'skeleton_king',
+  'barbarian_chief',
+  'skeleton_elite',
+  ...GUARDIANS.map((guardian) => guardian.id)
+])
 // Lo primero que encuentra una partida nueva con la daga de inicio.
 const STARTERS = ['mosquito', 'slime', 'skeleton', 'espectro', 'barbarian_raider']
 
