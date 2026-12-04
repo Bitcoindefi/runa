@@ -413,6 +413,107 @@ test('spellcast3d: node cycles and shared children are refused fast', (t) => {
   t.ok(Date.now() - start < 5000, 'quickly')
 })
 
+// A scene of `nodes` nodes, each showing mesh 0 (`primitives` primitives on
+// an empty POSITION accessor), with `instances` GPU instances each when
+// given, from a TRANSLATION accessor that has no bufferView.
+function emptyScene({ nodes = 1, primitives = 1, instances = 0 }) {
+  const json = {
+    asset: { version: '2.0' },
+    scenes: [{ nodes: [] }],
+    nodes: [],
+    meshes: [{ primitives: [] }],
+    accessors: [{ componentType: 5126, count: 0, type: 'VEC3' }]
+  }
+  for (let i = 0; i < primitives; i++) {
+    json.meshes[0].primitives.push({ attributes: { POSITION: 0 } })
+  }
+  if (instances) {
+    json.extensionsUsed = ['EXT_mesh_gpu_instancing']
+    json.accessors.push({ componentType: 5126, count: instances, type: 'VEC3' })
+  }
+  for (let i = 0; i < nodes; i++) {
+    const node = { mesh: 0 }
+    if (instances) node.extensions = { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 1 } } }
+    json.nodes.push(node)
+    json.scenes[0].nodes.push(i)
+  }
+  return writeGlb(json, new Uint8Array(0))
+}
+
+test('spellcast3d: empty accessors cannot hide a huge node or instance count', (t) => {
+  const timed = (fn) => {
+    const start = Date.now()
+    const message = refusal(fn)
+    return { message, ms: Date.now() - start }
+  }
+  // 16 nodes, each drawing 1,398,101 instances of an empty mesh: 1.7 KB.
+  const many = timed(() => inspect(parseGlb(emptyScene({ nodes: 16, instances: 1398101 }))))
+  t.ok(/GPU instances, over 65536/.test(many.message), many.message)
+  t.ok(many.ms < 1000, `refused in ${many.ms} ms`)
+  // Under the cap per node, but over it for the scene.
+  const total = timed(() => inspect(parseGlb(emptyScene({ nodes: 3, instances: 40000 }))))
+  t.ok(/more than 65536 mesh instances/.test(total.message), total.message)
+  t.ok(total.ms < 1000, `refused in ${total.ms} ms`)
+  // 5,000 nodes times a mesh of 5,000 empty primitives.
+  const grid = emptyScene({ nodes: 5000, primitives: 5000 })
+  const square = timed(() => inspect(parseGlb(grid)))
+  t.ok(/too many vertices times instances/.test(square.message), square.message)
+  t.ok(square.ms < 2000, `refused in ${square.ms} ms`)
+  const measured = timed(() => bounds(parseGlb(grid)))
+  t.ok(/too many vertices times instances/.test(measured.message), 'bounds alone too')
+  // Many nodes sharing one skin build its joint matrices once.
+  const { json } = parseGlb(emptyScene({ nodes: 1 }))
+  json.nodes = []
+  json.skins = [{ joints: [] }]
+  for (let i = 0; i < 2000; i++) {
+    json.skins[0].joints.push(i)
+    json.nodes.push({})
+  }
+  json.scenes[0].nodes = json.nodes.map((_, i) => i)
+  for (let i = 0; i < 9000; i++) {
+    json.scenes[0].nodes.push(json.nodes.length)
+    json.nodes.push({ mesh: 0, skin: 0 })
+  }
+  const skinned = timed(() => inspect(parseGlb(writeGlb(json, new Uint8Array(0)))))
+  t.ok(/no mesh in its scene/.test(skinned.message), skinned.message)
+  t.ok(skinned.ms < 2000, `measured in ${skinned.ms} ms`)
+})
+
+test('spellcast3d: primitive modes GLTFLoader cannot draw are refused', (t) => {
+  for (const mode of ['x', 9, 7, -1, 1.5, null]) {
+    const { json, bin } = parseGlb(makeGlb())
+    json.meshes[0].primitives[0].mode = mode
+    const message = refusal(() => parseGlb(writeGlb(json, bin)))
+    t.ok(/not a glTF primitive mode/.test(message), `mode ${JSON.stringify(mode)}: ${message}`)
+  }
+  const { json, bin } = parseGlb(makeGlb({ triangles: 4 }))
+  json.meshes[0].primitives[0].mode = 1
+  t.is(inspect(parseGlb(writeGlb(json, bin))).triangles, 0, 'lines draw no triangles')
+  json.meshes[0].primitives[0].mode = 5
+  t.is(inspect(parseGlb(writeGlb(json, bin))).triangles, 10, 'a strip of 12 vertices')
+})
+
+test('spellcast3d: extensions must be listed in extensionsUsed', (t) => {
+  const draco = { bufferView: 0, attributes: { POSITION: 0 } }
+  const { json, bin } = parseGlb(makeGlb())
+  json.meshes[0].primitives[0].extensions = { KHR_draco_mesh_compression: draco }
+  const message = refusal(() => parseGlb(writeGlb(json, bin)))
+  t.ok(/KHR_draco_mesh_compression, which "extensionsUsed" does not list/.test(message), message)
+  t.ok(message.includes('meshes[0].primitives[0].extensions'), 'it says where')
+  json.extensionsUsed = ['KHR_draco_mesh_compression']
+  const listed = checkModel(inspect(parseGlb(writeGlb(json, bin))))
+  t.absent(listed.ok, 'listed Draco is refused by the model checks')
+  t.ok(listed.problems[0].includes('KHR_draco_mesh_compression'))
+  const node = parseGlb(makeGlb())
+  node.json.nodes[0].extensions = { EXT_mesh_gpu_instancing: { attributes: {} } }
+  t.ok(/does not list/.test(refusal(() => parseGlb(writeGlb(node.json, node.bin)))), 'on a node')
+  const extras = parseGlb(makeGlb())
+  extras.json.nodes[0].extras = { extensions: { anything: {} } }
+  t.ok(inspect(parseGlb(writeGlb(extras.json, extras.bin))).triangles, 'extras are free-form')
+  extras.json.extensionsUsed = 'KHR_texture_transform'
+  t.ok(/not a list of names/.test(refusal(() => parseGlb(writeGlb(extras.json, extras.bin)))))
+})
+
 test('spellcast3d: malformed glTF JSON gives a plain message', (t) => {
   const bytes = makeGlb()
   const { json, bin } = parseGlb(bytes)

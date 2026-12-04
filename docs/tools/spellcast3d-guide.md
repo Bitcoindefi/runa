@@ -143,8 +143,10 @@ It refuses a prop that went through TriFlow; one made with Qwen-Image 2.1,
 Omni-Texture, Pixal3D, FLUX.3 Klein or Forge Neo without its `--allow` flag;
 one over budget; one whose texture sizes it cannot read; one that points to
 outside image or `.bin` files; one that uses Draco or meshopt compression
-(even if only listed in `extensionsUsed`, GLTFLoader cannot load it); and a
-broken or truncated GLB. Every refusal starts with `not imported:` and the
+(even if only listed in `extensionsUsed`, GLTFLoader cannot load it); one
+with an extension that `extensionsUsed` does not list, or a primitive mode
+other than 0 to 6; one that draws more than 65536 GPU instances or is too
+big to measure; and a broken or truncated GLB. Every refusal starts with `not imported:` and the
 script exits with an error. A skin or animations only give a warning.
 
 It writes `assets/spellcast3d/<pack>/<name>.glb` and an entry in
@@ -184,17 +186,19 @@ date. The original export is not touched.
 
 ## Troubleshooting
 
-| Message                                   | Fix                                                     |
-| ----------------------------------------- | ------------------------------------------------------- |
-| `retopo: triflow cannot ship in Runa`     | Redo the retopology with Instant Meshes or LATO.2.      |
-| `... (pass --allow-qwen only after ...)`  | Read section 3; pass the flag only if the team agrees.  |
-| `image N points to the external file ...` | Export the GLB with textures embedded.                  |
-| `image N ...: its size cannot be read`    | Export PNG or JPEG textures.                            |
-| `uses EXT_meshopt_compression ...`        | Export without compression.                             |
-| `the file is truncated`                   | Copy or export the GLB again.                           |
-| `--height must be a number ...`           | Give the height in metres, for example `1.6`.           |
-| `... triangles, over the 20000 budget`    | Retopologise lower; `--max-tris` only for a hero piece. |
-| `a 4096 px texture, over 2048 px`         | Export textures at 2048 or 1024.                        |
-| `requires KHR_draco_mesh_compression ...` | Export without compression.                             |
-| `... does not exist`, `not valid JSON`    | Re-export the GLB; the file breaks the glTF rules.      |
-| `the GLB has no mesh in its scene`        | Export the model itself, not an empty scene.            |
+| Message                                    | Fix                                                     |
+| ------------------------------------------ | ------------------------------------------------------- |
+| `retopo: triflow cannot ship in Runa`      | Redo the retopology with Instant Meshes or LATO.2.      |
+| `... (pass --allow-qwen only after ...)`   | Read section 3; pass the flag only if the team agrees.  |
+| `image N points to the external file ...`  | Export the GLB with textures embedded.                  |
+| `image N ...: its size cannot be read`     | Export PNG or JPEG textures.                            |
+| `uses EXT_meshopt_compression ...`         | Export without compression.                             |
+| `the file is truncated`                    | Copy or export the GLB again.                           |
+| `--height must be a number ...`            | Give the height in metres, for example `1.6`.           |
+| `... triangles, over the 20000 budget`     | Retopologise lower; `--max-tris` only for a hero piece. |
+| `a 4096 px texture, over 2048 px`          | Export textures at 2048 or 1024.                        |
+| `requires KHR_draco_mesh_compression ...`  | Export without compression.                             |
+| `... does not exist`, `not valid JSON`     | Re-export the GLB; the file breaks the glTF rules.      |
+| `... which "extensionsUsed" does not list` | Re-export the GLB; the file breaks the glTF rules.      |
+| `... not a glTF primitive mode`            | Re-export the GLB; the file breaks the glTF rules.      |
+| `the GLB has no mesh in its scene`         | Export the model itself, not an empty scene.            |

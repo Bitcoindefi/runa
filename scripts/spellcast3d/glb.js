@@ -120,10 +120,18 @@ const NEEDS_DECODER = [
   'KHR_meshopt_compression'
 ]
 
-// How many vertex transforms bounds() may do before it gives up: a few
-// thousand vertices times a few thousand instances is already far past any
-// browser prop.
+// How many steps bounds() may take before it gives up: a few thousand
+// vertices times a few thousand instances is already far past any browser
+// prop. sceneWork() counts them from the JSON alone, before any data is read,
+// and counts every primitive and every instance as at least one step, so an
+// empty POSITION accessor cannot hide a huge node or instance count.
 const MAX_WORK = 20e6
+// GPU instances drawn in the whole scene. Past the triangle budget anyway
+// for any mesh with a triangle, and it keeps the per-instance matrices small.
+const MAX_INSTANCES = 65536
+// Primitive modes GLTFLoader draws: points, lines, line loop, line strip,
+// triangles, triangle strip, triangle fan. Anything else makes it throw.
+const MAX_MODE = 6
 
 /**
  * Strict UTF-8 to string: refuses overlong forms, surrogates, code points
@@ -301,6 +309,47 @@ function describeUri(uri) {
   return `the external file "${uri.slice(0, 80)}"`
 }
 
+// glTF says every extension the asset uses is listed in extensionsUsed, and
+// GLTFLoader only sets up the extensions listed there: a primitive with
+// KHR_draco_mesh_compression that is not listed makes it throw. Walks the
+// whole JSON (but not extras, which is free-form) without recursion.
+function checkExtensionsListed(json, fail) {
+  const used = json.extensionsUsed === undefined ? [] : json.extensionsUsed
+  if (!Array.isArray(used) || !used.every((name) => typeof name === 'string')) {
+    fail('"extensionsUsed" is not a list of names')
+  }
+  const required = json.extensionsRequired === undefined ? [] : json.extensionsRequired
+  if (!Array.isArray(required) || !required.every((name) => typeof name === 'string')) {
+    fail('"extensionsRequired" is not a list of names')
+  }
+  const listed = new Set(used)
+  const stack = [[json, '']]
+  while (stack.length) {
+    const [value, where] = stack.pop()
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        if (typeof value[i] === 'object' && value[i] !== null) {
+          stack.push([value[i], `${where}[${i}]`])
+        }
+      }
+      continue
+    }
+    for (const key of Object.keys(value)) {
+      const child = value[key]
+      if (key === 'extras' || typeof child !== 'object' || child === null) continue
+      const at = where ? `${where}.${key}` : key
+      if (key === 'extensions' && !Array.isArray(child)) {
+        for (const name of Object.keys(child)) {
+          if (!listed.has(name)) {
+            fail(`${at} has ${name}, which "extensionsUsed" does not list`)
+          }
+        }
+      }
+      stack.push([child, at])
+    }
+  }
+}
+
 /**
  * Checks what the rest of this file relies on: arrays where glTF says arrays,
  * indices in range, buffer views inside the BIN chunk, everything embedded,
@@ -428,6 +477,14 @@ function validate({ json, bin }) {
         }
       }
       if (primitive.indices !== undefined) index(primitive.indices, 'accessors', where)
+      if (
+        primitive.mode !== undefined &&
+        !(Number.isInteger(primitive.mode) && primitive.mode >= 0 && primitive.mode <= MAX_MODE)
+      ) {
+        fail(
+          `${where}.mode is ${JSON.stringify(primitive.mode)}, not a glTF primitive mode (0 to 6)`
+        )
+      }
     }
   }
   const skins = list('skins')
@@ -463,13 +520,23 @@ function validate({ json, bin }) {
     const instancing = node.extensions && node.extensions.EXT_mesh_gpu_instancing
     if (instancing) {
       const attributes = instancing.attributes || {}
+      let instances = null
       for (const key of ['TRANSLATION', 'ROTATION', 'SCALE']) {
         if (attributes[key] !== undefined) {
           index(attributes[key], 'accessors', `${where} instancing ${key}`)
+          const n = accessors[attributes[key]].count
+          if (instances !== null && n !== instances) {
+            fail(`${where}: EXT_mesh_gpu_instancing attributes have different counts`)
+          }
+          instances = n
         }
+      }
+      if (instances > MAX_INSTANCES) {
+        fail(`${where} draws ${instances} GPU instances, over ${MAX_INSTANCES}`)
       }
     }
   }
+  checkExtensionsListed(json, fail)
   // With one parent each, the nodes form a forest unless some loop back on
   // themselves; a walk from the parentless nodes reaches every node of a
   // forest exactly once, so whatever it misses sits on a cycle.
@@ -670,11 +737,12 @@ function sceneNodes(json) {
 }
 
 // EXT_mesh_gpu_instancing: one matrix per instance, or one identity.
-function instanceMatrices(glb, node) {
+// readAccessor(glb, i), or a cached copy of it.
+function instanceMatrices(node, readAccessor) {
   const instancing = node.extensions && node.extensions.EXT_mesh_gpu_instancing
   if (!instancing) return [IDENTITY]
   const attributes = instancing.attributes || {}
-  const read = (key) => (attributes[key] === undefined ? null : readAccessor(glb, attributes[key]))
+  const read = (key) => (attributes[key] === undefined ? null : readAccessor(attributes[key]))
   const t = read('TRANSLATION')
   const r = read('ROTATION')
   const s = read('SCALE')
@@ -708,6 +776,62 @@ function instanceCount(json, node) {
 }
 
 /**
+ * Counts, from the JSON alone, the steps bounds() would take, and throws
+ * before any data is read when they pass MAX_WORK or the scene draws more
+ * than MAX_INSTANCES instances. Each mesh is costed once, so a scene of many
+ * nodes sharing a mesh of many primitives is O(nodes + primitives) here.
+ * Every primitive, instance, joint and accessor read counts as at least one
+ * step, so empty accessors cannot hide the size of the graph.
+ * @param {object} json   checked by validate
+ */
+function sceneWork(json) {
+  const accessors = json.accessors || []
+  const meshCost = new Map()
+  const skinnedCost = new Map()
+  const cost = (mesh, skinned) => {
+    const cache = skinned ? skinnedCost : meshCost
+    if (cache.has(mesh)) return cache.get(mesh)
+    let sum = 0
+    for (const primitive of json.meshes[mesh].primitives) {
+      const a = primitive.attributes
+      sum += Math.max(1, accessors[a.POSITION].count)
+      if (skinned && a.JOINTS_0 !== undefined && a.WEIGHTS_0 !== undefined) {
+        sum += accessors[a.JOINTS_0].count + accessors[a.WEIGHTS_0].count
+      }
+    }
+    cache.set(mesh, sum)
+    return sum
+  }
+  const skinsSeen = new Set()
+  let work = 0
+  let instances = 0
+  for (const index of sceneNodes(json)) {
+    const node = json.nodes[index]
+    if (node.mesh === undefined) continue
+    const copies = instanceCount(json, node)
+    instances += copies
+    if (instances > MAX_INSTANCES) {
+      throw new Error(`the scene draws more than ${MAX_INSTANCES} mesh instances`)
+    }
+    const skin = node.skin !== undefined ? json.skins[node.skin] : null
+    if (skin) {
+      // bounds() builds each skin's joint matrices once, for every node
+      // that uses it; a matrix product is worth a few vertex transforms.
+      if (!skinsSeen.has(node.skin)) {
+        skinsSeen.add(node.skin)
+        const inverse = skin.inverseBindMatrices
+        work += 8 * skin.joints.length + (inverse !== undefined ? accessors[inverse].count : 0)
+      }
+      work += 1 + cost(node.mesh, true)
+    } else {
+      // The instancing accessors are read, and one matrix built per copy.
+      work += 1 + copies * (1 + cost(node.mesh, false))
+    }
+    if (work > MAX_WORK) throw new Error('too many vertices times instances to measure')
+  }
+}
+
+/**
  * World-space bounding box of what the scene shows, from the vertex
  * positions themselves: node transforms (rotations included), quantized or
  * sparse POSITION accessors, GPU instances, and for skinned meshes the joints
@@ -718,11 +842,18 @@ function instanceCount(json, node) {
 function bounds(glb) {
   validate(glb)
   const { json } = glb
+  sceneWork(json)
   const min = [Infinity, Infinity, Infinity]
   const max = [-Infinity, -Infinity, -Infinity]
   const world = worldMatrices(json)
-  const positions = new Map()
-  let work = 0
+  // Each accessor is read once, however many nodes share it.
+  const cache = new Map()
+  const read = (i) => {
+    if (!cache.has(i)) cache.set(i, readAccessor(glb, i))
+    return cache.get(i)
+  }
+  // Joint matrices depend on the skin, not on the node that uses it.
+  const skinJoints = new Map()
   let any = false
   const add = (m, values, i) => {
     const x = values[i]
@@ -741,9 +872,10 @@ function bounds(glb) {
     if (node.mesh === undefined) continue
     const skin = node.skin !== undefined ? json.skins[node.skin] : null
     let joints = null
-    if (skin) {
-      const inverse =
-        skin.inverseBindMatrices !== undefined ? readAccessor(glb, skin.inverseBindMatrices) : null
+    if (skin && skinJoints.has(node.skin)) {
+      joints = skinJoints.get(node.skin)
+    } else if (skin) {
+      const inverse = skin.inverseBindMatrices !== undefined ? read(skin.inverseBindMatrices) : null
       if (inverse && (inverse.n !== 16 || inverse.count < skin.joints.length)) {
         throw new Error(`skin ${node.skin} has too few inverse bind matrices`)
       }
@@ -753,20 +885,15 @@ function bounds(glb) {
           inverse ? Array.from(inverse.values.subarray(j * 16, j * 16 + 16)) : IDENTITY
         )
       )
+      skinJoints.set(node.skin, joints)
     }
     const instances = skin
       ? [IDENTITY]
-      : instanceMatrices(glb, node).map((m) => multiply(world[index], m))
+      : instanceMatrices(node, read).map((m) => multiply(world[index], m))
     for (const primitive of json.meshes[node.mesh].primitives) {
       const key = primitive.attributes.POSITION
-      if (!positions.has(key)) {
-        const accessor = readAccessor(glb, key)
-        if (accessor.n !== 3) throw new Error(`accessors[${key}] (POSITION) is not VEC3`)
-        positions.set(key, accessor)
-      }
-      const { values, count } = positions.get(key)
-      work += count * instances.length
-      if (work > MAX_WORK) throw new Error('too many vertices times instances to measure')
+      const { values, count, n } = read(key)
+      if (n !== 3) throw new Error(`accessors[${key}] (POSITION) is not VEC3`)
       const skinned =
         joints &&
         primitive.attributes.JOINTS_0 !== undefined &&
@@ -775,8 +902,8 @@ function bounds(glb) {
         for (const m of instances) for (let i = 0; i < count; i++) add(m, values, i * 3)
         continue
       }
-      const jointIds = readAccessor(glb, primitive.attributes.JOINTS_0)
-      const weights = readAccessor(glb, primitive.attributes.WEIGHTS_0)
+      const jointIds = read(primitive.attributes.JOINTS_0)
+      const weights = read(primitive.attributes.WEIGHTS_0)
       if (jointIds.count < count || weights.count < count || jointIds.n !== 4 || weights.n !== 4) {
         throw new Error('a skinned primitive has too few joints or weights')
       }
@@ -889,7 +1016,10 @@ function primitiveTriangles(json, primitive) {
 function inspect(glb) {
   validate(glb)
   const { json, bin } = glb
+  sceneWork(json)
   // Triangles drawn: each node that shows a mesh, times its GPU instances.
+  // Each mesh is counted once, however many nodes show it.
+  const meshTriangles = new Map()
   let triangles = 0
   let instances = 0
   for (const index of sceneNodes(json)) {
@@ -897,9 +1027,14 @@ function inspect(glb) {
     if (node.mesh === undefined) continue
     const copies = instanceCount(json, node)
     instances += copies
-    for (const primitive of json.meshes[node.mesh].primitives) {
-      triangles += primitiveTriangles(json, primitive) * copies
+    if (!meshTriangles.has(node.mesh)) {
+      let sum = 0
+      for (const primitive of json.meshes[node.mesh].primitives) {
+        sum += primitiveTriangles(json, primitive)
+      }
+      meshTriangles.set(node.mesh, sum)
     }
+    triangles += meshTriangles.get(node.mesh) * copies
   }
   const textures = (json.images || []).map((image, index) => {
     const view = json.bufferViews[image.bufferView]
