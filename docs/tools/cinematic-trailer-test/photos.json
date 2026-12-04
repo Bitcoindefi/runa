@@ -1,0 +1,30 @@
+{
+  "grade": "natural",
+  "photos": [
+    {
+      "id": "P01",
+      "file": "arrival.png",
+      "kind": "photo",
+      "what": "Runa web build: arrival in Hyperborea (game screenshot)"
+    },
+    {
+      "id": "P02",
+      "file": "coloso.png",
+      "kind": "photo",
+      "what": "Runa web build: the sleeping Colossus (game screenshot)"
+    },
+    {
+      "id": "P03",
+      "file": "tower.png",
+      "kind": "photo",
+      "what": "Runa web build: the Tower of Babel (game screenshot)"
+    },
+    {
+      "id": "P04",
+      "file": "babel5.png",
+      "kind": "photo",
+      "what": "Runa web build: Babel floor 5 (game screenshot)"
+    }
+  ],
+  "recreations": []
+}
