@@ -1086,7 +1086,9 @@
           user-select: text;
           -webkit-touch-callout: default;
         }
-        .sheet input[type='text'] {
+        /* Solo el campo de la sala en la pausa: la ficha del titulo
+           (#menu-page) tambien es .sheet y no se toca. */
+        #pause .sheet input[type='text'] {
           min-height: 44px;
           box-sizing: border-box;
         }

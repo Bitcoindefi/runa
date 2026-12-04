@@ -1,4 +1,6 @@
 const { test } = require('brittle')
+const fs = require('bare-fs')
+const path = require('bare-path')
 const movil = require('../scripts/tripo-movil.mjs')
 
 // Un historial de mentira con pushState, replaceState y back como el del
@@ -239,6 +241,26 @@ test('movil: los campos piden la tecla Enter y las mayusculas', (t) => {
   t.is(attrs.autocorrect, 'off')
   t.is(input.enterKeyHint, 'go')
   t.ok(/font-size: 16px/.test(movil.MOBILE_CSS), 'los campos a 16 px: iOS no acerca la pagina')
+})
+
+test('movil: el campo de 44 px es solo el de la sala, no el del titulo', (t) => {
+  const html = fs.readFileSync(path.join(__dirname, '../scripts/tripo-heroe.html'), 'utf8')
+  t.ok(
+    /class="sheet"[^>]*id="menu-page"|id="menu-page"[^>]*class="sheet"/.test(html),
+    'el titulo tambien es .sheet'
+  )
+  const coarse = html
+    .slice(html.indexOf('@media (pointer: coarse)'))
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+  const tall = [...coarse.matchAll(/([^{}]+)\{[^{}]*min-height:\s*44px/g)].map((m) => m[1].trim())
+  const inputs = tall.filter((sel) => /input/.test(sel))
+  t.ok(inputs.length > 0, 'hay una regla de 44 px para el campo')
+  for (const sel of inputs) {
+    t.ok(
+      sel.split(',').every((one) => /#pause\b/.test(one)),
+      `solo en la pausa: ${sel}`
+    )
+  }
 })
 
 test('movil: el atras no le saca la sala privada a la direccion', (t) => {
