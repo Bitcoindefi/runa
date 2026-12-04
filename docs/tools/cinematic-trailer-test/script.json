@@ -1,0 +1,56 @@
+{
+  "title": "Runa: Beyond Chapter Zero",
+  "takes": [
+    {
+      "take": "T01_open",
+      "lines": [
+        {
+          "id": 1,
+          "text": "North of the known world lies Hyperborea.",
+          "spoken": "North of the known world lies Hyperborea.",
+          "hero": "title",
+          "typed": "HYPERBOREA",
+          "gap_after": 0.6
+        }
+      ]
+    },
+    {
+      "take": "T02_world",
+      "lines": [
+        {
+          "id": 2,
+          "text": "Four kilometres of snow, roads and frozen lakes.",
+          "spoken": "Four kilometres of snow, roads and frozen lakes.",
+          "hero": "arrival shot; counter 4 km",
+          "typed": "4 KM"
+        },
+        {
+          "id": 3,
+          "text": "A colossus sleeps beside the road.",
+          "spoken": "A colossus sleeps beside the road.",
+          "hero": "colossus shot",
+          "typed": "THE SLEEPING COLOSSUS"
+        },
+        {
+          "id": 4,
+          "text": "And at its heart, a tower of seven floors and seven tongues.",
+          "spoken": "And at its heart, a tower of seven floors and seven tongues.",
+          "hero": "tower shot; counter 7",
+          "typed": "THE TOWER OF BABEL"
+        }
+      ]
+    },
+    {
+      "take": "T03_close",
+      "lines": [
+        {
+          "id": 5,
+          "text": "Climb it.",
+          "spoken": "Climb it.",
+          "hero": "floor five shot",
+          "typed": "CLIMB IT"
+        }
+      ]
+    }
+  ]
+}
