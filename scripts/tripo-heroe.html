@@ -1493,11 +1493,19 @@
       #chat.closed :is(.chat-lines, .chat-form) {
         display: none;
       }
+      /* El minimapa (atlas.js) va arriba a la derecha y encima: el chat baja
+         hasta debajo del minimapa y del paso, como el paso baja del minimapa. */
+      body:has(#minimap:not([hidden])) #chat {
+        top: calc(16px + var(--mini) + 44px);
+      }
+      /* El inventario de la PC ocupa la misma esquina: mientras esta abierto,
+         el chat no se ve. */
+      body:has(#bag:not([hidden])) #chat {
+        visibility: hidden;
+      }
       @media (pointer: coarse) {
         #chat {
-          top: calc(var(--sat) + var(--gut));
           right: calc(var(--sar) + var(--gut));
-          width: min(300px, calc(100vw - var(--sal) - var(--sar) - 2 * var(--gut)));
           font-size: 12px;
         }
         #chat button {
@@ -1506,32 +1514,49 @@
         #chat .chat-lines {
           max-height: 5.6em;
         }
-        body.paused #chat {
+        /* Con el menu, un dialogo o el inventario abiertos, el chat no tapa. */
+        body.paused #chat,
+        body:has(#talk:not([hidden])) #chat {
           visibility: hidden;
         }
       }
-      /* Acostado: debajo de la barra del rival y sin bajar hasta los botones. */
+      /* Acostado: arriba, entre la ficha y la columna de la derecha (que ya
+         tiene el minimapa, la ayuda y los botones); con la barra del rival o
+         del Coloso, debajo de ella. */
       @media (pointer: coarse) and (orientation: landscape) {
-        #chat {
-          top: calc(var(--sat) + var(--gut) + 44px);
+        #chat,
+        body:has(#minimap:not([hidden])) #chat {
+          top: calc(var(--sat) + var(--gut));
+          right: calc(var(--sar) + var(--gut) + var(--ctl-w) + var(--gap));
           width: min(
             280px,
-            calc(100vw - var(--stats-w) - var(--sal) - var(--sar) - 3 * var(--gut))
+            calc(
+              100vw - var(--stats-w) - var(--ctl-w) - var(--sal) - var(--sar) - 2 * var(--gut) - 2 *
+                var(--gap)
+            )
           );
-          max-height: calc(
-            100dvh - var(--sat) - var(--sab) - 2 * var(--gut) - 44px - var(--ctl-h) - var(--gap)
-          );
-          overflow: hidden;
+        }
+        body:has(#bossbar:not([hidden])) #chat,
+        body:has(#rivalbar:not([hidden])) #chat {
+          top: calc(var(--sat) + var(--gut) + 44px);
+        }
+        #chat .chat-lines {
+          max-height: 3.6em;
         }
       }
-      /* Parado: encima del registro, lejos del joystick y de los botones. */
+      /* Parado: arriba, debajo del minimapa, a lo ancho. Abajo estan el heroe,
+         la ayuda, el registro y los controles, y el teclado del telefono tapa
+         la mitad de abajo. */
       @media (pointer: coarse) and (orientation: portrait) {
-        #chat {
-          top: auto;
+        #chat,
+        body:has(#minimap:not([hidden])) #chat {
+          top: calc(var(--sat) + var(--gut) + var(--mini, 104px) + var(--gap));
           left: calc(var(--sal) + var(--gut));
-          right: calc(var(--sar) + var(--gut));
-          bottom: calc(var(--above-ctl) + var(--log-h) + var(--gap));
           width: auto;
+        }
+        body:has(#bossbar:not([hidden])) #chat,
+        body:has(#rivalbar:not([hidden])) #chat {
+          top: calc(var(--sat) + var(--gut) + var(--mini, 104px) + var(--gap) + 44px);
         }
       }
     </style>
@@ -6640,12 +6665,13 @@
       // La ficha se rearma solo si cambio algo de lo que muestra.
       function refreshPlayHud(force = false) {
         if (screen !== 'play' || !live) return
-        refreshChat()
         // En una pelea en 3D la vida baja cuando se ve el golpe (pradera.js
         // heroHp), no cuando el juego resolvio el turno.
         const shown = meadow ? meadow.heroHp() : null
         const st = shown === null ? live : { ...live, hp: shown }
         const room = roomOf()
+        // Con la misma sala: room() arma la lista de jugadores y esto va en cada cuadro.
+        refreshChat(false, room)
         // Una sala llena no queda en la direccion: al recargar se volveria a ella.
         if (room && room.full && new URL(location.href).searchParams.get('room') === room.code)
           linkRoom('')
@@ -7729,16 +7755,17 @@
       let chatUnread = 0
       let chatShown = ''
 
-      const chatOn = () => {
-        const room = roomOf()
-        return !!(screen === 'play' && session && session.chat && room && room.id && !room.error)
-      }
+      const chatOn = (room = roomOf()) =>
+        !!(screen === 'play' && session && session.chat && room && room.id && !room.error)
 
-      function refreshChat(force = false) {
-        const on = chatOn()
+      function refreshChat(force = false, room = roomOf()) {
+        const on = chatOn(room)
         const closed = settings.chatHidden === true
         if (!closed) chatUnread = 0
-        const key = [on, closed, chatUnread, chatVersion, settings.lang, touchPad].join('|')
+        // Con la sala en la clave: al pasar de una sala a otra no quedan las
+        // lineas de la anterior hasta el proximo mensaje.
+        const where = on ? room.code + '/' + room.id : ''
+        const key = [on, where, closed, chatUnread, chatVersion, settings.lang, touchPad].join('|')
         if (key === chatShown && !force) return
         chatShown = key
         chatBox.hidden = !on
@@ -7796,6 +7823,9 @@
       }
 
       chatToggle.addEventListener('click', () => {
+        // Como los botones de button(): con el foco ahi, Espacio o Enter lo
+        // volverian a apretar en vez de ir al juego.
+        chatToggle.blur()
         settings.chatHidden = !settings.chatHidden
         keepSettings()
         refreshChat(true)
@@ -7810,8 +7840,11 @@
           closeChat()
         }
       })
+      // Al soltar tampoco: una tecla del campo no suelta el tajo ni otra cosa.
+      chatInput.addEventListener('keyup', (event) => event.stopPropagation())
       chatForm.addEventListener('submit', (event) => {
         event.preventDefault()
+        if (document.activeElement === chatSend) chatSend.blur()
         if (!chatInput.value.trim()) return closeChat()
         const out = session && session.chat ? session.chat.say(chatInput.value) : null
         if (out && out.ok) {
