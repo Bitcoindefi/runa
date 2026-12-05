@@ -656,6 +656,73 @@
           "idempotency_key": "runa-cz-guardian-3-heraldo-v1",
           "task_id": "01a23d12-53a1-74cc-a644-4bbdf57733dd",
           "status": "rejected: concurrency_limit_reached, stuck in admitting"
+        },
+        {
+          "status": "success",
+          "step": "text_to_model",
+          "idempotency_key": "runa-cz-guardian-3-heraldo-2026-12-04",
+          "task_id": "01a2437a-77d6-7da9-93fb-ea045a188a8d",
+          "model_id": "01a2437b-5882-705b-a988-decae043de65",
+          "family": "smart_mesh",
+          "model_version": "Nexus-v2.0-20260801",
+          "face_limit": 8000,
+          "created": "2026-12-04T23:53:49.291Z",
+          "finished": "2026-12-04T23:54:46.788Z"
+        },
+        {
+          "status": "success",
+          "step": "rig_model",
+          "idempotency_key": "runa-cz-guardian-3-heraldo-rig-2026-12-04",
+          "task_id": "01a2437b-c93e-7642-a9ec-43a7621c646a",
+          "source_model_id": "01a2437b-5882-705b-a988-decae043de65",
+          "topology": "biped",
+          "model_version": "v3.0-20260909",
+          "created": "2026-12-04T23:55:15.656Z",
+          "model_id": "01a2437b-f97e-7472-b103-8cfc38fb7c09",
+          "finished": "2026-12-04T23:55:28.001Z"
+        },
+        {
+          "status": "success",
+          "step": "retarget_model",
+          "motion": "preset:biped:idle",
+          "idempotency_key": "runa-cz-guardian-3-heraldo-idle-2026-12-04",
+          "task_id": "01a2437c-1e22-71b1-91e1-6171d42de0ed",
+          "created": "2026-12-04T23:55:37.383Z",
+          "model_id": "01a2437b-f97e-7472-b103-8cfc38fb7c09",
+          "finished": "2026-12-04T23:55:42.134Z"
+        },
+        {
+          "status": "success",
+          "step": "retarget_model",
+          "motion": "preset:biped:walk",
+          "idempotency_key": "runa-cz-guardian-3-heraldo-walk-2026-12-04",
+          "task_id": "01a2437c-3df3-7e7b-ae06-10777664713a",
+          "created": "2026-12-04T23:55:45.529Z",
+          "model_id": "01a2437b-f97e-7472-b103-8cfc38fb7c09",
+          "finished": "2026-12-04T23:55:47.617Z"
+        },
+        {
+          "status": "success",
+          "step": "retarget_model",
+          "motion": "preset:biped:slash",
+          "idempotency_key": "runa-cz-guardian-3-heraldo-slash-2026-12-04",
+          "task_id": "01a2437c-5f4a-7ed7-ad32-a5ae809d8b44",
+          "created": "2026-12-04T23:55:54.063Z",
+          "model_id": "01a2437b-f97e-7472-b103-8cfc38fb7c09",
+          "finished": "2026-12-04T23:55:57.408Z"
+        },
+        {
+          "status": "success",
+          "step": "export_model",
+          "idempotency_key": "runa-cz-guardian-3-heraldo-export-2026-12-04",
+          "task_id": "01a2437c-86c3-776e-9976-0861db21faf0",
+          "source_model_id": "01a2437b-f97e-7472-b103-8cfc38fb7c09",
+          "format": "glb",
+          "texture_size": 1024,
+          "animations": ["preset:biped:idle", "preset:biped:walk", "preset:biped:slash"],
+          "created": "2026-12-04T23:56:04.179Z",
+          "export_id": "01a2437c-cb9e-753b-862e-c237f747856d",
+          "finished": "2026-12-04T23:56:21.793Z"
         }
       ]
     },
@@ -670,6 +737,73 @@
           "idempotency_key": "runa-cz-guardian-4-jardinero-v1",
           "task_id": "01a23d12-5564-7e45-9e13-3861c786623c",
           "status": "rejected: concurrency_limit_reached, stuck in admitting"
+        },
+        {
+          "status": "success",
+          "step": "text_to_model",
+          "idempotency_key": "runa-cz-guardian-4-jardinero-2026-12-04",
+          "task_id": "01a2437a-8f02-7134-a41d-976bb4304549",
+          "model_id": "01a2437b-42aa-7274-9a37-54db63cd9601",
+          "family": "smart_mesh",
+          "model_version": "Nexus-v2.0-20260801",
+          "face_limit": 8000,
+          "created": "2026-12-04T23:53:55.223Z",
+          "finished": "2026-12-04T23:54:41.196Z"
+        },
+        {
+          "status": "success",
+          "step": "rig_model",
+          "idempotency_key": "runa-cz-guardian-4-jardinero-rig-2026-12-04",
+          "task_id": "01a2437c-664f-732a-b690-f2f9c1922943",
+          "source_model_id": "01a2437b-42aa-7274-9a37-54db63cd9601",
+          "topology": "biped",
+          "model_version": "v3.0-20260909",
+          "created": "2026-12-04T23:55:55.865Z",
+          "model_id": "01a2437c-8262-7cb3-bfa9-a3efc8e45b96",
+          "finished": "2026-12-04T23:56:03.045Z"
+        },
+        {
+          "status": "success",
+          "step": "retarget_model",
+          "motion": "preset:biped:idle",
+          "idempotency_key": "runa-cz-guardian-4-jardinero-idle-2026-12-04",
+          "task_id": "01a2437c-a66e-781a-9fbf-4d165c81fd22",
+          "created": "2026-12-04T23:56:12.276Z",
+          "model_id": "01a2437c-8262-7cb3-bfa9-a3efc8e45b96",
+          "finished": "2026-12-04T23:56:16.262Z"
+        },
+        {
+          "status": "success",
+          "step": "retarget_model",
+          "motion": "preset:biped:walk",
+          "idempotency_key": "runa-cz-guardian-4-jardinero-walk-2026-12-04",
+          "task_id": "01a2437c-d1d5-763d-b9ca-15ed8c8c277c",
+          "created": "2026-12-04T23:56:23.386Z",
+          "model_id": "01a2437c-8262-7cb3-bfa9-a3efc8e45b96",
+          "finished": "2026-12-04T23:56:25.877Z"
+        },
+        {
+          "status": "success",
+          "step": "retarget_model",
+          "motion": "preset:biped:slash",
+          "idempotency_key": "runa-cz-guardian-4-jardinero-slash-2026-12-04",
+          "task_id": "01a2437c-f60c-73a3-b6d4-98d81137c2a6",
+          "created": "2026-12-04T23:56:32.657Z",
+          "model_id": "01a2437c-8262-7cb3-bfa9-a3efc8e45b96",
+          "finished": "2026-12-04T23:56:34.622Z"
+        },
+        {
+          "status": "success",
+          "step": "export_model",
+          "idempotency_key": "runa-cz-guardian-4-jardinero-export-2026-12-04",
+          "task_id": "01a2437d-541e-71a5-9839-381828242b16",
+          "source_model_id": "01a2437c-8262-7cb3-bfa9-a3efc8e45b96",
+          "format": "glb",
+          "texture_size": 1024,
+          "animations": ["preset:biped:idle", "preset:biped:walk", "preset:biped:slash"],
+          "created": "2026-12-04T23:56:56.749Z",
+          "export_id": "01a2437d-9942-74f8-ad3c-71f17e66f4d8",
+          "finished": "2026-12-04T23:57:14.437Z"
         }
       ]
     },
@@ -684,6 +818,73 @@
           "idempotency_key": "runa-cz-guardian-5-astrologo-v1",
           "task_id": "01a23d12-5715-7227-bfce-b9e20028f00e",
           "status": "rejected: concurrency_limit_reached, stuck in admitting"
+        },
+        {
+          "status": "success",
+          "step": "text_to_model",
+          "idempotency_key": "runa-cz-guardian-5-astrologo-2026-12-04",
+          "task_id": "01a2437a-a973-70c2-bcd1-1b167474b935",
+          "model_id": "01a2437b-affe-7cb1-a9cf-a32ea5bde882",
+          "family": "smart_mesh",
+          "model_version": "Nexus-v2.0-20260801",
+          "face_limit": 8000,
+          "created": "2026-12-04T23:54:01.993Z",
+          "finished": "2026-12-04T23:55:09.185Z"
+        },
+        {
+          "status": "success",
+          "step": "rig_model",
+          "idempotency_key": "runa-cz-guardian-5-astrologo-rig-2026-12-04",
+          "task_id": "01a2437c-fac2-76ed-9e99-21e54f9b482e",
+          "source_model_id": "01a2437b-affe-7cb1-a9cf-a32ea5bde882",
+          "topology": "biped",
+          "model_version": "v3.0-20260909",
+          "created": "2026-12-04T23:56:33.87Z",
+          "model_id": "01a2437d-1d9a-7d2a-ba91-f84b3d476551",
+          "finished": "2026-12-04T23:56:42.781Z"
+        },
+        {
+          "status": "success",
+          "step": "retarget_model",
+          "motion": "preset:biped:idle",
+          "idempotency_key": "runa-cz-guardian-5-astrologo-idle-2026-12-04",
+          "task_id": "01a2437d-591d-74b2-a9fb-b7be6f78283b",
+          "created": "2026-12-04T23:56:58.019Z",
+          "model_id": "01a2437d-1d9a-7d2a-ba91-f84b3d476551",
+          "finished": "2026-12-04T23:57:01.678Z"
+        },
+        {
+          "status": "success",
+          "step": "retarget_model",
+          "motion": "preset:biped:walk",
+          "idempotency_key": "runa-cz-guardian-5-astrologo-walk-2026-12-04",
+          "task_id": "01a2437d-7a71-7dd4-ba0f-a5468839d416",
+          "created": "2026-12-04T23:57:06.55Z",
+          "model_id": "01a2437d-1d9a-7d2a-ba91-f84b3d476551",
+          "finished": "2026-12-04T23:57:08.563Z"
+        },
+        {
+          "status": "success",
+          "step": "retarget_model",
+          "motion": "preset:biped:slash",
+          "idempotency_key": "runa-cz-guardian-5-astrologo-slash-2026-12-04",
+          "task_id": "01a2437d-953d-7641-bfbf-ae7852a8f8fb",
+          "created": "2026-12-04T23:57:13.41Z",
+          "model_id": "01a2437d-1d9a-7d2a-ba91-f84b3d476551",
+          "finished": "2026-12-04T23:57:15.858Z"
+        },
+        {
+          "status": "success",
+          "step": "export_model",
+          "idempotency_key": "runa-cz-guardian-5-astrologo-export-2026-12-04",
+          "task_id": "01a2437d-b92a-7599-aa91-1c2069a67e7d",
+          "source_model_id": "01a2437d-1d9a-7d2a-ba91-f84b3d476551",
+          "format": "glb",
+          "texture_size": 1024,
+          "animations": ["preset:biped:idle", "preset:biped:walk", "preset:biped:slash"],
+          "created": "2026-12-04T23:57:22.619Z",
+          "export_id": "01a2437e-03f8-7916-9c38-b93e64844114",
+          "finished": "2026-12-04T23:57:41.755Z"
         }
       ]
     },
@@ -698,6 +899,73 @@
           "idempotency_key": "runa-cz-guardian-6-portero-v1",
           "task_id": "01a23d12-58dc-71f2-947e-172d3a533f34",
           "status": "rejected: concurrency_limit_reached, stuck in admitting"
+        },
+        {
+          "status": "success",
+          "step": "text_to_model",
+          "idempotency_key": "runa-cz-guardian-6-portero-2026-12-04",
+          "task_id": "01a2437b-7530-755c-8640-ba13289ac5b7",
+          "model_id": "01a2437c-2218-73ee-a6c0-9e9ee2aee052",
+          "family": "smart_mesh",
+          "model_version": "Nexus-v2.0-20260801",
+          "face_limit": 8000,
+          "created": "2026-12-04T23:54:54.152Z",
+          "finished": "2026-12-04T23:55:38.394Z"
+        },
+        {
+          "status": "success",
+          "step": "rig_model",
+          "idempotency_key": "runa-cz-guardian-6-portero-rig-2026-12-04",
+          "task_id": "01a2437d-5da6-70b9-9430-b60e53fab8c2",
+          "source_model_id": "01a2437c-2218-73ee-a6c0-9e9ee2aee052",
+          "topology": "biped",
+          "model_version": "v3.0-20260909",
+          "created": "2026-12-04T23:56:59.185Z",
+          "model_id": "01a2437d-ab91-7906-a5d6-6f9dfbc6207d",
+          "finished": "2026-12-04T23:57:19.124Z"
+        },
+        {
+          "status": "success",
+          "step": "retarget_model",
+          "motion": "preset:biped:idle",
+          "idempotency_key": "runa-cz-guardian-6-portero-idle-2026-12-04",
+          "task_id": "01a2437e-0865-722a-8305-428f17bbf403",
+          "created": "2026-12-04T23:57:42.89Z",
+          "model_id": "01a2437d-ab91-7906-a5d6-6f9dfbc6207d",
+          "finished": "2026-12-04T23:57:48.035Z"
+        },
+        {
+          "status": "success",
+          "step": "retarget_model",
+          "motion": "preset:biped:walk",
+          "idempotency_key": "runa-cz-guardian-6-portero-walk-2026-12-04",
+          "task_id": "01a2437e-2ce3-73be-886c-9208c2ed354d",
+          "created": "2026-12-04T23:57:52.232Z",
+          "model_id": "01a2437d-ab91-7906-a5d6-6f9dfbc6207d",
+          "finished": "2026-12-04T23:57:54.743Z"
+        },
+        {
+          "status": "success",
+          "step": "retarget_model",
+          "motion": "preset:biped:slash",
+          "idempotency_key": "runa-cz-guardian-6-portero-slash-2026-12-04",
+          "task_id": "01a2437e-7b5d-7ead-93ec-abd9300d1603",
+          "created": "2026-12-04T23:58:12.323Z",
+          "model_id": "01a2437d-ab91-7906-a5d6-6f9dfbc6207d",
+          "finished": "2026-12-04T23:58:15.931Z"
+        },
+        {
+          "status": "success",
+          "step": "export_model",
+          "idempotency_key": "runa-cz-guardian-6-portero-export-2026-12-04",
+          "task_id": "01a2437e-ac05-7123-926a-cc7991f78cd8",
+          "source_model_id": "01a2437d-ab91-7906-a5d6-6f9dfbc6207d",
+          "format": "glb",
+          "texture_size": 1024,
+          "animations": ["preset:biped:idle", "preset:biped:walk", "preset:biped:slash"],
+          "created": "2026-12-04T23:58:24.788Z",
+          "export_id": "01a2437e-f15e-745f-bed8-26f1d2f6fcf4",
+          "finished": "2026-12-04T23:58:42.528Z"
         }
       ]
     },
@@ -712,6 +980,73 @@
           "idempotency_key": "runa-cz-guardian-7-voz-v1",
           "task_id": "01a23d12-5aa6-77b6-af21-a97d993e3ce4",
           "status": "rejected: concurrency_limit_reached, stuck in admitting"
+        },
+        {
+          "status": "success",
+          "step": "text_to_model",
+          "idempotency_key": "runa-cz-guardian-7-voz-2026-12-04",
+          "task_id": "01a2437b-98ec-7374-9ec0-150d47f564f1",
+          "model_id": "01a2437d-13d4-78bf-850e-8968715ce3b8",
+          "family": "smart_mesh",
+          "model_version": "Nexus-v2.0-20260801",
+          "face_limit": 8000,
+          "created": "2026-12-04T23:55:03.299Z",
+          "finished": "2026-12-04T23:56:40.279Z"
+        },
+        {
+          "status": "success",
+          "step": "rig_model",
+          "idempotency_key": "runa-cz-guardian-7-voz-rig-2026-12-04",
+          "task_id": "01a2437d-be25-75c7-950d-0579b0e46499",
+          "source_model_id": "01a2437d-13d4-78bf-850e-8968715ce3b8",
+          "topology": "biped",
+          "model_version": "v3.0-20260909",
+          "created": "2026-12-04T23:57:23.887Z",
+          "model_id": "01a2437d-e58f-7671-b3a8-ad908622f82e",
+          "finished": "2026-12-04T23:57:33.97Z"
+        },
+        {
+          "status": "success",
+          "step": "retarget_model",
+          "motion": "preset:biped:idle",
+          "idempotency_key": "runa-cz-guardian-7-voz-idle-2026-12-04",
+          "task_id": "01a2437e-0d2a-78e4-973e-8592c188e108",
+          "created": "2026-12-04T23:57:44.112Z",
+          "model_id": "01a2437d-e58f-7671-b3a8-ad908622f82e",
+          "finished": "2026-12-04T23:57:49.955Z"
+        },
+        {
+          "status": "success",
+          "step": "retarget_model",
+          "motion": "preset:biped:walk",
+          "idempotency_key": "runa-cz-guardian-7-voz-walk-2026-12-04",
+          "task_id": "01a2437e-8008-7a21-8687-6a7ebeb169b6",
+          "created": "2026-12-04T23:58:13.517Z",
+          "model_id": "01a2437d-e58f-7671-b3a8-ad908622f82e",
+          "finished": "2026-12-04T23:58:16.24Z"
+        },
+        {
+          "status": "success",
+          "step": "retarget_model",
+          "motion": "preset:biped:slash",
+          "idempotency_key": "runa-cz-guardian-7-voz-slash-2026-12-04",
+          "task_id": "01a2437e-861a-7a5f-9cc7-0408783641c1",
+          "created": "2026-12-04T23:58:15.073Z",
+          "model_id": "01a2437d-e58f-7671-b3a8-ad908622f82e",
+          "finished": "2026-12-04T23:58:17.981Z"
+        },
+        {
+          "status": "success",
+          "step": "export_model",
+          "idempotency_key": "runa-cz-guardian-7-voz-export-2026-12-04",
+          "task_id": "01a2437e-b100-7e17-bcc7-b86c2c4f67d6",
+          "source_model_id": "01a2437d-e58f-7671-b3a8-ad908622f82e",
+          "format": "glb",
+          "texture_size": 1024,
+          "animations": ["preset:biped:idle", "preset:biped:walk", "preset:biped:slash"],
+          "created": "2026-12-04T23:58:26.065Z",
+          "export_id": "01a2437e-d2ff-744f-990c-c177974543cf",
+          "finished": "2026-12-04T23:58:34.753Z"
         }
       ]
     }

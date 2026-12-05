@@ -949,6 +949,49 @@ function translateFloorCell(ch) {
   }
 }
 
+// --- The page's minimap and map ---------------------------------------------
+
+/**
+ * What the page's minimap and map (tripo-atlas.mjs pictureOf) draw for a
+ * Chapter Zero place, whose 3D data carries no rows.
+ *
+ * Hyperborea: the whole continent sampled every 32 cells, the size of its
+ * fog blocks (continent.js
+ * overview, built on the first look and kept), the cells around the hero from
+ * the same chunks the 3D tiles use, and the door of Babel always on the map:
+ * the tower is seen from anywhere. A floor of Babel: its plan, whole.
+ *
+ * @param {object} juego - the bundled game module (scripts/tripo-juego.js)
+ * @param {string} id - 'hyperborea' or 'babel-N'
+ * @returns {object|null} data.picture for the atlas
+ */
+export function atlasPicture(juego, id) {
+  const cz = juego && juego.chapterZero
+  if (!cz) return null
+  if (id === 'hyperborea') {
+    if (typeof cz.overview !== 'function') return null
+    return {
+      tiles: cz.TILES,
+      whole: () => cz.overview(32),
+      detail: (x0, y0, w, h) => cz.continent.region(x0, y0, w, h),
+      always: ['babel-1']
+    }
+  }
+  const floor = /^babel-(\d+)$/.exec(String(id || ''))
+  if (!floor) return null
+  let rows = null
+  return {
+    tiles: BABEL_TILES,
+    whole() {
+      if (!rows) {
+        const plan = cz.floorPlan(Number(floor[1]))
+        rows = plan.rows.map((row) => [...row].map(translateFloorCell).join(''))
+      }
+      return { step: 1, rows }
+    }
+  }
+}
+
 /**
  * One floor of the tower as a 3D map, built whole: the largest is 96 x 36.
  * @param {object} juego
