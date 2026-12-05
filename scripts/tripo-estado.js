@@ -839,6 +839,9 @@ function live(runa) {
   return {
     title: !!runa.title,
     naming: !!runa.naming,
+    // El campo de la direccion de la wallet (V): ahi se escribe texto, como al
+    // nombrar al heroe.
+    walletEditing: !!runa.walletEditing,
     name: runa.name,
     realm: runa.realm,
     slot: runa.activeSlot,

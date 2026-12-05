@@ -7056,7 +7056,9 @@
           // En una pantalla del juego (tienda, inventario) las flechas mueven el
           // cursor: una tecla por pulsacion, con la repeticion del teclado.
           event.preventDefault()
-          if (st.naming && key.length === 1) session.press(event.key)
+          // Escribiendo (el nombre o la direccion G... de la wallet) W A S D son
+          // letras: van con su mayuscula, que la direccion necesita.
+          if ((st.naming || st.walletEditing) && key.length === 1) session.press(event.key)
           else session.press(key.length === 1 ? key : dir)
           return
         }
@@ -8872,6 +8874,20 @@
         if (screen === 'play') playKey(event, true)
         else if (screen === 'tour') tourKey(event, true)
         else if (screen === 'mirror') mirrorKey(event)
+      })
+      // Pegar la direccion publica en el campo de la wallet (V): la que muestra
+      // Cosmos o Freighter. Solo letras y numeros, como mucho 56; una clave
+      // secreta S... la rechaza el juego al vincular.
+      window.addEventListener('paste', (event) => {
+        if (screen !== 'play' || !session) return
+        if (event.target.closest && event.target.closest('input, textarea')) return
+        const st = live || session.state()
+        if (!st || !st.walletEditing) return
+        event.preventDefault()
+        const text = String((event.clipboardData && event.clipboardData.getData('text')) || '')
+          .replace(/[^A-Za-z0-9]/g, '')
+          .slice(0, 56)
+        for (const letter of text) session.press(letter)
       })
       window.addEventListener('keyup', (event) => {
         if (screen === 'play') playKey(event, false)

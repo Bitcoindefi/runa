@@ -59,7 +59,9 @@ function buildTxUri(opts = {}) {
     }
     params.push(['pubkey', opts.pubkey])
   }
-  if (opts.msg) params.push(['msg', String(opts.msg).slice(0, MSG_MAX)])
+  // Por letras y no por unidades UTF-16: cortar un emoji a la mitad deja un
+  // sustituto suelto y encodeURIComponent tira URIError.
+  if (opts.msg) params.push(['msg', Array.from(String(opts.msg)).slice(0, MSG_MAX).join('')])
   const query = params.map(([name, value]) => name + '=' + encodeURIComponent(value)).join('&')
   return SCHEME + 'tx?' + query
 }

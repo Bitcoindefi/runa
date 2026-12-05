@@ -64,6 +64,9 @@ test('sep7: el enlace tx lleva el XDR y la red de testnet bien codificados', (t)
 
   const long = query(buildTxUri({ xdr: XDR, msg: 'x'.repeat(400) }))
   t.is(long.params.msg.length, 300, 'msg se corta en el maximo de SEP-7')
+  // Un emoji justo en el corte no queda partido (encodeURIComponent tiraria).
+  const emoji = query(buildTxUri({ xdr: XDR, msg: 'x'.repeat(299) + '\u{1F5E1}\u{1F5E1}' }))
+  t.is(Array.from(emoji.params.msg).length, 300, 'el corte cuenta letras, no mitades')
 })
 
 test('sep7: rechaza otra red, un XDR roto y una cuenta mal escrita', (t) => {
@@ -214,6 +217,9 @@ test('la pantalla de la wallet ofrece Cosmos y explica su limite', (t) => {
   t.ok(english.includes('status: Cosmos Wallet linked (TESTNET)'))
   t.ok(english.includes('Runa never gets the signed XDR'))
   t.ok(english.includes('Limit: Cosmos does not sign SEP-7 transactions (tx) yet'))
+  // Las lineas envueltas no se traducen dos veces (" a " pasaba a " at ").
+  t.ok(english.includes('through a SEP-7 link'), english)
+  t.absent(english.includes('through at'))
 
   // A 64 columnas (un telefono) nada se sale del cuadro, en los dos idiomas.
   game.update({ type: 'resize', width: 64, height: 40 })
