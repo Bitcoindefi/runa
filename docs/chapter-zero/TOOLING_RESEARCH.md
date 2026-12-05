@@ -87,8 +87,11 @@ and `decimate()` to lighten heavy Tripo models for the browser.
   for concurrency.
 - Per-model facing for the Tripo models (section 3, Forma test 1).
 - ~~Fights in Hyperborea and Babel show the text combat screen.~~ Done: they
-  use the meadow's 3D combat (`scripts/tripo-pradera.js` places). The foes are
-  procedural stand-ins in the crowd; the Tripo creature GLBs, once in
-  `assets/tripo`, still need a rigged path in that crowd.
+  use the meadow's 3D combat (`scripts/tripo-pradera.js` places).
+- ~~The crowd draws procedural stand-ins only.~~ Done: a foe whose Tripo GLB is
+  in `assets/tripo` shows as its model, one `SkeletonUtils` copy with its own
+  `AnimationMixer` per foe (idle, walk, slash, mapped by `clipRoles` in
+  `scripts/tripo-combate.mjs`). Models without a rig float; missing GLBs (the
+  guardians 3 to 7 for now) keep the stand-in.
 - Voices for the twelve new foes (`scripts/tripo-voces.mjs`).
 - Crypt and Babel floor kit with Forma; optional Effekseer effects.

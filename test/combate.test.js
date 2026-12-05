@@ -432,3 +432,42 @@ test('combate: la guardia, la pocion y la retirada se leen del registro', (t) =>
   const cut = { ...after, logged: 20 }
   t.is(combate.loggedEvents(before, cut), null, 'si faltan lineas no adivina')
 })
+
+test('combate: los clips de Tripo se reparten entre esperar, caminar y pegar', (t) => {
+  const tripo = combate.clipRoles(['idle', 'walk', 'slash'])
+  t.alike(tripo, { idle: 0, walk: 1, attack: 2, idleSpeed: 1 }, 'los tres de un humanoide')
+  const npc = combate.clipRoles([{ name: 'walk' }, { name: 'idle' }])
+  t.alike(npc, { idle: 1, walk: 0, attack: 0, idleSpeed: 1 }, 'sin ataque pega caminando')
+  // El lobo boreal trae un solo clip, con el nombre del preset de cuatro patas.
+  const wolf = combate.clipRoles([{ name: 'preset:quadruped:walk' }])
+  t.is(wolf.idle, 0, 'el lobo espera con su walk')
+  t.is(wolf.walk, 0, 'y camina con el mismo')
+  t.is(wolf.attack, 0, 'y ataca con el mismo')
+  t.is(wolf.idleSpeed, combate.IDLE_FROM_WALK, 'esperando va mas lento')
+  t.ok(wolf.idleSpeed < 1)
+  const named = combate.clipRoles(['Armature|Run', 'Armature|Attack01', 'Armature|Idle_Breath'])
+  t.alike(named, { idle: 2, walk: 0, attack: 1, idleSpeed: 1 }, 'nombres con prefijo y mayusculas')
+  const odd = combate.clipRoles(['dance'])
+  t.alike(odd, { idle: 0, walk: 0, attack: 0, idleSpeed: 1 }, 'si no reconoce ninguno, el primero')
+  t.alike(combate.clipRoles([]), { idle: -1, walk: -1, attack: -1, idleSpeed: 1 }, 'sin clips')
+  t.alike(combate.clipRoles(null), { idle: -1, walk: -1, attack: -1, idleSpeed: 1 })
+})
+
+test('combate: la figura con esqueleto ataca, camina, espera o queda quieta al caer', (t) => {
+  const now = { time: 10, lunge: -10, moving: false, dying: -1 }
+  t.is(combate.figureAction(now), 'idle')
+  t.is(combate.figureAction({ ...now, moving: true }), 'walk')
+  t.is(combate.figureAction({ ...now, lunge: 9.8 }), 'attack', 'durante su ataque')
+  t.is(combate.figureAction({ ...now, lunge: 9.8, moving: true }), 'attack', 'el ataque gana')
+  t.is(combate.figureAction({ ...now, lunge: 9, attackFor: 0.7 }), 'idle', 'despues vuelve')
+  t.is(combate.figureAction({ ...now, dying: 9.5 }), null, 'el que cae no anima')
+  t.is(combate.figureAction({ ...now, dying: 11 }), 'idle', 'hasta que cae, sigue')
+})
+
+test('combate: el tope de figuras con esqueleto es mas bajo en un telefono', (t) => {
+  const desk = combate.figureCap({ touch: false, memory: 8 })
+  const phone = combate.figureCap({ touch: true, memory: 4 })
+  const low = combate.figureCap({ touch: true, memory: 2 })
+  t.ok(desk > phone && phone > low && low > 0)
+  t.is(combate.figureCap(), desk)
+})
