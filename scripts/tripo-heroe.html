@@ -1428,6 +1428,24 @@
       #chat .chat-bar {
         display: flex;
         justify-content: flex-end;
+        gap: 4px;
+      }
+      /* Mundo y Sala: dos pestanas a la izquierda; abierta va marcada. */
+      #chat .chat-tabs {
+        display: flex;
+        gap: 4px;
+        margin-right: auto;
+      }
+      #chat .chat-tabs button[aria-selected='true'] {
+        border-color: var(--accent);
+        color: var(--fg);
+      }
+      #chat .chat-tabs button[hidden],
+      #chat .chat-unmute[hidden] {
+        display: none;
+      }
+      #chat.closed :is(.chat-tabs, .chat-unmute) {
+        display: none;
       }
       #chat button {
         min-height: 32px;
@@ -1470,6 +1488,18 @@
       }
       #chat li.self b {
         color: #9fd0a0;
+      }
+      /* El nombre de otro es un boton: dos toques lo silencian. */
+      #chat li button.who {
+        min-height: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--accent);
+        font-size: inherit;
+      }
+      #chat li button.who.armed {
+        color: #e0a060;
       }
       #chat .chat-form {
         display: flex;
@@ -1642,7 +1672,14 @@
       <ol id="log"></ol>
       <div id="hint"></div>
       <section id="chat" class="closed" hidden aria-label="chat">
-        <div class="chat-bar"><button type="button" class="chat-toggle">Chat</button></div>
+        <div class="chat-bar">
+          <div class="chat-tabs" role="tablist">
+            <button type="button" role="tab" data-channel="world">World</button>
+            <button type="button" role="tab" data-channel="room">Room</button>
+          </div>
+          <button type="button" class="chat-unmute" hidden>Unmute</button>
+          <button type="button" class="chat-toggle">Chat</button>
+        </div>
         <ol class="chat-lines" aria-live="polite"></ol>
         <form class="chat-form">
           <input type="text" autocomplete="off" spellcheck="false" aria-label="Chat message" />
@@ -1771,8 +1808,10 @@
         vibrate: true,
         // Si ya se mostro en iOS como agregarla a la pantalla de inicio.
         homeNoticed: false,
-        // El chat escrito de la sala cerrado (solo el boton): se recuerda.
-        chatHidden: false
+        // El chat escrito cerrado (solo el boton): se recuerda.
+        chatHidden: false,
+        // El canal del chat a la vista: 'world' (Mundo) o 'room' (Sala).
+        chatChannel: 'world'
       }
       try {
         Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS) || '{}'))
@@ -6222,6 +6261,8 @@
           settings.net === 'off' ? 'off' : 'public',
           (value) => {
             settings.net = value
+            // Sin conexion tambien saca de Mundo, aunque se haya entrado a una sala.
+            if (value === 'off') worldSticky = false
             keepSettings()
             again()
           }
@@ -6428,10 +6469,11 @@
             termDirty = true
           },
           onSay: pushLog,
-          // Una linea nueva del chat de la sala, propia o ajena.
+          // Una linea nueva del chat, de la sala o de Mundo, propia o ajena.
           onChat: (entry) => {
             chatVersion++
-            if (settings.chatHidden && entry && !entry.self) chatUnread++
+            const unread = unreadBox()
+            if (unread) unread.add(entry, settings.chatHidden ? null : chatChannel)
             refreshChat()
           },
           // Otra pestana guardo este heroe: aca ya no se guarda. El aviso queda
@@ -6501,6 +6543,7 @@
           wantNetAuto = true
         }
         wantNetNext = ''
+        worldReset()
         setupActions()
         actionsKey = ''
         fitTerm()
@@ -6679,6 +6722,7 @@
         const st = shown === null ? live : { ...live, hp: shown }
         const room = roomOf()
         // Con la misma sala: room() arma la lista de jugadores y esto va en cada cuadro.
+        worldFrame(st, room)
         refreshChat(false, room)
         // Una sala llena no queda en la direccion: al recargar se volveria a ella.
         if (room && room.full && new URL(location.href).searchParams.get('room') === room.code)
@@ -7738,21 +7782,35 @@
         }, 1000)
       }
 
-      // --- El chat escrito de la sala -------------------------------------------
-      // Solo en una sala en linea, sin servidor: va por Trystero como el duelo
-      // (juego.js chat, lib/chat.js limpia, tapa, limita y silencia). Lo de los
-      // otros se dibuja siempre como texto (textContent), nunca como HTML. En la
-      // PC, Enter lo abre caminando cuando Enter no tiene otra cosa que hacer
-      // (hablar, aceptar un desafio, pelear); Enter manda y Esc cierra sin
-      // mandar. Escribiendo, las teclas son del campo: el heroe no camina. En el
-      // celular se toca el campo. Cerrado queda el boton con los no leidos.
+      // --- El chat escrito: Mundo y Sala -----------------------------------------
+      // Dos canales, sin servidor (lib/chat.js limpia, tapa, limita y silencia):
+      // Mundo es de todos los que estan en linea, esten en la sala que esten o
+      // en ninguna (juego.js world, una sala de Trystero solo de chat); Sala es
+      // la del Coliseo en linea (juego.js chat, por la misma sala del duelo).
+      // Lo de los otros se dibuja siempre como texto (textContent), nunca como
+      // HTML. En la PC, Enter lo abre caminando cuando Enter no tiene otra cosa
+      // que hacer (hablar, una puerta, una piedra, el ranking, una tienda,
+      // aceptar un desafio, pelear); Enter manda y Esc cierra sin mandar.
+      // Escribiendo, las teclas son del campo: el heroe no camina. En el
+      // celular se toca el boton del chat y el campo. Cerrado queda el boton con
+      // los no leidos de los dos canales.
 
       /** Las lineas que se ven a la vez. */
       const CHAT_LINES = 6
       /** La tecla que abre el chat caminando, en la PC. */
       const CHAT_KEY = 'Enter'
+      /** Lo que se espera despues de empezar a jugar para entrar a Mundo: la carga primero. */
+      const WORLD_DELAY_MS = 4000
+      /** Si entrar a Mundo fallo, cuando se vuelve a probar. */
+      const WORLD_RETRY_MS = 30000
+      /** Lo que dura armado el silencio de un nombre (el primer toque). */
+      const MUTE_ARM_MS = 3000
+      // Un mundo aparte para las pruebas (?mundo=CODIGO): runa:world:CODIGO.
+      const worldCode = new URL(location.href).searchParams.get('mundo') || ''
       const chatBox = document.getElementById('chat')
       const chatToggle = chatBox.querySelector('.chat-toggle')
+      const chatTabs = [...chatBox.querySelectorAll('.chat-tabs button')]
+      const chatUnmute = chatBox.querySelector('.chat-unmute')
       const chatList = chatBox.querySelector('.chat-lines')
       const chatForm = chatBox.querySelector('.chat-form')
       const chatInput = chatForm.querySelector('input')
@@ -7760,57 +7818,193 @@
       typing(chatInput, { hint: 'send', caps: 'sentences' })
       // Cambia con cada linea nueva y con cada silencio: solo ahi se redibuja.
       let chatVersion = 0
-      let chatUnread = 0
+      // Los no leidos por canal (lib/chat.js Unread), cuando el juego ya cargo.
+      let chatUnread = null
       let chatShown = ''
+      // El canal a la vista ahora (null sin ninguno abierto).
+      let chatChannel = null
+      // El nombre con el primer toque para silenciar: {channel, from, until}.
+      let chatArmed = null
+      // Mundo: cuando se puede probar entrar, y si esta partida ya entro a una
+      // sala (entonces sigue en Mundo aunque Opciones diga sin conexion).
+      let worldAt = 0
+      let worldSticky = false
+
+      const chatTools = () => (juego && juego.chatTools) || null
+      function unreadBox() {
+        if (!chatUnread && chatTools()) chatUnread = new (chatTools().Unread)()
+        return chatUnread
+      }
 
       const chatOn = (room = roomOf()) =>
         !!(screen === 'play' && session && session.chat && room && room.id && !room.error)
+      const worldOn = () =>
+        !!(screen === 'play' && session && session.world && session.world.online())
+      // Steam (runa://) y la version sin wallet no tienen Mundo: ni se entra.
+      const worldAllowed = () =>
+        location.protocol !== 'runa:' && !!juego && juego.wallet !== false && !!juego.chatTools
+      function chatApi(channel) {
+        if (!session) return null
+        if (channel === 'world') return session.world || null
+        if (channel === 'room') return session.chat || null
+        return null
+      }
+
+      /**
+       * Entrar o salir de Mundo, una vez por cuadro. Se entra despues de cargar
+       * (WORLD_DELAY_MS desde que empieza la partida), con el heroe ya nacido y
+       * la red no apagada en Opciones (o despues de entrar a una sala). Se sale
+       * al apagar la red; al volver al titulo sale con la partida (quit).
+       */
+      function worldFrame(st, room) {
+        if (!session || !session.world) return
+        if (room && room.id) worldSticky = true
+        const saveData = !!(navigator.connection && navigator.connection.saveData)
+        const want =
+          worldAllowed() &&
+          !st.title &&
+          !st.naming &&
+          (worldSticky || (settings.net !== 'off' && !saveData))
+        const online = session.world.online()
+        if (!want) {
+          if (online) {
+            session.world.leave()
+            refreshChat(true)
+          }
+          return
+        }
+        if (online || performance.now() < worldAt) return
+        worldAt = performance.now() + WORLD_RETRY_MS
+        if (session.world.join({ world: worldCode })) refreshChat(true)
+      }
+
+      // Al empezar una partida: Mundo espera a que cargue.
+      function worldReset() {
+        worldAt = performance.now() + WORLD_DELAY_MS
+        worldSticky = false
+        chatArmed = null
+        if (chatUnread) chatUnread.clear()
+      }
 
       function refreshChat(force = false, room = roomOf()) {
-        const on = chatOn(room)
+        const tools = chatTools()
+        const open = { world: worldOn(), room: chatOn(room) }
+        const on = open.world || open.room
+        const channel = tools ? tools.pickChannel(settings.chatChannel, open) : null
         const closed = settings.chatHidden === true
-        if (!closed) chatUnread = 0
+        const unread = unreadBox()
+        if (unread && !closed && channel) unread.seen(channel)
+        if (chatArmed && chatArmed.until < performance.now()) chatArmed = null
+        const api = chatApi(channel)
+        const peers = open.world ? session.world.peers() : 0
+        const muted = api ? api.mutedCount() : 0
         // Con la sala en la clave: al pasar de una sala a otra no quedan las
         // lineas de la anterior hasta el proximo mensaje.
-        const where = on ? room.code + '/' + room.id : ''
-        const key = [on, where, closed, chatUnread, chatVersion, settings.lang, touchPad].join('|')
+        const where = open.room ? room.code + '/' + room.id : ''
+        const counts = unread ? [unread.of('world'), unread.of('room')] : []
+        const armed = chatArmed ? chatArmed.channel + chatArmed.from : ''
+        const key = [
+          open.world,
+          where,
+          channel,
+          closed,
+          counts,
+          chatVersion,
+          peers,
+          muted,
+          armed,
+          settings.lang,
+          touchPad
+        ].join('|')
         if (key === chatShown && !force) return
         chatShown = key
+        chatChannel = on ? channel : null
         chatBox.hidden = !on
         chatBox.classList.toggle('closed', closed)
         if ((!on || closed) && document.activeElement === chatInput) chatInput.blur()
+        const total = unread ? unread.total() : 0
+        const online = peers ? `${peers} ${L('online', 'en linea')}` : ''
         chatToggle.textContent = closed
-          ? L('Chat', 'Chat') + (chatUnread ? ` (${chatUnread})` : '')
+          ? L('Chat', 'Chat') + (total ? ` (${total})` : '')
           : L('Hide chat', 'Ocultar chat')
         chatToggle.setAttribute('aria-pressed', String(!closed))
+        for (const tab of chatTabs) {
+          const name = tab.dataset.channel
+          const count = unread ? unread.of(name) : 0
+          tab.hidden = !open[name]
+          tab.textContent =
+            (name === 'world' ? L('World', 'Mundo') : L('Room', 'Sala')) +
+            (count && name !== channel ? ` (${count})` : '')
+          tab.setAttribute('aria-selected', String(name === channel))
+          tab.title = name === 'world' && online ? online : ''
+        }
+        chatUnmute.hidden = !muted
+        chatUnmute.textContent = L('Unmute all', 'Volver a leer a todos') + ` (${muted})`
+        const target = channel === 'world' ? L('the world', 'al mundo') : L('the room', 'a la sala')
+        // Cuantos hay en Mundo: en el telefono entra en el campo; en la PC va en
+        // la pestana, al pasar el mouse.
         chatInput.placeholder = touchPad
-          ? L('Write to the room', 'Escribile a la sala')
-          : L('Enter: write to the room', 'Enter: escribile a la sala')
+          ? L('Write to ', 'Escribile ') +
+            target +
+            (channel === 'world' && online ? ` (${online})` : '')
+          : L('Enter: write to ', 'Enter: escribile ') + target
         chatSend.textContent = L('Send', 'Enviar')
         chatInput.setAttribute('aria-label', L('Chat message', 'Mensaje del chat'))
         if (session && session.chat) chatInput.maxLength = session.chat.limits.max
-        const lines = on ? session.chat.log().slice(-CHAT_LINES) : []
-        chatList.replaceChildren(
-          ...lines.map((entry) => {
-            const li = document.createElement('li')
-            if (entry.self) li.className = 'self'
-            const who = document.createElement('b')
-            who.textContent = entry.name + ': '
-            li.append(who, document.createTextNode(entry.text))
-            return li
-          })
-        )
+        const lines = on && api ? api.log().slice(-CHAT_LINES) : []
+        chatList.replaceChildren(...lines.map((entry) => chatLine(entry, channel)))
         chatList.scrollTop = chatList.scrollHeight
       }
 
-      // Enter abre el chat solo caminando: con un NPC, una puerta, una piedra,
-      // un desafio que llega o una pelea, Enter sigue siendo del juego. Al lado
-      // de otro jugador si abre el chat (es cuando mas se habla): desafiarlo es
-      // E, la tecla que dice la ayuda.
+      // Una linea, siempre como texto. El nombre de otro es un boton: un toque
+      // lo arma ("Silenciar a X?") y otro, antes de MUTE_ARM_MS, lo silencia.
+      function chatLine(entry, channel) {
+        const li = document.createElement('li')
+        if (entry.self) {
+          li.className = 'self'
+          const who = document.createElement('b')
+          who.textContent = entry.name + ': '
+          li.append(who, document.createTextNode(entry.text))
+          return li
+        }
+        const armed = !!(
+          chatArmed &&
+          chatArmed.channel === channel &&
+          chatArmed.from === entry.from
+        )
+        const who = document.createElement('button')
+        who.type = 'button'
+        who.className = armed ? 'who armed' : 'who'
+        // El separador va afuera: el boton recorta el espacio del final.
+        who.textContent = armed ? L('Mute ', 'Silenciar a ') + entry.name + '?' : entry.name
+        who.title = L('Tap twice to mute ', 'Dos toques para silenciar a ') + entry.name
+        who.addEventListener('click', () => {
+          who.blur()
+          const api = chatApi(channel)
+          if (!api) return
+          if (chatArmed && chatArmed.channel === channel && chatArmed.from === entry.from) {
+            chatArmed = null
+            api.mute(entry.from, true)
+            chatVersion++
+          } else {
+            chatArmed = { channel, from: entry.from, until: performance.now() + MUTE_ARM_MS }
+            setTimeout(() => refreshChat(), MUTE_ARM_MS + 50)
+          }
+          refreshChat(true)
+        })
+        li.append(who, document.createTextNode((armed ? ' ' : ': ') + entry.text))
+        return li
+      }
+
+      // Enter abre el chat solo caminando: con un NPC, una guia, una puerta, una
+      // piedra, el ranking, una tienda, un desafio que llega o una pelea, Enter
+      // sigue siendo del juego. Al lado de otro jugador si abre el chat (es
+      // cuando mas se habla): desafiarlo es E, la tecla que dice la ayuda.
       function chatCanOpen(st, roaming) {
         return (
           roaming &&
-          chatOn() &&
+          !!chatChannel &&
+          !chatBox.hidden &&
           !settings.chatHidden &&
           !peek &&
           !dialogue.open() &&
@@ -7819,6 +8013,7 @@
           !st.arena &&
           !st.invite &&
           !st.overlay &&
+          !st.guide &&
           (!st.near || st.near.kind === 'player')
         )
       }
@@ -7838,6 +8033,22 @@
         keepSettings()
         refreshChat(true)
       })
+      for (const tab of chatTabs) {
+        tab.addEventListener('click', () => {
+          tab.blur()
+          settings.chatChannel = tab.dataset.channel
+          keepSettings()
+          chatArmed = null
+          refreshChat(true)
+        })
+      }
+      chatUnmute.addEventListener('click', () => {
+        chatUnmute.blur()
+        const api = chatApi(chatChannel)
+        if (api) api.unmuteAll()
+        chatVersion++
+        refreshChat(true)
+      })
       // Al empezar a escribir se suelta lo que estaba apretado: el heroe se queda.
       chatInput.addEventListener('focus', dropInput)
       chatInput.addEventListener('keydown', (event) => {
@@ -7854,7 +8065,9 @@
         event.preventDefault()
         if (document.activeElement === chatSend) chatSend.blur()
         if (!chatInput.value.trim()) return closeChat()
-        const out = session && session.chat ? session.chat.say(chatInput.value) : null
+        // Sale por el canal a la vista y por ningun otro.
+        const api = chatApi(chatChannel)
+        const out = api ? api.say(chatInput.value) : null
         if (out && out.ok) {
           chatInput.value = ''
           // En la PC vuelve al juego; en el celular queda abierto para seguir.
@@ -9256,6 +9469,7 @@
         leaving = setTimeout(() => {
           try {
             if (session) session.offline()
+            if (session && session.world) session.world.leave()
           } catch {
             // La pagina ya se esta cerrando.
           }

@@ -164,3 +164,115 @@ test('el historial guarda los ultimos', (t) => {
   log[0].text = 'tocado'
   t.not(room.log()[0].text, 'tocado', 'log devuelve copias')
 })
+
+test('los canales: Mundo y Sala, y cual se muestra', (t) => {
+  t.alike(chat.CHANNELS, ['world', 'room'])
+  t.alike(chat.channels({ world: true, room: true }), ['world', 'room'])
+  t.alike(chat.channels({ room: true }), ['room'])
+  t.alike(chat.channels({}), [])
+  t.alike(chat.channels(null), [])
+  t.is(chat.pickChannel('room', { world: true, room: true }), 'room', 'el elegido si esta abierto')
+  t.is(chat.pickChannel('room', { world: true }), 'world', 'sin sala, Mundo')
+  t.is(chat.pickChannel('world', { room: true }), 'room', 'sin Mundo, la sala')
+  t.is(chat.pickChannel('nada', { world: true, room: true }), 'world', 'lo raro va a Mundo')
+  t.is(chat.pickChannel('world', {}), null, 'sin ninguno, null')
+})
+
+test('cada linea es de su canal', (t) => {
+  const time = clock()
+  const world = new chat.Chat({ now: time.fn, channel: 'world' })
+  const room = new chat.Chat({ now: time.fn })
+  const odd = new chat.Chat({ now: time.fn, channel: 'otro' })
+  t.is(world.send('', 'Yo', 'hola mundo').entry.channel, 'world')
+  t.is(room.receive('ana', 'Ana', { text: 'hola sala' }).channel, 'room')
+  t.is(odd.send('', 'Yo', 'x').entry.channel, 'room', 'un canal raro queda en sala')
+  t.alike(
+    world.log().map((entry) => entry.text),
+    ['hola mundo'],
+    'lo de la sala no entra a Mundo'
+  )
+  t.alike(
+    room.log().map((entry) => entry.text),
+    ['hola sala'],
+    'ni lo de Mundo a la sala'
+  )
+})
+
+test('los no leidos se cuentan por canal y se ven al mirar', (t) => {
+  const unread = new chat.Unread()
+  t.ok(unread.add({ channel: 'world', self: false }, 'room'), 'Mundo sin mirar suma')
+  t.absent(unread.add({ channel: 'room', self: false }, 'room'), 'el canal a la vista no suma')
+  t.absent(unread.add({ channel: 'world', self: true }, 'room'), 'lo propio no suma')
+  t.absent(unread.add({ channel: 'otro' }, null), 'un canal raro no suma')
+  t.absent(unread.add(null, null))
+  t.ok(unread.add({ channel: 'room' }, null), 'con el chat cerrado suma todo')
+  t.is(unread.of('world'), 1)
+  t.is(unread.of('room'), 1)
+  t.is(unread.total(), 2)
+  unread.seen('world')
+  t.is(unread.of('world'), 0)
+  t.is(unread.total(), 1)
+  for (let i = 0; i < 200; i++) unread.add({ channel: 'room' }, null)
+  t.is(unread.of('room'), 99, 'con tope')
+  unread.clear()
+  t.is(unread.total(), 0)
+})
+
+test('los topes de historial y de peers se eligen y tienen piso', (t) => {
+  const time = clock()
+  const small = new chat.Chat({ now: time.fn, history: 3, senders: 2 })
+  for (let i = 0; i < 10; i++) {
+    small.send('', 'Yo', 'n' + i)
+    time.now += chat.SEND_EVERY_MS
+  }
+  t.alike(
+    small.log().map((entry) => entry.text),
+    ['n7', 'n8', 'n9'],
+    'guarda los ultimos 3'
+  )
+  for (const id of ['a', 'b', 'c']) small.receive(id, id, { text: 'hola' })
+  t.is(small.inbox.size, 2, 'recuerda 2 peers')
+  t.absent(small.inbox.has('a'), 'el mas viejo se olvida')
+  const bad = new chat.Chat({ history: 0, senders: 'x' })
+  t.is(bad.keep, chat.HISTORY, 'un tope que no sirve es el de siempre')
+  t.is(bad.senders, chat.MAX_SENDERS)
+  t.ok(chat.WORLD_HISTORY <= chat.HISTORY, 'Mundo guarda menos que la sala')
+})
+
+test('silenciar a todos de una vez', (t) => {
+  const room = new chat.Chat()
+  room.mute('a')
+  room.mute('b')
+  t.is(room.mutedCount(), 2)
+  t.is(room.unmuteAll(), 2)
+  t.is(room.mutedCount(), 0)
+  t.absent(room.isMuted('a'))
+})
+
+test('Roster: cupo de peers y el nombre atado al enlace', (t) => {
+  const roster = new chat.Roster({ cap: 2 })
+  t.ok(roster.add('p1'))
+  t.ok(roster.add('p1'), 'repetir no gasta cupo')
+  t.ok(roster.add('p2'))
+  t.absent(roster.add('p3'), 'el tercero no entra')
+  t.is(roster.refused, 1)
+  t.absent(roster.add(''), 'sin id no')
+  t.is(roster.name('p1'), '', 'sin hola no tiene nombre')
+  t.alike(roster.named(), [], 'y no se le manda')
+  t.is(roster.hello('p1', { name: '  Ana​\n ' }), 'Ana', 'el nombre sale limpio')
+  t.is(roster.hello('p1', { name: 'Rey' }), 'Ana', 'el primero queda: nadie se cambia el nombre')
+  t.is(roster.hello('p2', { name: 'x'.repeat(40) }).length, chat.NAME_MAX, 'con tope')
+  t.is(roster.hello('p3', { name: 'Colado' }), '', 'el que no entro no dice nada')
+  t.is(roster.hello('p2', 'no es objeto'), roster.name('p2'))
+  const other = new chat.Roster({ cap: 2 })
+  other.add('q')
+  t.is(other.hello('q', { name: 42 }), '', 'un nombre que no es texto no sirve')
+  t.is(other.hello('q', { name: '   ' }), '', 'ni uno vacio')
+  t.is(other.hello('q', { name: 'Bruno' }), 'Bruno', 'despues todavia puede decirlo')
+  t.alike(roster.named().sort(), ['p1', 'p2'])
+  t.ok(roster.remove('p1'))
+  t.ok(roster.add('p3'), 'se fue uno: hay lugar')
+  roster.clear()
+  t.is(roster.size, 0)
+  t.is(new chat.Roster().cap, chat.WORLD_PEERS, 'el tope de siempre')
+})

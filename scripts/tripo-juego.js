@@ -112,7 +112,8 @@ function printable(name) {
  *   dejo de autoguardar
  * @param {string} [opts.saves] - la carpeta de guardados (las pruebas usan otra)
  * @param {Function} [opts.joinRoom] - el joinRoom de Trystero (uno falso en pruebas)
- * @param {(entry: object) => void} [opts.onChat] - cada linea nueva del chat de la sala
+ * @param {(entry: object) => void} [opts.onChat] - cada linea nueva del chat, de
+ *   la sala (channel 'room') o de Mundo (channel 'world')
  */
 function start(opts = {}) {
   const onFrame = opts.onFrame || (() => {})
@@ -196,6 +197,16 @@ function start(opts = {}) {
   // La sala del Coliseo en linea, si se entro a una: su codigo y su presencia.
   let arena = null
   const joined = () => (arena && arena.presence && runa.presence === arena.presence ? arena : null)
+
+  // El chat de Mundo (red-webrtc.js WorldChat), si se entro: aparte de la sala.
+  let worldChat = null
+  function leaveWorld() {
+    if (!worldChat) return false
+    const ending = worldChat
+    worldChat = null
+    ending.stop()
+    return true
+  }
 
   // Salir de la sala. Con un duelo abierto es rendirse (lib/game.js lo concede
   // y avisa), y el resultado queda guardado enseguida.
@@ -299,6 +310,7 @@ function start(opts = {}) {
     // un rival no espere en el Coliseo a alguien que ya no esta.
     quit() {
       leaveRoom()
+      leaveWorld()
       try {
         runa.saveCurrent()
       } catch {}
@@ -477,7 +489,55 @@ function start(opts = {}) {
         const current = joined()
         return current ? current.presence.chat.isMuted(id) : false
       },
+      mutedCount() {
+        const current = joined()
+        return current ? current.presence.chat.mutedCount() : 0
+      },
+      unmuteAll() {
+        const current = joined()
+        return current ? current.presence.chat.unmuteAll() : 0
+      },
       limits: { max: chat.CHAT_MAX, burst: chat.SEND_BURST, everyMs: chat.SEND_EVERY_MS }
+    },
+
+    /**
+     * El chat de Mundo: de todos los que estan en linea, esten en la sala que
+     * esten o en ninguna. Es una sala de Trystero aparte, solo de chat, a la
+     * que la pagina entra despues de cargar (join) y de la que sale al volver
+     * al titulo o al apagar la red (leave). Sin entrar, say vuelve 'offline'.
+     */
+    world: {
+      /**
+       * @param {object} [opts]
+       * @param {string} [opts.world] un mundo aparte (las pruebas)
+       * @returns {boolean} si quedo adentro
+       */
+      join(opts = {}) {
+        // La version sin wallet (Steam) no tiene Mundo: queda inerte.
+        if (!WALLET || !running || runa.title || runa.naming) return false
+        if (worldChat && worldChat.online) return true
+        leaveWorld()
+        const next = new red.WorldChat({ name: runa.name, world: opts.world, joinRoom })
+        next.on('chat', (entry) => {
+          if (worldChat === next) onChat({ ...entry })
+        })
+        if (!next.start()) return false
+        worldChat = next
+        return true
+      },
+      leave: leaveWorld,
+      online: () => !!(worldChat && worldChat.online),
+      say(text) {
+        return worldChat ? worldChat.say(text) : { ok: false, reason: 'offline', text: '' }
+      },
+      log: () => (worldChat ? worldChat.chat.log() : []),
+      mute: (id, on = true) => (worldChat ? worldChat.chat.mute(id, on) : false),
+      muted: (id) => (worldChat ? worldChat.chat.isMuted(id) : false),
+      mutedCount: () => (worldChat ? worldChat.chat.mutedCount() : 0),
+      unmuteAll: () => (worldChat ? worldChat.chat.unmuteAll() : 0),
+      // Los de Mundo que se escuchan, sin contar a uno.
+      peers: () => (worldChat ? worldChat.count() : 0),
+      limits: { peers: chat.WORLD_PEERS, history: chat.WORLD_HISTORY }
     },
 
     // Desafiar a alguien de la sala que este en el mismo mapa, sin acercarse.
@@ -573,6 +633,13 @@ module.exports = {
   },
   // false en la version sin wallet (Steam).
   wallet: WALLET,
+  // Los canales del chat (Mundo y Sala) y sus no leidos, para la pagina.
+  chatTools: {
+    Unread: chat.Unread,
+    pickChannel: chat.pickChannel,
+    channels: chat.channels,
+    CHANNELS: chat.CHANNELS
+  },
   // Capitulo Cero (scripts/chapter-zero/hiperborea-3d.js lo dibuja).
   chapterZero: {
     continent: new continent.Continent(),

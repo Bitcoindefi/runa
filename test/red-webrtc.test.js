@@ -520,3 +520,204 @@ test('el chat escrito va por su accion, con el nombre de la sala y sin inundar',
   // Un peer que todavia no dijo quien es no habla.
   t.is(beto.hear('peer-desconocido', { text: 'hola' }), null)
 })
+
+test('Mundo: una sala de chat aparte que cruza las salas del Coliseo', (t) => {
+  const net = fakeTrystero()
+  const now = 1000
+  const clock = () => now
+  // Ana en la sala UNO, Beto en DOS y Caro en ninguna: los tres en Mundo.
+  const ana = new red.Presence({ name: 'Ana', room: 'UNO', joinRoom: net.joinRoom, now: clock })
+  const beto = new red.Presence({ name: 'Beto', room: 'DOS', joinRoom: net.joinRoom, now: clock })
+  const worlds = ['Ana', 'Beto', 'Caro'].map(
+    (name) => new red.WorldChat({ name, joinRoom: net.joinRoom, now: clock })
+  )
+  const [wa, wb, wc] = worlds
+  t.teardown(() => {
+    for (const p of [ana, beto, ...worlds]) p.stop()
+  })
+  t.alike(wa.say('antes'), { ok: false, reason: 'offline', text: '' }, 'sin entrar no sale')
+  ana.start()
+  beto.start()
+  for (const w of worlds) t.ok(w.start())
+  t.ok(net.rooms.has(red.WORLD_APP_ID + '/' + red.WORLD_TOPIC), 'la sala de Mundo es una sola')
+  t.not(red.WORLD_APP_ID, red.APP_ID, 'con su propio appId: no comparte el enlace del duelo')
+  t.is(wa.count(), 2, 'Ana escucha a los otros dos')
+
+  const heard = { room: [], world: [] }
+  beto.on('chat', (entry) => heard.room.push(entry))
+  wb.on('chat', (entry) => heard.world.push(entry))
+  const caro = []
+  wc.on('chat', (entry) => caro.push(entry))
+
+  const out = wa.say('hola mundo, pelotudo')
+  t.ok(out.ok)
+  t.is(out.text, 'hola mundo, ********', 'sale tapado')
+  t.is(heard.world.length, 1, 'Beto, en otra sala, lo lee en Mundo')
+  t.is(heard.world[0].channel, 'world')
+  t.is(heard.world[0].name, 'Ana')
+  t.is(caro.length, 1, 'Caro, sin sala, tambien')
+  t.is(heard.room.length, 0, 'en la sala de Beto no aparece')
+  t.is(beto.chat.log().length, 0)
+
+  // Lo de una sala no sale a Mundo.
+  ana.say('solo la sala')
+  t.is(heard.world.length, 1)
+  t.is(caro.length, 1)
+})
+
+test('Mundo: el nombre lo pone el enlace, con ritmo, silencio y tope de peers', (t) => {
+  const net = fakeTrystero()
+  let now = 1000
+  const clock = () => now
+  const listen = new red.WorldChat({ name: 'Oye', joinRoom: net.joinRoom, now: clock, peers: 2 })
+  const ana = new red.WorldChat({ name: 'Ana', joinRoom: net.joinRoom, now: clock })
+  const beto = new red.WorldChat({ name: 'Beto', joinRoom: net.joinRoom, now: clock })
+  const caro = new red.WorldChat({ name: 'Caro', joinRoom: net.joinRoom, now: clock })
+  t.teardown(() => {
+    for (const w of [listen, ana, beto, caro]) w.stop()
+  })
+  for (const w of [listen, ana, beto, caro]) w.start()
+  const heard = []
+  listen.on('chat', (entry) => heard.push(entry))
+  t.is(listen.count(), 2, 'escucha a dos, el tope')
+  t.is(listen.roster.refused, 1, 'el tercero no')
+  caro.say('no me oye')
+  t.is(heard.length, 0, 'del que sobra no llega nada')
+
+  // Un mensaje que dice ser de otro sigue siendo de quien lo mando.
+  const anaId = [...listen.roster.peers.keys()].find((id) => listen.roster.name(id) === 'Ana')
+  t.ok(anaId)
+  const toListen = [...ana.roster.peers.keys()].find((id) => ana.roster.name(id) === 'Oye')
+  ana.talk.send({ text: 'soy Beto', name: 'Beto' }, { target: toListen })
+  t.is(heard[0].name, 'Ana', 'nadie habla por otro')
+  // Decir otro nombre despues tampoco cambia nada.
+  ana.hi.send({ name: 'Rey' }, { target: toListen })
+  ana.talk.send({ text: 'y ahora?' }, { target: toListen })
+  t.is(heard[1].name, 'Ana')
+
+  // La inundacion se corta por peer.
+  now += 60000
+  heard.length = 0
+  for (let i = 0; i < 30; i++) ana.talk.send({ text: 'flood ' + i }, { target: toListen })
+  t.is(heard.length, chat.RECEIVE_BURST, 'pasa la rafaga y nada mas')
+  t.ok(listen.chat.dropped >= 25)
+
+  // Lo enorme ni se mira.
+  now += 60000
+  heard.length = 0
+  ana.talk.send({ text: 'x'.repeat(chat.CHAT_RAW_MAX + 1) }, { target: toListen })
+  ana.talk.send('texto suelto', { target: toListen })
+  t.is(heard.length, 0)
+
+  // Silenciar: lo de antes y lo nuevo no se ven.
+  ana.talk.send({ text: 'antes' }, { target: toListen })
+  listen.chat.mute(anaId)
+  ana.talk.send({ text: 'despues' }, { target: toListen })
+  t.absent(
+    listen.chat.log().some((entry) => entry.from === anaId),
+    'nada de Ana en el registro'
+  )
+
+  // Uno que se va libera el lugar y su cubo.
+  ana.stop()
+  t.is(listen.count(), 1)
+  t.absent(listen.chat.inbox.has(anaId), 'se olvida su cubo')
+  t.ok(listen.roster.add('nuevo'), 'hay lugar para otro')
+})
+
+test('Mundo: el historial tiene tope, se sale limpio y un mundo aparte no se cruza', (t) => {
+  const net = fakeTrystero()
+  let now = 1000
+  const clock = () => now
+  const a = new red.WorldChat({ name: 'A', joinRoom: net.joinRoom, now: clock })
+  const b = new red.WorldChat({ name: 'B', joinRoom: net.joinRoom, now: clock })
+  const apart = new red.WorldChat({ name: 'C', world: 'prueba-1', joinRoom: net.joinRoom })
+  t.teardown(() => {
+    for (const w of [a, b, apart]) w.stop()
+  })
+  t.is(red.worldTopic(''), red.WORLD_TOPIC)
+  t.is(red.worldTopic('prueba-1'), red.WORLD_TOPIC + ':PRUEBA1')
+  a.start()
+  b.start()
+  apart.start()
+  t.is(apart.count(), 0, 'el mundo aparte esta solo')
+  for (let i = 0; i < chat.WORLD_HISTORY + 15; i++) {
+    now += chat.SEND_EVERY_MS
+    t.ok(a.say('n' + i).ok)
+  }
+  t.is(b.chat.log().length, chat.WORLD_HISTORY, 'guarda las ultimas WORLD_HISTORY')
+  t.is(a.chat.log().length, chat.WORLD_HISTORY)
+  a.stop()
+  t.absent(a.online)
+  t.is(a.count(), 0)
+  t.is(b.count(), 0, 'el otro ve que se fue')
+  t.alike(a.say('ya no'), { ok: false, reason: 'offline', text: '' })
+  t.ok(a.start(), 'se puede volver a entrar')
+  t.is(b.count(), 1)
+})
+
+test('Mundo: si Trystero falla al entrar queda afuera con el error', (t) => {
+  const broken = new red.WorldChat({
+    name: 'X',
+    joinRoom: () => {
+      throw new Error('sin red')
+    }
+  })
+  t.absent(broken.start())
+  t.is(broken.error, 'sin red')
+  t.absent(broken.online)
+  t.alike(broken.say('hola'), { ok: false, reason: 'offline', text: '' })
+})
+
+test('la partida entra a Mundo y separa sus lineas de las de la sala', async (t) => {
+  const net = fakeTrystero()
+  const os = require('bare-os')
+  const path = require('bare-path')
+  const bfs = require('bare-fs')
+  const dir = path.join(os.tmpdir(), 'runa-mundo-' + Date.now())
+  const juego = require('../scripts/tripo-juego.js')
+  const lines = []
+  const game = juego.start({ saves: dir, joinRoom: net.joinRoom, onChat: (e) => lines.push(e) })
+  const other = new red.WorldChat({ name: 'Lejos', joinRoom: net.joinRoom })
+  t.teardown(async () => {
+    other.stop()
+    await game.quit()
+    bfs.rmSync(dir, { recursive: true, force: true })
+  })
+  t.absent(game.world.join(), 'en el titulo no se entra')
+  t.ok(game.begin({ name: 'Mira' }))
+  for (let i = 0; i < 50 && (game.runa.title || game.runa.naming); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  other.start()
+  t.ok(game.world.join(), 'con el heroe nacido, si')
+  t.ok(game.world.online())
+  t.ok(game.world.join(), 'entrar de nuevo no hace otra')
+  t.is(game.world.peers(), 1)
+  t.ok(game.online('SALA1'), 'y tambien una sala')
+  other.say('hola desde lejos')
+  t.ok(game.room() && game.room().id)
+  t.is(lines.length, 1)
+  t.is(lines[0].channel, 'world')
+  t.is(game.world.log().length, 1)
+  t.is(game.chat.log().length, 0, 'la sala no lo tiene')
+  t.ok(game.world.say('hola mundo').ok)
+  t.is(other.chat.log().length, 2, 'lo propio sale a Mundo')
+  t.is(lines[1].channel, 'world')
+  t.is(lines[1].self, true)
+  t.is(game.chat.say('hola sala').ok, true)
+  t.is(lines[2].channel, 'room')
+  t.is(other.chat.log().length, 2, 'lo de la sala no sale a Mundo')
+  const from = game.world.log()[0].from
+  t.ok(game.world.mute(from))
+  t.ok(game.world.muted(from))
+  t.is(game.world.mutedCount(), 1)
+  t.is(game.chat.mutedCount(), 0, 'cada canal silencia lo suyo')
+  t.is(game.world.unmuteAll(), 1)
+  t.ok(game.world.leave())
+  t.absent(game.world.online())
+  t.is(other.count(), 0, 'salir avisa')
+  t.alike(game.world.say('x'), { ok: false, reason: 'offline', text: '' })
+  t.alike(game.world.log(), [])
+  t.ok(juego.chatTools && typeof juego.chatTools.pickChannel === 'function')
+})

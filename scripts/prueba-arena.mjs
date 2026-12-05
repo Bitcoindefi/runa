@@ -22,11 +22,16 @@
 //   7. El chat escrito de la sala: Enter lo abre, escribir no mueve al heroe,
 //      el otro lo lee tapado y como texto, una inundacion llega cortada, un
 //      jugador silenciado no se ve y cerrar el chat queda guardado.
+//   8. El chat de Mundo: A (en la PC) y B (un telefono de 412x915 tactil)
+//      estan en salas distintas y despues B en ninguna. Lo que A escribe en
+//      Mundo le llega a B; lo de la Sala no sale a Mundo. El chat no pisa el
+//      minimapa ni el HUD en ninguna de las dos pantallas. Usan un mundo
+//      aparte (?mundo=CODIGO), no el de los jugadores de verdad.
 //
 // Los Chrome van sin sonido (--mute-audio) y el juego con el sonido apagado;
 // con --sound el juego suena (igual mudo) y la corrida 1 cuenta el remate.
 //
-//   node scripts/prueba-arena.mjs [--chrome ruta] [--only 1,2,3,4,5,6,7] [--keep] [--verbose] [--sound]
+//   node scripts/prueba-arena.mjs [--chrome ruta] [--only 1,2,3,4,5,6,7,8] [--keep] [--verbose] [--sound]
 //   node scripts/prueba-arena.mjs --url https://playruna.vercel.app/jugar
 //
 // Con --url no levanta el visor: los dos Chrome abren esa pagina publicada.
@@ -50,13 +55,16 @@ const option = (name, fallback) => {
 }
 const KEEP = argv.includes('--keep')
 const VERBOSE = argv.includes('--verbose')
-const ONLY = new Set(String(option('only', '1,2,3,4,5,6,7')).split(','))
+const ONLY = new Set(String(option('only', '1,2,3,4,5,6,7,8')).split(','))
 const SOUND = argv.includes('--sound')
 const URL_BASE = option('url', null)
 // Con --shots carpeta, las corridas 5 y 6 guardan una foto del duelo ahi.
 const SHOTS = option('shots', null)
 const CHROME = option('chrome', process.env.CHROME || findChrome())
 const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'runa-arena-'))
+// Las paginas de la prueba entran a un Mundo aparte (?mundo=), nunca al de los
+// jugadores de verdad: lo que escriben no le llega a nadie mas.
+const TEST_WORLD = 'P' + Math.random().toString(36).slice(2, 9).toUpperCase()
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const started = Date.now()
 const seconds = (from) => ((Date.now() - from) / 1000).toFixed(1) + ' s'
@@ -293,7 +301,14 @@ const SETTINGS = JSON.stringify({
   sound: SOUND
 })
 
-async function launch(tag, origin) {
+/**
+ * @param {string} tag
+ * @param {string} origin
+ * @param {object} [opts]
+ * @param {string} [opts.query] lo que va despues de ? en la direccion
+ * @param {[number, number]} [opts.phone] ancho y alto de un telefono tactil
+ */
+async function launch(tag, origin, opts = {}) {
   const port = await freePort()
   const dir = path.join(WORK, 'chrome-' + tag)
   const child = spawn(
@@ -333,7 +348,18 @@ async function launch(tag, origin) {
   await page.send('Page.addScriptToEvaluateOnNewDocument', {
     source: `try { if (!localStorage.getItem('runa:web:settings')) localStorage.setItem('runa:web:settings', ${JSON.stringify(SETTINGS)}) } catch {}`
   })
-  await page.send('Page.navigate', { url: origin + (URL_BASE ? '/' : '/heroe') })
+  if (opts.phone) {
+    const [width, height] = opts.phone
+    await page.send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: 2,
+      mobile: true
+    })
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+  }
+  const query = '?' + (opts.query || 'mundo=' + TEST_WORLD)
+  await page.send('Page.navigate', { url: origin + (URL_BASE ? '/' : '/heroe') + query })
   return { tag, child, port, page, origin }
 }
 
@@ -882,6 +908,14 @@ async function runChat() {
         player.page.waitFor(`!document.getElementById('chat').hidden`, 10000, 'el chat de la sala')
       )
     )
+    // Esta corrida es de la Sala: se elige su pestana (Mundo es el de entrada).
+    await Promise.all(
+      [a, b].map((player) =>
+        player.page.eval(
+          `document.querySelector('#chat .chat-tabs button[data-channel="room"]').click()`
+        )
+      )
+    )
     // Enter abre el campo; lo que se escribe ahi no camina ni desafia.
     const before = (await a.page.state()).live.location
     await a.page.press('Enter')
@@ -1012,6 +1046,199 @@ async function runChat() {
   }
 }
 
+// Lo que el chat pisa de la pantalla: el minimapa, la ficha, el registro, la
+// ayuda, las barras, los controles tactiles y los botones de accion.
+const COVERS = `(() => {
+  const box = (el) => {
+    if (!el) return null
+    const s = getComputedStyle(el)
+    if (el.hidden || el.closest('[hidden]') || s.display === 'none' || s.visibility === 'hidden') return null
+    const b = el.getBoundingClientRect()
+    return b.width && b.height ? { l: b.left, t: b.top, r: b.right, b: b.bottom } : null
+  }
+  const chat = box(document.getElementById('chat'))
+  const others = {}
+  for (const sel of ['#minimap', '#stats', '#gait', '#log', '#hint', '#pad', '#bossbar', '#rivalbar']) {
+    const b = box(document.querySelector(sel))
+    if (b) others[sel] = b
+  }
+  for (const [i, el] of [...document.querySelectorAll('#actions button')].entries()) {
+    const b = box(el)
+    if (b) others['#actions ' + i] = b
+  }
+  const hit = (a, b) => a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5
+  return {
+    chat: !!chat,
+    coarse: matchMedia('(pointer: coarse)').matches,
+    size: innerWidth + 'x' + innerHeight,
+    inside: !!chat && chat.l >= 0 && chat.r <= innerWidth && chat.t >= 0 && chat.b <= innerHeight,
+    scroll: document.documentElement.scrollWidth > innerWidth,
+    over: chat ? Object.keys(others).filter((key) => hit(chat, others[key])) : []
+  }
+})()`
+
+// El chat de Mundo (red-webrtc.js WorldChat): de todos, en cualquier sala o en ninguna.
+async function runWorld() {
+  const failures = []
+  const query = 'mundo=' + roomCode()
+  const at = Date.now()
+  const a = await launch('Rana', viewer.origin, { query })
+  const b = await launch('Sapo', viewer.origin, { query, phone: [412, 915] })
+  const lines = `[...document.querySelectorAll('#chat .chat-lines li')].map((li) => li.textContent)`
+  const shows = (player, text) =>
+    player.page.waitFor(`${lines}.includes(${JSON.stringify(text)})`, 30000, 'la linea ' + text)
+  const tabs = (player) =>
+    player.page.eval(
+      `[...document.querySelectorAll('#chat .chat-tabs button')].filter((t) => !t.hidden).map((t) => t.dataset.channel + (t.getAttribute('aria-selected') === 'true' ? '*' : ''))`
+    )
+  try {
+    await Promise.all([newGame(a, 'Rana'), newGame(b, 'Sapo')])
+    log(`  Rana (PC) y Sapo (telefono) en la ciudad (${seconds(at)})`)
+    // Salas distintas: la red del juego esta apagada en Opciones, y entrar a
+    // una sala tambien abre Mundo.
+    await Promise.all([joinRoom(a, roomCode()), joinRoom(b, roomCode())])
+    await Promise.all(
+      [a, b].map((player) =>
+        player.page.waitFor(
+          `window.runaGame.world.online() && window.runaGame.world.peers() >= 1`,
+          90000,
+          'el otro en Mundo'
+        )
+      )
+    )
+    log(`  los dos en Mundo desde salas distintas (${seconds(at)})`)
+    const both = await tabs(b)
+    check(same(both, ['world*', 'room']), `pestanas Mundo y Sala (${both.join(', ')})`, failures)
+
+    // Rana escribe con el teclado: Enter abre, Enter manda. Mundo es el de entrada.
+    await a.page.press('Enter')
+    await a.page.waitFor(
+      `document.activeElement === document.querySelector('#chat input')`,
+      5000,
+      'el campo del chat con Enter'
+    )
+    await a.page.send('Input.insertText', { text: 'hola mundo, pelotudo' })
+    await a.page.press('Enter')
+    await shows(b, 'Rana: hola mundo, ********')
+    log('  Sapo, en otra sala, lee a Rana en Mundo (tapado)')
+    check(
+      (await b.page.eval(`window.runaGame.chat.log().length`)) === 0,
+      'la linea de Mundo no entra a la Sala',
+      failures
+    )
+
+    // Lo de la Sala no sale a Mundo.
+    await a.page.eval(
+      `document.querySelector('#chat .chat-tabs button[data-channel="room"]').click()`
+    )
+    await sleep(2500)
+    check(
+      (await a.page.eval(`window.runaGame.chat.say('solo mi sala')`)).ok,
+      'Rana en su sala',
+      failures
+    )
+    await sleep(2500)
+    check(
+      !(await b.page.eval(`window.runaGame.world.log().some((e) => e.text === 'solo mi sala')`)),
+      'lo de la Sala no sale a Mundo',
+      failures
+    )
+
+    // Sapo sale de su sala: sigue en Mundo y lee lo nuevo.
+    await b.page.eval(`window.runaGame.offline()`)
+    await b.page.waitFor(`!window.runaGame.room()`, 10000, 'Sapo sin sala')
+    await sleep(2500)
+    check(await b.page.eval(`window.runaGame.world.online()`), 'sin sala sigue en Mundo', failures)
+    const alone = await tabs(b)
+    check(same(alone, ['world*']), `sin sala solo Mundo (${alone.join(', ')})`, failures)
+    check(
+      (await a.page.eval(`window.runaGame.world.say('estas sin sala?')`)).ok,
+      'Rana otra vez',
+      failures
+    )
+    await shows(b, 'Rana: estas sin sala?')
+    log('  Sapo sin sala sigue leyendo Mundo')
+
+    // Sapo contesta desde el telefono, con el campo y el boton.
+    await b.page.eval(`(() => {
+      const input = document.querySelector('#chat input')
+      input.value = 'aca estoy'
+      document.querySelector('#chat .chat-form button[type=submit]').click()
+    })()`)
+    await a.page.eval(
+      `document.querySelector('#chat .chat-tabs button[data-channel="world"]').click()`
+    )
+    await shows(a, 'Sapo: aca estoy')
+
+    // Lo ajeno es texto.
+    const html = '<img src=x onerror="window.pwned=1">'
+    await sleep(2500)
+    check(
+      (await a.page.eval(`window.runaGame.world.say(${JSON.stringify(html)})`)).ok,
+      'HTML como texto',
+      failures
+    )
+    await shows(b, 'Rana: ' + html)
+    check(
+      await b.page.eval(`!document.querySelector('#chat img') && !window.pwned`),
+      'el HTML ajeno no se interpreta',
+      failures
+    )
+
+    // Silenciar en Mundo: dos toques en el nombre.
+    await b.page.eval(`document.querySelector('#chat li button.who').click()`)
+    await b.page.waitFor(`document.querySelector('#chat li button.who.armed')`, 3000, 'armado')
+    await b.page.eval(`document.querySelector('#chat li button.who.armed').click()`)
+    await b.page.waitFor(
+      `!${lines}.some((t) => t.startsWith('Rana')) && !document.querySelector('#chat .chat-unmute').hidden`,
+      5000,
+      'Rana silenciada'
+    )
+    await sleep(2500)
+    await a.page.eval(`window.runaGame.world.say('no me lee')`)
+    await sleep(3000)
+    check(
+      !(await b.page.eval(`window.runaGame.world.log().some((e) => e.text === 'no me lee')`)),
+      'silenciada no llega',
+      failures
+    )
+    // Volver a leer a todos: lo de antes vuelve (lo de mientras no llego).
+    await b.page.eval(`document.querySelector('#chat .chat-unmute').click()`)
+    await shows(b, 'Rana: ' + html)
+
+    // Las dos pantallas: el chat a la vista, adentro y sin pisar nada.
+    for (const player of [a, b]) {
+      const r = await player.page.eval(COVERS)
+      log(`  ${player.tag} ${r.size}${r.coarse ? ' tactil' : ''}: pisa [${r.over.join(', ')}]`)
+      check(r.chat && r.inside, `${player.tag}: el chat a la vista y adentro`, failures)
+      check(!r.over.length, `${player.tag}: el chat no pisa ${r.over.join(', ')}`, failures)
+      check(!r.scroll, `${player.tag}: sin scroll de costado`, failures)
+      if (player === b) check(r.coarse, 'el telefono es tactil', failures)
+      if (SHOTS) {
+        const shot = await player.page.send('Page.captureScreenshot', {})
+        fs.writeFileSync(
+          path.join(SHOTS, `mundo-${player.tag}.png`),
+          Buffer.from(shot.data, 'base64')
+        )
+      }
+    }
+
+    // Volver al titulo sale de Mundo: el otro lo ve irse.
+    await b.page.eval(`window.runaGame.quit()`)
+    await a.page.waitFor(`window.runaGame.world.peers() === 0`, 20000, 'Sapo se fue de Mundo')
+    return {
+      name: 'chat de Mundo entre salas',
+      failures,
+      detail: 'de una sala a otra y a ninguna; la Sala no sale a Mundo; sin pisar el HUD'
+    }
+  } finally {
+    for (const player of [a, b]) {
+      player.page.close()
+      kill(player.child)
+    }
+  }
+}
+
 // Un archivo cualquiera del mismo origen. Publicado no sirve una ruta que no
 // existe: la pagina 404 de Vercel no deja leer localStorage.
 const SAME_ORIGIN = URL_BASE ? '/models.json' : '/state.json'
@@ -1054,7 +1281,8 @@ const runs = [
   ['4', runFreeze],
   ['5', () => runSkills(false)],
   ['6', () => runSkills(true)],
-  ['7', runChat]
+  ['7', runChat],
+  ['8', runWorld]
 ]
 try {
   for (const [id, run] of runs) {
