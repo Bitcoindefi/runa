@@ -24,3 +24,12 @@ este ultimo apoyado en `bare-crypto`.
 Porque `npm run make` empaqueta un binario para seis plataformas, y porque quien
 clona el repositorio tiene que poder jugar sin pasos extra. Un artefacto generado
 en `postinstall` romperia las dos cosas.
+
+## freighter/freighter-api.min.js
+
+La API oficial de Freighter, `@stellar/freighter-api` 6.0.1 (Apache-2.0,
+Stellar Development Foundation), copiada sin tocar de `build/index.min.js` del
+paquete de npm. sha256:
+`d797429cf97f9a67f1999910830a89dc01d565aedebafb651a11b1ed003a7e9d`. La usa
+`scripts/navegador/firma-freighter.js` y entra en el juego de la pagina al
+empaquetarlo. Para actualizarla, bajar la version exacta y anotar el hash nuevo.

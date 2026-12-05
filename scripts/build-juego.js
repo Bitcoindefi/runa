@@ -38,6 +38,9 @@ const PACKAGES = {
 // tambien se reemplaza: sin wallet ni stellar-base en el paquete.
 const LIB = { './net.js': path.join(SHIMS, 'red-webrtc.js') }
 if (process.env.RUNA_SIN_WALLET) LIB['./stellar.js'] = path.join(SHIMS, 'sin-wallet.js')
+// La firma con Freighter (navegador/firma-freighter.js) y el enlace SEP-7 de
+// Cosmos (navegador/firma-sep7.js) tampoco entran sin wallet.
+const FIRMA = process.env.RUNA_SIN_WALLET ? path.join(SHIMS, 'sin-firma.js') : null
 
 const platform = {
   name: 'runa-navegador',
@@ -46,6 +49,9 @@ const platform = {
     build.onResolve({ filter: new RegExp('^(' + names.join('|') + ')$') }, (args) => ({
       path: PACKAGES[args.path]
     }))
+    build.onResolve({ filter: /^\.\/navegador\/firma-(freighter|sep7)\.js$/ }, () =>
+      FIRMA ? { path: FIRMA } : undefined
+    )
     build.onResolve({ filter: /^\.\/(net|stellar)\.js$/ }, (args) =>
       LIB[args.path] && path.relative(path.join(root, 'lib'), args.resolveDir) === ''
         ? { path: LIB[args.path] }
