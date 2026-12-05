@@ -571,3 +571,149 @@ test('chapter zero: the hyperborea footer names where the arrival portal goes', 
     'the line on the way home is translated whole'
   )
 })
+
+test('chapter zero: the overview draws the whole continent in a few thousand characters', (t) => {
+  const { overview } = require('../lib/chapter-zero/continent.js')
+  const coarse = overview(16)
+  t.is(coarse.step, 16)
+  t.is(coarse.width, HYPERBOREA.width / 16)
+  t.is(coarse.height, HYPERBOREA.height / 16)
+  t.is(coarse.rows.length, coarse.height)
+  t.ok(
+    coarse.rows.every((row) => row.length === coarse.width),
+    'every row is as wide as the map'
+  )
+  t.is(overview(16), coarse, 'sampled once and kept')
+  // The page asks for one character per fog block (32 cells): 128 x 64.
+  const page = overview(32)
+  t.alike([page.step, page.width, page.height], [32, HYPERBOREA.width / 32, HYPERBOREA.height / 32])
+  t.ok(
+    page.rows.length === page.height && page.rows.every((row) => row.length === page.width),
+    'the page overview is whole'
+  )
+  t.ok(
+    coarse.rows.every((row) => [...row].every((ch) => TILES[ch])),
+    'every character is a tile of the continent'
+  )
+  t.is(coarse.rows[0][0], '~', 'the corner is open sea')
+  // The first road leaves the arrival: its block is drawn as road.
+  t.is(coarse.rows[Math.floor(ARRIVAL.y / 16)][Math.floor(ARRIVAL.x / 16)], ':')
+  // Away from roads, rivers and stamps a sample is the same cell the chunks hold.
+  const continent = new Continent()
+  let same = 0
+  let total = 0
+  for (let by = 4; by < coarse.height - 4; by += 9) {
+    for (let bx = 4; bx < coarse.width - 4; bx += 13) {
+      const ch = coarse.rows[by][bx]
+      if (ch === ':' || ch === '~') continue
+      total++
+      if (continent.charAt(bx * 16 + 8, by * 16 + 8) === ch) same++
+    }
+  }
+  t.ok(total > 100, `${total} samples`)
+  t.ok(same >= total * 0.97, `${same} of ${total} samples match the chunks`)
+})
+
+test('chapter zero: the page map shows hyperborea and clears its fog as the hero walks', (t) => {
+  const estado = require('../scripts/tripo-estado.js')
+  const atlasPage = require('../scripts/tripo-atlas.mjs')
+  const game = new Runa({ presence: false })
+  startGame(game)
+  game.field = null
+  chapterZero.startChapterZero(game)
+  const first = estado.live(game).atlas
+  t.is(first.region, 'hyperborea')
+  t.ok(first.fog && first.fog.code, 'the continent has a fog to draw')
+  const block = first.discovered.blocks.hyperborea
+  t.is(block, 32)
+  const at = estado.live(game).location
+  const seen = (code, x, y) =>
+    atlasPage.fogSeen(atlasPage.decodeFog(code), Math.floor(x / block), Math.floor(y / block))
+  t.ok(seen(first.fog.code, at.x, at.y), 'the arrival is clear')
+  t.absent(seen(first.fog.code, at.x, at.y - 160), 'the north is dark')
+  t.is(
+    first.waystones.filter((stone) => stone.region === 'hyperborea').length,
+    6,
+    'the six stones of the continent'
+  )
+  t.ok(
+    first.exits.some((exit) => exit.to === 'babel-1'),
+    'the door of Babel is on the map'
+  )
+  t.ok(
+    first.exits.some((exit) => exit.to === 'boss'),
+    'and so is the arrival portal'
+  )
+  // Up the road towards the tower: a step there opens the fog around it.
+  const revision = first.discovered.revision
+  t.absent(seen(first.fog.code, 1931, 1120), 'the road to the tower starts dark')
+  game.field.player.x = 1930
+  game.field.player.y = 1120
+  game.move(1, 0)
+  const after = estado.live(game).atlas
+  t.ok(after.discovered.revision > revision, 'the atlas changed')
+  const now = estado.live(game).location
+  t.alike([now.x, now.y], [1931, 1120], 'the hero is on the road')
+  t.ok(seen(after.fog.code, now.x, now.y), 'where the hero stands is clear now')
+  t.ok(seen(after.fog.code, ARRIVAL.x, ARRIVAL.y), 'and the arrival stays clear')
+})
+
+test('chapter zero: the atlas picture of a large map and its detail window', (t) => {
+  const atlasPage = require('../scripts/tripo-atlas.mjs')
+  const { pictureOf, detailWindow, tileColor, DETAIL } = atlasPage
+  // A map with rows is drawn cell by cell, as before.
+  const small = pictureOf({ rows: ['ab'], tiles: { a: { id: 'grass' } } })
+  t.is(small.step, 1)
+  t.alike(small.rows, ['ab'])
+  t.is(small.detail, null)
+  // Hyperborea brings its picture instead of rows.
+  const rows = ['~:', '.,']
+  const detail = () => ['..']
+  const big = pictureOf({
+    rows: [],
+    picture: { tiles: TILES, whole: () => ({ step: 16, rows }), detail, always: ['babel-1'] }
+  })
+  t.is(big.step, 16)
+  t.is(big.rows, rows)
+  t.is(big.detail, detail)
+  t.alike(big.always, ['babel-1'])
+  t.is(pictureOf({ rows: [] }), null, 'no rows and no picture: nothing to draw')
+  t.is(pictureOf({ rows: [], picture: { whole: () => ({ rows: [] }) } }), null)
+  t.is(pictureOf(null), null)
+
+  // Every tile of the continent and of Babel has its own colour on the map.
+  const fallback = [tileColor({ id: 'x', solid: false }), tileColor({ id: 'x', solid: true })]
+  for (const tile of Object.values(TILES)) {
+    if (tile.id.startsWith('door.')) continue
+    t.absent(fallback.includes(tileColor(tile)), `${tile.id} has a colour`)
+  }
+  for (const id of ['floor', 'garden', 'plank', 'lava']) {
+    t.absent(fallback.includes(tileColor({ id })), `${id} has a colour`)
+  }
+
+  // The window centres on the hero and stays while the hero is a quarter in.
+  const size = { width: HYPERBOREA.width, height: HYPERBOREA.height }
+  const win = detailWindow({ x: 1700, y: 1262 }, null, size)
+  t.alike(win, { x: 1700 - DETAIL.w / 2, y: 1262 - DETAIL.h / 2, w: DETAIL.w, h: DETAIL.h })
+  t.is(detailWindow({ x: 1700 + 60, y: 1262 - 30 }, win, size), win, 'a few steps: same window')
+  const moved = detailWindow({ x: 1700 + 70, y: 1262 }, win, size)
+  t.not(moved, win, 'near the east edge: a new window')
+  t.is(moved.x, 1770 - DETAIL.w / 2, 'centred on the hero again')
+  // Against the edge of the map it is clamped and does not chase the hero.
+  const corner = detailWindow({ x: 3, y: 2 }, null, size)
+  t.alike([corner.x, corner.y], [0, 0])
+  t.is(detailWindow({ x: 0, y: 0 }, corner, size), corner)
+  // A map smaller than the window fits whole.
+  t.alike(detailWindow({ x: 5, y: 5 }, null, { width: 40, height: 20 }), {
+    x: 0,
+    y: 0,
+    w: 40,
+    h: 20
+  })
+
+  // The fog of the meadow keeps one pixel per block; Hyperborea's coarse blocks
+  // get four, so the soft edge does not dim the next block whole.
+  t.is(atlasPage.fogScale(discovery.BLOCK), 1)
+  t.is(atlasPage.fogScale(discovery.blockOf('hyperborea')), 4)
+  t.is(atlasPage.fogScale(undefined), 1)
+})

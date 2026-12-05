@@ -11,15 +11,17 @@
 //    zoom) y una leyenda; la pestana Reino pone cada region en su lugar, con las
 //    lineas de los portones de verdad, el camino al objetivo y cuantos jugadores
 //    de la sala hay en cada una.
-//  - Niebla y piedras de viaje: lo que no se exploro de la pradera, la cripta y
-//    los campamentos queda oscuro en el minimapa y en las dos pestanas, y cada
-//    piedra de viaje se marca encendida (descubierta) o apagada. Tocar una
-//    descubierta ofrece Viajar; E parado en una piedra abre lo mismo (el juego
-//    abre su lista, overlay 'travel', y la pagina la muestra aca).
+//  - Niebla y piedras de viaje: lo que no se exploro de la pradera, la cripta,
+//    los campamentos e Hiperborea queda oscuro en el minimapa y en las dos
+//    pestanas, y cada piedra de viaje se marca encendida (descubierta) o
+//    apagada. Tocar una descubierta ofrece Viajar; E parado en una piedra abre
+//    lo mismo (el juego abre su lista, overlay 'travel', y la pagina la muestra
+//    aca; en Hiperborea, que no tiene caja en el Reino, en la pestana Region).
 //
 // Todo sale del estado del juego (tripo-estado.js atlasOf: la region, los
 // portones, el objetivo y el camino) y de los datos del mapa 3D en pantalla
-// (rows y tiles). Aca no se decide nada del juego: solo se dibuja.
+// (rows y tiles, o data.picture en Hiperborea y los pisos de babel, que no
+// traen filas). Aca no se decide nada del juego: solo se dibuja.
 //
 // Sin three.js ni el juego: .mjs para que las pruebas lo carguen en Bare.
 
@@ -61,7 +63,28 @@ const COLORS = {
   tomb: '#4e4a44',
   throne: '#f2c94a',
   'stairs.up': '#e8d080',
-  'stairs.down': '#e8d080'
+  'stairs.down': '#e8d080',
+  // Hiperborea (lib/chapter-zero/continent.js TILES): la nieve, el musgo y la
+  // tundra como en la vista 3D, la torre de babel en ladrillo y lo que brilla
+  // (las piedras de paso y el portal) en el celeste de las piedras de viaje.
+  snow: '#dfe6ea',
+  moss: '#8e9b86',
+  tundra: '#9c9a6e',
+  ice: '#a9cfe2',
+  column: '#4a4f55',
+  brick: '#8a6d48',
+  ramp: '#8a6d48',
+  ledge: '#6f5a40',
+  terrace: '#a08860',
+  shrine: '#9fd8ff',
+  statue: '#bfd6e4',
+  waystone: '#6fe3ff',
+  portal: '#6fe3ff',
+  // Los pisos de babel (hiperborea-3d.js BABEL_TILES).
+  floor: '#b79a6c',
+  garden: '#6f8a45',
+  plank: '#6b4a2e',
+  lava: '#c8501e'
 }
 
 // El suelo de NOX en los tonos nocturnos de tripo-terreno.js; caminos,
@@ -127,6 +150,82 @@ export function decodeFog(code) {
   }
   if (!cols || !rows || bits.length < size) return null
   return { cols, rows, bits: bits.subarray(0, size) }
+}
+
+// --- Los mapas grandes ----------------------------------------------------------
+//
+// Hiperborea mide 4096 x 2048 celdas y nunca esta entera en memoria: el mapa la
+// dibuja con un dibujo grueso del continente (un caracter cada 32 x 32 celdas,
+// como los bloques de su niebla: continent.js overview, que cada 16 tarda
+// demasiado en un telefono) y, encima, una ventana de detalle alrededor del heroe
+// sacada de los mismos trozos que camina el juego. La ventana se rearma solo
+// cuando el heroe se acerca a su borde.
+
+// La ventana de detalle, en celdas. El heroe se puede alejar de su centro hasta
+// quedar a un cuarto de un borde (64 columnas y 32 filas, mas que el radio del
+// minimapa) antes de rearmarla.
+export const DETAIL = { w: 256, h: 128 }
+
+/**
+ * La ventana de detalle para el heroe en la celda at: la de ahora (win) si el
+ * heroe sigue a un cuarto o mas de cada borde, o una nueva centrada en el,
+ * dentro del mapa de width x height celdas.
+ * @param {{x: number, y: number}} at
+ * @param {{x: number, y: number, w: number, h: number}|null} win
+ * @param {{width: number, height: number, w?: number, h?: number}} size
+ */
+export function detailWindow(at, win, { width, height, w = DETAIL.w, h = DETAIL.h }) {
+  const ww = Math.max(1, Math.min(w, width))
+  const hh = Math.max(1, Math.min(h, height))
+  const x = Math.floor(Number(at && at.x) || 0)
+  const y = Math.floor(Number(at && at.y) || 0)
+  if (win && win.w === ww && win.h === hh) {
+    // Contra el borde del mapa la ventana no se puede correr mas: alcanza.
+    const left = x - win.x >= ww / 4 || win.x === 0
+    const right = win.x + ww - x >= ww / 4 || win.x + ww >= width
+    const top = y - win.y >= hh / 4 || win.y === 0
+    const bottom = win.y + hh - y >= hh / 4 || win.y + hh >= height
+    if (left && right && top && bottom) return win
+  }
+  const clamp = (n, hi) => Math.max(0, Math.min(hi, n))
+  return {
+    x: clamp(Math.round(x - ww / 2), width - ww),
+    y: clamp(Math.round(y - hh / 2), height - hh),
+    w: ww,
+    h: hh
+  }
+}
+
+/**
+ * Lo que se dibuja de fondo de un mapa: sus filas si las trae (un caracter por
+ * celda), o el dibujo de data.picture (Hiperborea y los pisos de babel, que la
+ * pagina no recibe en filas). null si no hay nada que dibujar.
+ * @returns {{step: number, rows: string[], tiles: object, detail: Function|null, always: string[]}|null}
+ */
+export function pictureOf(data) {
+  if (!data) return null
+  if (Array.isArray(data.rows) && data.rows.length) {
+    return { step: 1, rows: data.rows, tiles: data.tiles || {}, detail: null, always: [] }
+  }
+  const own = data.picture
+  const whole = own && typeof own.whole === 'function' ? own.whole() : null
+  if (!whole || !Array.isArray(whole.rows) || !whole.rows.length) return null
+  return {
+    step: Math.max(1, Math.floor(Number(whole.step) || 1)),
+    rows: whole.rows,
+    tiles: own.tiles || {},
+    detail: typeof own.detail === 'function' ? own.detail : null,
+    always: Array.isArray(own.always) ? own.always : []
+  }
+}
+
+/**
+ * Cuantos pixeles de lado lleva cada bloque de niebla en su lienzo: uno en la
+ * pradera (bloques de 4 celdas); en Hiperborea (32) cuatro, asi el borde
+ * suavizado mide unas 8 celdas y no medio minimapa.
+ */
+export function fogScale(block) {
+  return Math.max(1, Math.min(8, Math.round((Number(block) || 1) / 8)))
 }
 
 /** Si el bloque (bx, by) de una niebla decodificada ya se vio. */
@@ -273,6 +372,8 @@ const MARK = {
 
 // Lo oscura que queda la niebla sobre lo que no se exploro (0 a 1).
 const FOG_ALPHA = 0.88
+// Cuanto mas cerca que entero empieza el mapa grande de un continente.
+const BIG_ZOOM = 8
 // El radio en px donde un toque elige una piedra: 44 px de diametro.
 const HIT_PX = 22
 
@@ -574,29 +675,35 @@ export function createAtlas(ctx) {
     const b = blockOf()
     return fogSeen(fog, Math.floor(x / b), Math.floor(y / b))
   }
-  // Un lienzo de cols x rows pixeles: oscuro donde no se exploro. Se agranda con
-  // suavizado, asi el borde de la niebla no queda en escalera.
+  // Un lienzo de cols x rows bloques, up x up pixeles cada uno: oscuro donde no
+  // se exploro. Se agranda con suavizado, asi el borde de la niebla no queda en
+  // escalera; con bloques grandes (fogScale) el suavizado no pasa de un pixel y
+  // no apaga el bloque entero de al lado.
   const layers = new Map()
-  function fogLayer(code, cols, rows) {
-    const key = cols + 'x' + rows + ':' + code
+  function fogLayer(code, cols, rows, up = 1) {
+    const key = cols + 'x' + rows + 'x' + up + ':' + code
     let layer = layers.get(key)
     if (layer) return layer
     if (layers.size > 8) layers.clear()
     const fog = decodeFog(code) || NO_FOG
     layer = document.createElement('canvas')
-    layer.width = cols
-    layer.height = rows
+    layer.width = cols * up
+    layer.height = rows * up
     const g = layer.getContext('2d')
-    const img = g.createImageData(cols, rows)
+    const img = g.createImageData(layer.width, layer.height)
     const dark = parseInt(MARK.fog.slice(1), 16)
     for (let by = 0; by < rows; by++) {
       for (let bx = 0; bx < cols; bx++) {
         if (fogSeen(fog, bx, by)) continue
-        const i = (by * cols + bx) * 4
-        img.data[i] = (dark >> 16) & 255
-        img.data[i + 1] = (dark >> 8) & 255
-        img.data[i + 2] = dark & 255
-        img.data[i + 3] = Math.round(255 * FOG_ALPHA)
+        for (let py = by * up; py < (by + 1) * up; py++) {
+          for (let px = bx * up; px < (bx + 1) * up; px++) {
+            const i = (py * layer.width + px) * 4
+            img.data[i] = (dark >> 16) & 255
+            img.data[i + 1] = (dark >> 8) & 255
+            img.data[i + 2] = dark & 255
+            img.data[i + 3] = Math.round(255 * FOG_ALPHA)
+          }
+        }
       }
     }
     g.putImageData(img, 0, 0)
@@ -613,7 +720,7 @@ export function createAtlas(ctx) {
     g.save()
     g.imageSmoothingEnabled = true
     g.drawImage(
-      fogLayer(info.code || '', cols, rows),
+      fogLayer(info.code || '', cols, rows, fogScale(b)),
       x0,
       y0,
       cols * b * g0.sx * scale,
@@ -628,30 +735,40 @@ export function createAtlas(ctx) {
   const stoneById = (id) => waystones().find((stone) => stone.id === id) || null
   const canTravel = () => typeof ctx.travel === 'function'
 
-  // La capa de fondo: un pixel por celda, una vez por mapa.
-  function baseLayer(d) {
-    if (baseFor === d && base) return base
-    const c = document.createElement('canvas')
-    c.width = d.width
-    c.height = d.height
-    const g = c.getContext('2d')
-    const img = g.createImageData(d.width, d.height)
-    const cache = new Map()
-    const rgb = (hex) => {
-      let v = cache.get(hex)
-      if (!v) {
-        const n = parseInt(hex.slice(1), 16)
-        v = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-        cache.set(hex, v)
-      }
-      return v
+  // El dibujo del mapa en pantalla (pictureOf), armado una vez por mapa.
+  let picture = null
+  let pictureFor = null
+  function pictureNow(d) {
+    if (pictureFor !== d) {
+      picture = pictureOf(d)
+      pictureFor = d
     }
-    for (let y = 0; y < d.height; y++) {
-      const row = d.rows[y] || ''
-      for (let x = 0; x < d.width; x++) {
+    return picture
+  }
+
+  // Un lienzo de width x height pixeles con el color de cada caracter de rows.
+  const rgbCache = new Map()
+  const rgb = (hex) => {
+    let v = rgbCache.get(hex)
+    if (!v) {
+      const n = parseInt(hex.slice(1), 16)
+      v = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+      rgbCache.set(hex, v)
+    }
+    return v
+  }
+  function paintRows(rows, tiles, d, width, height) {
+    const c = document.createElement('canvas')
+    c.width = Math.max(1, width)
+    c.height = Math.max(1, height)
+    const g = c.getContext('2d')
+    const img = g.createImageData(c.width, c.height)
+    for (let y = 0; y < height; y++) {
+      const row = rows[y] || ''
+      for (let x = 0; x < width; x++) {
         const ch = row[x]
-        const [r, gg, b] = rgb(tileColor(d.tiles[ch], ch, d.kind, d.id))
-        const i = (y * d.width + x) * 4
+        const [r, gg, b] = rgb(tileColor(tiles[ch], ch, d.kind, d.id))
+        const i = (y * c.width + x) * 4
         img.data[i] = r
         img.data[i + 1] = gg
         img.data[i + 2] = b
@@ -659,9 +776,52 @@ export function createAtlas(ctx) {
       }
     }
     g.putImageData(img, 0, 0)
-    base = c
-    baseFor = d
     return c
+  }
+
+  // La capa de fondo: un pixel por caracter del dibujo (una celda, o un bloque
+  // de celdas en un mapa grande), una vez por mapa.
+  function baseLayer(d) {
+    if (baseFor === d && base) return base
+    const p = pictureNow(d)
+    base = paintRows(p.rows, p.tiles, d, p.rows[0].length, p.rows.length)
+    baseFor = d
+    return base
+  }
+  // El fondo entero, con la celda (0, 0) en (x0, y0) y scale px por metro.
+  function drawBase(g, d, g0, x0, y0, scale) {
+    const p = pictureNow(d)
+    const layer = baseLayer(d)
+    g.drawImage(
+      layer,
+      x0,
+      y0,
+      layer.width * p.step * g0.sx * scale,
+      layer.height * p.step * g0.sz * scale
+    )
+    drawDetail(g, d, g0, x0, y0, scale)
+  }
+
+  // La ventana de detalle de un mapa grande (detailWindow) alrededor del heroe.
+  let detail = null
+  let detailWin = null
+  let detailFor = null
+  function drawDetail(g, d, g0, x0, y0, scale) {
+    const p = pictureNow(d)
+    if (!p || !p.detail || !st || !st.location) return
+    const win = detailWindow(st.location, detailFor === d ? detailWin : null, d)
+    if (win !== detailWin || detailFor !== d || !detail) {
+      detail = paintRows(p.detail(win.x, win.y, win.w, win.h), p.tiles, d, win.w, win.h)
+      detailWin = win
+      detailFor = d
+    }
+    g.drawImage(
+      detail,
+      x0 + win.x * g0.sx * scale,
+      y0 + win.y * g0.sz * scale,
+      win.w * g0.sx * scale,
+      win.h * g0.sz * scale
+    )
   }
 
   function fit(c, cssW, cssH) {
@@ -805,10 +965,27 @@ export function createAtlas(ctx) {
       g.setLineDash([])
     }
     const campOf = (id) => atlas.camps.find((c) => 'camp:' + c.id === id)
+    // Los nombres ya escritos: uno que pisaria a otro (el portal del arribo y su
+    // piedra estan pegados) baja una linea.
+    const taken = []
+    const label = (text, x, y) => {
+      const w = g.measureText(text).width
+      const h = 12 * scale
+      let at = y
+      while (taken.some((b) => x < b[2] && x + w > b[0] && at - h < b[3] && at + 3 > b[1])) {
+        at += h + 2
+      }
+      taken.push([x, at - h, x + w, at + 3])
+      g.strokeText(text, x, at)
+      g.fillText(text, x, at)
+    }
+    const p = pictureNow(d)
+    const always = (p && p.always) || []
     for (const exit of atlas.exits) {
       const next = aim && !aim.goal && aim.x === exit.x && aim.y === exit.y
-      // Bajo la niebla no se ve el porton, salvo el proximo del camino.
-      if (!next && !seen(exit.x, exit.y)) continue
+      // Bajo la niebla no se ve el porton, salvo el proximo del camino y los que
+      // se ven de todas partes (la torre de babel en Hiperborea).
+      if (!next && !seen(exit.x, exit.y) && !always.includes(exit.to)) continue
       const [x, y] = place(exit.x, exit.y)
       const camp = exit.to.startsWith('camp:') ? campOf(exit.to) : null
       if (camp) tent(g, x, y, 5 * scale, camp.cleared ? MARK.cleared : MARK.camp)
@@ -819,8 +996,7 @@ export function createAtlas(ctx) {
         g.strokeStyle = 'rgba(0,0,0,.85)'
         g.lineWidth = 3
         const text = (camp ? '' : '→ ') + named(exit.to)
-        g.strokeText(text, x + 8 * scale, y + 4 * scale)
-        g.fillText(text, x + 8 * scale, y + 4 * scale)
+        label(text, x + 8 * scale, y + 4 * scale)
       }
     }
     for (const shop of d.shops || []) {
@@ -845,8 +1021,7 @@ export function createAtlas(ctx) {
         g.fillStyle = '#d8faff'
         g.strokeStyle = 'rgba(0,0,0,.85)'
         g.lineWidth = 3
-        g.strokeText(tr(stone.name), x + 9 * scale, y - 6 * scale)
-        g.fillText(tr(stone.name), x + 9 * scale, y - 6 * scale)
+        label(tr(stone.name), x + 9 * scale, y - 6 * scale)
       }
     }
     if (st.boss && !st.boss.defeated) {
@@ -916,13 +1091,7 @@ export function createAtlas(ctx) {
     g.translate(-hero.x, -hero.z)
     g.imageSmoothingEnabled = false
     g.globalAlpha = 0.92
-    g.drawImage(
-      baseLayer(data),
-      g0.ox - g0.sx / 2,
-      g0.oz - g0.sz / 2,
-      data.width * g0.sx,
-      data.height * g0.sz
-    )
+    drawBase(g, data, g0, g0.ox - g0.sx / 2, g0.oz - g0.sz / 2, 1)
     g.globalAlpha = 1
     drawFog(g, data, g0, g0.ox - g0.sx / 2, g0.oz - g0.sz / 2, 1)
     g.restore()
@@ -984,6 +1153,13 @@ export function createAtlas(ctx) {
     const W = data.width * g0.sx
     const H = data.height * g0.sz
     const fitK = Math.min(cssW / W, cssH / H) * 0.94
+    const p = pictureNow(data)
+    if (!cam && p && p.step > 1 && st && st.location) {
+      // Un mapa grande (Hiperborea): entero se veria una mancha; empieza
+      // acercado sobre el heroe y se aleja con la rueda o el pellizco.
+      const [hx, hz] = cellToWorld(g0, st.location.x, st.location.y)
+      cam = { cx: hx, cz: hz, k: fitK * BIG_ZOOM }
+    }
     if (!cam) {
       cam = { cx: g0.ox - g0.sx / 2 + W / 2, cz: g0.oz - g0.sz / 2 + H / 2, k: fitK }
     }
@@ -1014,7 +1190,7 @@ export function createAtlas(ctx) {
     })
     const [x0, y0] = tf.project(g0.ox - g0.sx / 2, g0.oz - g0.sz / 2)
     g.imageSmoothingEnabled = false
-    g.drawImage(baseLayer(data), x0, y0, data.width * g0.sx * cam.k, data.height * g0.sz * cam.k)
+    drawBase(g, data, g0, x0, y0, cam.k)
     drawFog(g, data, g0, x0, y0, cam.k)
     g.strokeStyle = '#3a3a36'
     g.lineWidth = 1
@@ -1567,22 +1743,31 @@ export function createAtlas(ctx) {
       state &&
       state.atlas &&
       state.atlas.region === mapData.id &&
-      mapData.rows &&
-      // Hiperborea no trae filas: es un continente por partes, sin minimapa.
-      mapData.rows.length
+      // Hiperborea y los pisos de babel no traen filas: traen su dibujo
+      // (data.picture, de hiperborea-3d.js atlasPicture).
+      ((mapData.rows && mapData.rows.length) || mapData.picture)
         ? mapData
         : null
+    // Un dibujo que no se pudo armar: sin minimapa, como un mapa sin filas.
+    if (data && !pictureNow(data)) data = null
     if (data !== shown) {
       shown = data
       base = null
       baseFor = null
+      detail = null
+      detailWin = null
+      detailFor = null
       miniKey = ''
       cam = null
     }
     // La lista de piedras del juego (E en una piedra, o M en la pantalla de
     // texto) se muestra aca, en la pestana Reino.
     const travel = state && state.atlas && state.atlas.travel
-    if (travel && travel.open && canTravel() && !state.duel && !opened) open('kingdom', true)
+    // Una region sin caja en la pestana Reino (Hiperborea) la muestra en la suya.
+    if (travel && travel.open && canTravel() && !state.duel && !opened) {
+      const camps = state.atlas.camps || []
+      open(kingdomBox(state.atlas.region, camps) || !data ? 'kingdom' : 'region', true)
+    }
     const showMini = !!data && !hidden && !opened
     if (mini.hidden === showMini) {
       mini.hidden = !showMini
