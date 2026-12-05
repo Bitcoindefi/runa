@@ -384,7 +384,12 @@ function actorLayer(group, toWorld, text, extras = {}) {
           if (spec) {
             const pending = entry
             loadModel(extras, spec[0], spec[1], spec[2]).then((model) => {
-              if (!model || pending.gone) return
+              if (!model) return
+              if (pending.gone) {
+                // It left while loading: its copy's bones are freed all the same.
+                if (extras.dropRig) extras.dropRig(model.rigged)
+                return
+              }
               pending.body.visible = false
               pending.body = model.object
               pending.anim = animator(model, extras)
