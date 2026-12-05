@@ -3,12 +3,10 @@ const voces = require('../scripts/tripo-voces.mjs')
 const efectos = require('../scripts/voces-efectos.mjs')
 const sonido = require('../scripts/tripo-sonido.mjs')
 const CONTENT = require('../lib/content.js')
-// Los monstruos del Capitulo Cero todavia no tienen voz: se dejan afuera hasta
-// que scripts/tripo-voces.mjs les escriba la suya.
-const { FOES: CHAPTER_ZERO } = require('../lib/chapter-zero/foes.js')
-const foes = Object.fromEntries(
-  Object.entries(CONTENT.foes).filter(([id]) => !Object.hasOwn(CHAPTER_ZERO, id))
-)
+// Los monstruos del Capitulo Cero se suman a la tabla al cargar: tambien hablan.
+const { FOES: CHAPTER_ZERO, GUARDIANS } = require('../lib/chapter-zero/foes.js')
+const MANIFEST = require('../assets/voces/manifest.json')
+const foes = CONTENT.foes
 
 const DASHES = new RegExp('[\u2013\u2014]')
 
@@ -168,6 +166,52 @@ test('voces: el manifiesto se valida y da el mp3 de cada frase', (t) => {
     'un idioma que no esta'
   )
   t.ok(voces.validateManifest(null).length > 0, 'nada no es un manifiesto')
+})
+
+test('voces: las criaturas y los guardianes del Capitulo Cero hablan como los del campo', (t) => {
+  const ids = Object.keys(CHAPTER_ZERO)
+  t.is(ids.length, 12, 'cinco criaturas y siete guardianes')
+  t.is(GUARDIANS.length, 7)
+  for (const id of ids) {
+    t.ok(voces.MONSTERS[id], `${id}: tiene voz`)
+    t.alike(voces.eventsOf(id), voces.EVENTS, `${id}: los eventos de la pelea del campo`)
+    for (const event of voces.EVENTS) {
+      for (const lang of voces.LANGS) {
+        const lines = voces.linesOf(id, event, lang)
+        t.ok(lines.length >= 3, `${id}/${lang}/${event}: frases`)
+      }
+    }
+    const picker = voces.createPicker({ seed: 5, chance: {} })
+    let time = 0
+    for (const event of voces.EVENTS) {
+      for (const lang of voces.LANGS) {
+        const line = picker.pick(id, event, (time += 4), lang)
+        if (!line || line.text !== voces.linesOf(id, event, lang)[line.index]) {
+          t.fail(`${id}/${lang}/${event}: el que elige no dijo una frase suya`)
+        }
+      }
+    }
+  }
+  // Los guardianes pesan: voces lentas y estables, como el Coloso.
+  for (const guardian of GUARDIANS) {
+    const voice = voces.MONSTERS[guardian.id].voice
+    t.ok(voice.speed <= 1 && voice.stability >= 0.45, `${guardian.id}: voz con peso`)
+  }
+})
+
+test('voces: el manifiesto de assets/voces es valido y sus mp3 dicen el texto de ahora', (t) => {
+  t.alike(voces.validateManifest(MANIFEST), [], 'manifiesto bien formado')
+  // Lo que el manifiesto anota para el Capitulo Cero dice exactamente su frase:
+  // si no, la pagina pondria el globo sin voz.
+  for (const line of voces.allLines()) {
+    if (!Object.hasOwn(CHAPTER_ZERO, line.monster)) continue
+    const entry = MANIFEST.monsters[line.monster]
+    const list = entry && entry.lines[line.lang] && entry.lines[line.lang][line.event]
+    const item = Array.isArray(list) ? list[line.index] : null
+    if (item && item.text !== line.text) t.fail(`${line.file}: texto viejo en el manifiesto`)
+    if (item) t.is(voces.audioFor(MANIFEST, line), line.file)
+  }
+  t.pass('el Capitulo Cero en el manifiesto')
 })
 
 test('voces: solo el mosquito pasa por un efecto y el modulo lo conoce', (t) => {
