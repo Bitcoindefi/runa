@@ -8,6 +8,7 @@
 // kingdom draws Hyperborea too, one 64 x 64 m tile at a time.
 import * as THREE from 'three'
 import { buildWorld, CX, CZ, label } from './mundo.js'
+import { clipRoles } from './combate.js'
 
 // Cells per 3D tile and how many tiles stay built around the hero.
 const TILE_W = 128
@@ -118,10 +119,12 @@ const NPC_KINDS = {
 }
 
 // Chapter Zero's own Tripo models (scripts/chapter-zero/tripo-assets.json):
-// file and height in metres. Each one replaces its stand-in as soon as the GLB
-// is in assets/tripo; rigged ones play their Tripo animations.
+// file, height in metres and, when it is not FACING, the turn that makes it
+// face +z. Each one replaces its stand-in as soon as the GLB is in
+// assets/tripo; rigged ones play their Tripo animations.
 const CREATURE_MODELS = {
-  lobo_boreal: ['lobo-boreal.glb', 1.2],
+  // Tripo's quadruped rig already faces +z.
+  lobo_boreal: ['lobo-boreal.glb', 1.2, 0],
   espectro_de_escarcha: ['fantasma-de-escarcha.glb', 2.2],
   centinela_runico: ['centinela-runico.glb', 2.6],
   albanil_maldito: ['albanil-maldito.glb', 1.9],
@@ -142,7 +145,7 @@ const NPC_MODELS = {
   enhedu: 'npc-enhedu.glb',
   tabni: 'npc-tabni.glb'
 }
-// Tripo models face +x; the figures here face +z.
+// Tripo's humanoid models face +x; the figures here face +z.
 const FACING = -Math.PI / 2
 
 /** Scale a loaded model to a height, centre it and stand it on the ground. */
@@ -171,7 +174,7 @@ function available(extras, file) {
  * One instance of a model, rigged when the page can load rigs: a holder turned
  * to face +z, and the animation clips that came with it.
  */
-function loadModel(extras, file, height) {
+function loadModel(extras, file, height, facing = FACING) {
   if (!available(extras, file)) return Promise.resolve(null)
   const load = extras.rig
     ? extras.rig(file)
@@ -183,7 +186,7 @@ function loadModel(extras, file, height) {
       if (!loaded || !loaded.object) return null
       const holder = new THREE.Group()
       const turn = new THREE.Group()
-      turn.rotation.y = FACING
+      turn.rotation.y = facing
       turn.add(loaded.object)
       holder.add(turn)
       fit(holder, height)
@@ -194,23 +197,35 @@ function loadModel(extras, file, height) {
     .catch(() => null)
 }
 
-/** Plays idle, walk or attack from whatever clips Tripo's retarget produced. */
-function animator(model) {
+/**
+ * Plays idle, walk or attack from whatever clips Tripo's retarget produced,
+ * mapped by combate.js clipRoles: the boreal wolf only has
+ * 'preset:quadruped:walk', which then also serves as a slow idle.
+ */
+function animator(model, extras = {}) {
   if (!model || !model.clips.length) return null
   const mixer = new THREE.AnimationMixer(model.rigged)
-  const find = (pattern) => model.clips.find((clip) => pattern.test(clip.name))
+  const roles = clipRoles(model.clips)
   const clips = {
-    idle: find(/idle|stand|wait/i) || model.clips[0],
-    walk: find(/walk|march|run/i),
-    attack: find(/slash|attack|shoot|hit/i)
+    idle: model.clips[roles.idle],
+    walk: model.clips[roles.walk],
+    attack: model.clips[roles.attack]
   }
   let current = null
+  let playing = null
   return {
     play(state) {
+      if (state === playing) return
       const clip = clips[state] || clips.idle
-      if (!clip || clip === current) return
+      if (!clip) return
+      playing = state
+      const speed = state === 'idle' ? roles.idleSpeed : 1
       const next = mixer.clipAction(clip)
-      next.reset().setEffectiveWeight(1).fadeIn(0.2).play()
+      if (clip === current) {
+        next.setEffectiveTimeScale(speed)
+        return
+      }
+      next.reset().setEffectiveTimeScale(speed).setEffectiveWeight(1).fadeIn(0.2).play()
       if (current) mixer.clipAction(current).fadeOut(0.2)
       current = clip
     },
@@ -219,6 +234,9 @@ function animator(model) {
     },
     stop() {
       mixer.stopAllAction()
+      mixer.uncacheRoot(model.rigged)
+      // The bones of this copy; geometry and textures stay in the GLB cache.
+      if (extras.dropRig) extras.dropRig(model.rigged)
     }
   }
 }
@@ -237,7 +255,7 @@ function npcLayer(group, toWorld, text, extras, list) {
       tag.position.set(0, 2.4, 0)
       model.object.add(tag)
       group.add(model.object)
-      const anim = animator(model)
+      const anim = animator(model, extras)
       if (anim) anim.play('idle')
       shown.push({ model, anim })
     })
@@ -365,11 +383,18 @@ function actorLayer(group, toWorld, text, extras = {}) {
           const spec = CREATURE_MODELS[actor.kind]
           if (spec) {
             const pending = entry
-            loadModel(extras, spec[0], spec[1]).then((model) => {
-              if (!model || pending.gone) return
+            loadModel(extras, spec[0], spec[1], spec[2]).then((model) => {
+              if (!model) return
+              if (pending.gone) {
+                // It left while loading: its copy's bones are freed all the same.
+                if (extras.dropRig) extras.dropRig(model.rigged)
+                return
+              }
               pending.body.visible = false
               pending.body = model.object
-              pending.anim = animator(model)
+              pending.anim = animator(model, extras)
+              // Without a skeleton (the frost wraith, the echo) it floats a little.
+              pending.floaty = !pending.anim
               pending.root.add(model.object)
             })
           }
@@ -395,7 +420,8 @@ function actorLayer(group, toWorld, text, extras = {}) {
         if (Math.abs(dx) + Math.abs(dz) > 0.01) entry.root.rotation.y = Math.atan2(dx, dz)
         from.x += dx * 0.18
         from.z += dz * 0.18
-        const hover = actor.flying ? 0.35 + Math.sin(time * 2.4 + from.x) * 0.15 : 0
+        let hover = actor.flying ? 0.35 + Math.sin(time * 2.4 + from.x) * 0.15 : 0
+        if (entry.floaty && !actor.flying) hover = 0.12 + Math.sin(time * 1.7 + from.x) * 0.08
         entry.body.position.y = hover
         if (actor.fighting) {
           entry.mat.emissive.copy(red)
@@ -923,6 +949,49 @@ function translateFloorCell(ch) {
   }
 }
 
+// --- The page's minimap and map ---------------------------------------------
+
+/**
+ * What the page's minimap and map (tripo-atlas.mjs pictureOf) draw for a
+ * Chapter Zero place, whose 3D data carries no rows.
+ *
+ * Hyperborea: the whole continent sampled every 32 cells, the size of its
+ * fog blocks (continent.js
+ * overview, built on the first look and kept), the cells around the hero from
+ * the same chunks the 3D tiles use, and the door of Babel always on the map:
+ * the tower is seen from anywhere. A floor of Babel: its plan, whole.
+ *
+ * @param {object} juego - the bundled game module (scripts/tripo-juego.js)
+ * @param {string} id - 'hyperborea' or 'babel-N'
+ * @returns {object|null} data.picture for the atlas
+ */
+export function atlasPicture(juego, id) {
+  const cz = juego && juego.chapterZero
+  if (!cz) return null
+  if (id === 'hyperborea') {
+    if (typeof cz.overview !== 'function') return null
+    return {
+      tiles: cz.TILES,
+      whole: () => cz.overview(32),
+      detail: (x0, y0, w, h) => cz.continent.region(x0, y0, w, h),
+      always: ['babel-1']
+    }
+  }
+  const floor = /^babel-(\d+)$/.exec(String(id || ''))
+  if (!floor) return null
+  let rows = null
+  return {
+    tiles: BABEL_TILES,
+    whole() {
+      if (!rows) {
+        const plan = cz.floorPlan(Number(floor[1]))
+        rows = plan.rows.map((row) => [...row].map(translateFloorCell).join(''))
+      }
+      return { step: 1, rows }
+    }
+  }
+}
+
 /**
  * One floor of the tower as a 3D map, built whole: the largest is 96 x 36.
  * @param {object} juego
@@ -1009,7 +1078,8 @@ export function buildBabel(juego, floor, opts = {}) {
 // Runa.syncCombat and the mats of each foe are untouched.
 
 // Stand-ins in the crowd's format (pradera.js FOE_MODELS): one merged geometry
-// per kind, built from the same LOOKS as the figures above.
+// per kind, built from the same LOOKS as the figures above, plus the kind's
+// Tripo model (glb) that the crowd draws rigged in their place when it exists.
 const CROWD_STYLE = {
   beast: 'walk',
   humanoid: 'walk',
@@ -1093,12 +1163,19 @@ function crowdModel(PARTS, kind, guardian) {
   }
   const parts = [{ geometry: body.geometry(), motion: 'body', material }]
   if (pivot) parts.push({ geometry: arms.geometry(), motion: 'arms', material, pivot })
+  const spec = CREATURE_MODELS[kind]
   return {
     parts,
     height,
     girth,
     hover,
     scale: look.size,
+    // The Tripo model: the crowd shows it (rigged and animated, one copy per
+    // creature) once the GLB is on the site; until then, or without it (the
+    // guardians still being made), these primitives stand in.
+    glb: spec
+      ? { file: spec[0], height: spec[1], facing: spec[2] === undefined ? FACING : spec[2] }
+      : null,
     style: CROWD_STYLE[look.shape] || 'walk',
     // The name tag: gold for a guardian, as in the hud of the tower.
     color: guardian ? 'yellow' : CROWD_TAG[look.shape] || 'gray'

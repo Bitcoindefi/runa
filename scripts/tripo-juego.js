@@ -556,6 +556,8 @@ module.exports = {
     COLOSSUS: continent.COLOSSUS,
     WAYSTONES: continent.WAYSTONES,
     GUIDES: continent.GUIDES,
+    // El continente entero a grandes rasgos, para el mapa de la pagina (atlas.js).
+    overview: continent.overview,
     floorPlan: babel.floorPlan,
     FLOORS: babel.FLOORS,
     // Adonde lleva el portal del arribo (las ruinas o el reino): la ayuda de la

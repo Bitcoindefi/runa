@@ -91,6 +91,78 @@
       "description": "A fantasy video game monster: An ancient stone guardian woken by a cracked rune: speaks like a landslide. Voice: male, ancient, timeless; huge, extremely deep, rumbling like an earthquake, booming; neutral accent; very slow, heavy pauses. Clear diction, studio quality, no background noise.",
       "source": "design",
       "model": "eleven_multilingual_ttv_v2"
+    },
+    "lobo_boreal": {
+      "voice_id": "SOYHLrjzK2X1ezoPC6cr",
+      "name": "ElevenLabs library: Harry",
+      "description": "Premade ElevenLabs library voice chosen for lobo_boreal (the account is at its custom voice limit, so no voice was designed).",
+      "source": "library"
+    },
+    "espectro_de_escarcha": {
+      "voice_id": "pFZP5JQG7iQjIQuC4Bku",
+      "name": "ElevenLabs library: Lily",
+      "description": "Premade ElevenLabs library voice chosen for espectro_de_escarcha (the account is at its custom voice limit, so no voice was designed).",
+      "source": "library"
+    },
+    "centinela_runico": {
+      "voice_id": "onwK4e9ZLuTAKqWW03F9",
+      "name": "ElevenLabs library: Daniel",
+      "description": "Premade ElevenLabs library voice chosen for centinela_runico (the account is at its custom voice limit, so no voice was designed).",
+      "source": "library"
+    },
+    "albanil_maldito": {
+      "voice_id": "iP95p4xoKVk53GoZ742B",
+      "name": "ElevenLabs library: Chris",
+      "description": "Premade ElevenLabs library voice chosen for albanil_maldito (the account is at its custom voice limit, so no voice was designed).",
+      "source": "library"
+    },
+    "eco": {
+      "voice_id": "SAz9YHcvj6GT2YYXdXww",
+      "name": "ElevenLabs library: River",
+      "description": "Premade ElevenLabs library voice chosen for eco (the account is at its custom voice limit, so no voice was designed).",
+      "source": "library"
+    },
+    "capataz_de_ladrillo": {
+      "voice_id": "pNInz6obpgDQGcFmaJgB",
+      "name": "ElevenLabs library: Adam",
+      "description": "Premade ElevenLabs library voice chosen for capataz_de_ladrillo (the account is at its custom voice limit, so no voice was designed).",
+      "source": "library"
+    },
+    "guardiana_del_betun": {
+      "voice_id": "XrExE9yKIg1WjnnlVkGX",
+      "name": "ElevenLabs library: Matilda",
+      "description": "Premade ElevenLabs library voice chosen for guardiana_del_betun (the account is at its custom voice limit, so no voice was designed).",
+      "source": "library"
+    },
+    "heraldo_de_las_lenguas": {
+      "voice_id": "IKne3meq5aSn9XLyUdCD",
+      "name": "ElevenLabs library: Charlie",
+      "description": "Premade ElevenLabs library voice chosen for heraldo_de_las_lenguas (the account is at its custom voice limit, so no voice was designed).",
+      "source": "library"
+    },
+    "jardinero_colgante": {
+      "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+      "name": "ElevenLabs library: George",
+      "description": "Premade ElevenLabs library voice chosen for jardinero_colgante (the account is at its custom voice limit, so no voice was designed).",
+      "source": "library"
+    },
+    "astrologo_caldeo": {
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "name": "ElevenLabs library: Callum",
+      "description": "Premade ElevenLabs library voice chosen for astrologo_caldeo (the account is at its custom voice limit, so no voice was designed).",
+      "source": "library"
+    },
+    "portero_de_bronce": {
+      "voice_id": "nPczCjzI2devNBz1zQrb",
+      "name": "ElevenLabs library: Brian",
+      "description": "Premade ElevenLabs library voice chosen for portero_de_bronce (the account is at its custom voice limit, so no voice was designed).",
+      "source": "library"
+    },
+    "voz_de_todas_las_lenguas": {
+      "voice_id": "pqHfZKP75CvOlQylNhV4",
+      "name": "ElevenLabs library: Bill",
+      "description": "Premade ElevenLabs library voice chosen for voz_de_todas_las_lenguas (the account is at its custom voice limit, so no voice was designed).",
+      "source": "library"
     }
   }
 }
