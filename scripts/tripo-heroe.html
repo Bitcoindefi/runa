@@ -2908,7 +2908,8 @@
             const own = {
               ...extras,
               rig: (file) => (models.has(file) ? loadRig(file) : Promise.resolve(null)),
-              has: (file) => models.has(file)
+              has: (file) => models.has(file),
+              dropRig
             }
             return hyperborea
               ? buildHyperborea(juego, { extras: own, scene, camera, at: lastAt })
@@ -5148,7 +5149,12 @@
         // Lo que dice el monstruo de la pelea (voces-player.js).
         voice: (event, info) => voices.say(info.monster, event, info),
         // Hiperborea y los pisos de babel pelean en 3D como la pradera.
-        places: chapterZeroPlaces()
+        places: chapterZeroPlaces(),
+        // Los monstruos con modelo de Tripo (los del Capitulo Cero) se ven con su
+        // esqueleto: una copia por monstruo, soltada al irse.
+        rig: (file) => (models.has(file) ? loadRig(file) : Promise.resolve(null)),
+        has: (file) => models.has(file),
+        dropRig
       })
       const inventory = createInventory({
         tr: (name) => tr(name),

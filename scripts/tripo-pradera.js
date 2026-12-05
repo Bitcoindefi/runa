@@ -91,7 +91,10 @@ import {
   turnCharges,
   chargeLine,
   chargeAt,
-  barLayout
+  barLayout,
+  clipRoles,
+  figureAction,
+  figureCap
 } from './combate.js'
 
 // Este modulo corre en el navegador; el lint del repo lo revisa como codigo de Node.
@@ -2067,6 +2070,102 @@ const TINT = new THREE.Color()
 const TAG_FULL = 16
 const TAG_HIDE = 2.5
 
+// ---------------------------------------------------------------------------
+// Las figuras con esqueleto: un tipo cuyo modelo trae glb ({ file, height,
+// facing }, como los del Capitulo Cero) se ve con su modelo de Tripo cuando el
+// sitio tiene el GLB. Cada monstruo es una copia propia (ctx.rig, que clona con
+// SkeletonUtils: la geometria y las texturas son las del GLB en cache, los
+// huesos son suyos) con su AnimationMixer: idle cuando espera, walk cuando
+// camina y el ataque cuando pega (tripo-combate.mjs clipRoles). Sin clips (un
+// modelo sin esqueleto) flota un poco. Mientras carga, si el GLB no esta o si
+// ya hay demasiadas (figureCap), va el doble de siempre en su InstancedMesh.
+
+// La medida de cada GLB, sacada de la primera copia: todas son iguales.
+const FIGURE_FIT = new Map()
+// Un archivo que no esta o no cargo: ese monstruo queda con el doble.
+const NO_FIGURE = { missing: true }
+// La camara de este cuadro, para no animar a los que no se ven.
+const VIEW = new THREE.Frustum()
+const VIEW_M = new THREE.Matrix4()
+const FIGURE_SPHERE = new THREE.Sphere()
+// Mas lejos que esto no se anima aunque entre en la vista.
+const FIGURE_FAR = 70
+
+function makeFigure(loaded, spec) {
+  const turn = new THREE.Group()
+  turn.rotation.y = spec.facing || 0
+  turn.add(loaded.object)
+  const size = new THREE.Group()
+  size.add(turn)
+  let fit = FIGURE_FIT.get(spec.file)
+  if (!fit) {
+    size.updateMatrixWorld(true)
+    const box = new THREE.Box3().setFromObject(size)
+    const s = spec.height / Math.max(0.001, box.getSize(V3).y)
+    size.scale.setScalar(s)
+    size.updateMatrixWorld(true)
+    box.setFromObject(size)
+    const mid = box.getCenter(V3)
+    fit = { s, x: -mid.x, y: -box.min.y, z: -mid.z }
+    FIGURE_FIT.set(spec.file, fit)
+  }
+  size.scale.setScalar(fit.s)
+  size.position.set(fit.x, fit.y, fit.z)
+  const object = new THREE.Group()
+  object.add(size)
+  // La caja de una malla con huesos es la de su pose de reposo: se decide aca,
+  // con la esfera del monstruo, si se dibuja.
+  loaded.object.traverse((child) => {
+    if (!child.isMesh) return
+    child.castShadow = true
+    child.frustumCulled = false
+  })
+  const clips = loaded.clips || []
+  const figure = {
+    object,
+    rigged: loaded.object,
+    height: spec.height,
+    mixer: null,
+    actions: null,
+    idleSpeed: 1,
+    attackFor: 0.7,
+    current: null,
+    act: null
+  }
+  if (clips.length) {
+    const roles = clipRoles(clips)
+    const mixer = new THREE.AnimationMixer(loaded.object)
+    const action = (index) => (index >= 0 ? mixer.clipAction(clips[index]) : null)
+    figure.mixer = mixer
+    figure.actions = {
+      idle: action(roles.idle),
+      walk: action(roles.walk),
+      attack: action(roles.attack)
+    }
+    figure.idleSpeed = roles.idleSpeed
+    const strike = clips[roles.attack]
+    if (strike) figure.attackFor = Math.max(0.45, Math.min(0.9, strike.duration || 0.7))
+  }
+  return figure
+}
+
+// Pasa de un clip a otro con un fundido corto. Si dos cosas usan el mismo clip
+// (el lobo solo trae walk) cambia solo la velocidad.
+function playFigure(figure, act) {
+  if (!figure.mixer || !act || act === figure.act) return
+  const next = figure.actions[act] || figure.actions.idle
+  if (!next) return
+  const speed = act === 'idle' ? figure.idleSpeed : 1
+  figure.act = act
+  if (next === figure.current) {
+    next.setEffectiveTimeScale(speed)
+    return
+  }
+  next.reset().setEffectiveTimeScale(speed).setEffectiveWeight(1).fadeIn(0.18).play()
+  if (figure.current) figure.current.fadeOut(0.18)
+  figure.current = next
+}
+
 class Crowd {
   constructor(ctx, world, L) {
     this.ctx = ctx
@@ -2091,10 +2190,155 @@ class Crowd {
     // El monstruo de la pelea en curso, y cuando cae si gano el heroe.
     this.engaged = null
     this.fallAt = 0
+    // Las figuras con esqueleto pedidas o puestas, y cuantas puede haber.
+    this.figures = 0
+    const touch = globalThis.matchMedia ? globalThis.matchMedia('(pointer: coarse)').matches : false
+    const memory = (globalThis.navigator && globalThis.navigator.deviceMemory) || 0
+    this.figureCap = figureCap({ touch, memory })
+    this.disposed = false
   }
 
   count() {
     return this.foes.size
+  }
+
+  // Para medir y probar: las figuras de Tripo puestas, lo que hacen y el reloj
+  // de su mezclador (crece mientras se anima).
+  figureInfo() {
+    const list = []
+    for (const state of this.foes.values()) {
+      const figure = state.figure
+      if (!figure || !figure.object) continue
+      list.push({
+        id: state.id,
+        kind: state.kind,
+        act: figure.act,
+        rigged: !!figure.mixer,
+        time: figure.mixer ? Math.round(figure.mixer.time * 1000) / 1000 : null,
+        visible: figure.object.visible
+      })
+    }
+    return { cap: this.figureCap, used: this.figures, list }
+  }
+
+  // Pide la figura de Tripo de un monstruo si su tipo la tiene, el sitio trae el
+  // GLB y queda lugar; mientras tanto se ve el doble.
+  wantFigure(state) {
+    const spec = state.model.glb
+    if (!spec || state.figure || !this.ctx.rig || this.figures >= this.figureCap) return
+    if (this.ctx.has && !this.ctx.has(spec.file)) {
+      state.figure = NO_FIGURE
+      return
+    }
+    const pending = { loading: true, dropped: false }
+    state.figure = pending
+    this.figures++
+    const give = (figure) => {
+      if (pending.dropped || this.disposed) {
+        if (figure) this.dropFigure(figure)
+        return
+      }
+      if (!figure) {
+        this.figures--
+        state.figure = NO_FIGURE
+        return
+      }
+      state.figure = figure
+      this.group.add(figure.object)
+    }
+    Promise.resolve(this.ctx.rig(spec.file))
+      .then((loaded) => give(loaded && loaded.object ? makeFigure(loaded, spec) : null))
+      .catch(() => give(null))
+  }
+
+  // Con el tope lleno, las figuras van a los mas cerca del heroe: el mas lejos
+  // que tiene una la cede (vuelve al doble) si el que pelea no tiene o si otro
+  // sin figura esta bastante mas cerca. Uno por cuadro, para no cargar de golpe.
+  balanceFigures(hero) {
+    if (this.figures < this.figureCap || !this.ctx.rig) return
+    const far = (state) => Math.hypot(state.pos.x - hero.x, state.pos.z - hero.z)
+    let want = null
+    let wantD = Infinity
+    let give = null
+    let giveD = -1
+    for (const state of this.foes.values()) {
+      if (state.dying >= 0 || !state.model.glb) continue
+      const d = far(state)
+      if (!state.figure) {
+        const near = state.id === this.engaged ? -1 : d
+        if (near < wantD) {
+          want = state
+          wantD = near
+        }
+      } else if (state.figure.object && state.id !== this.engaged && d > giveD) {
+        give = state
+        giveD = d
+      }
+    }
+    if (!want || !give || (wantD >= 0 && wantD + 4 > giveD)) return
+    this.freeFigure(give)
+    this.wantFigure(want)
+  }
+
+  dropFigure(figure) {
+    if (figure.mixer) {
+      figure.mixer.stopAllAction()
+      figure.mixer.uncacheRoot(figure.rigged)
+    }
+    this.group.remove(figure.object)
+    // Los huesos son de esta copia; la geometria y las texturas, del GLB en cache.
+    if (this.ctx.dropRig) this.ctx.dropRig(figure.rigged)
+  }
+
+  // Suelta la figura de un monstruo que se va (o la que esta cargando).
+  freeFigure(state) {
+    const figure = state.figure
+    state.figure = null
+    if (!figure || figure === NO_FIGURE) return
+    this.figures--
+    if (figure.loading) figure.dropped = true
+    else this.dropFigure(figure)
+  }
+
+  // Lo que mide un monstruo de pies a cabeza: su figura de Tripo o el doble.
+  tall(state, scale = state.model.scale) {
+    const figure = state.figure
+    if (figure && figure.object) return figure.height * (scale / state.model.scale)
+    return state.model.height * scale
+  }
+
+  // Pone la figura de un monstruo en su pose y la anima si se ve. dt es el del
+  // reloj de la pelea: la pausa del golpe la frena tambien.
+  poseFigure(state, pose, time, dt, moving) {
+    const figure = state.figure
+    const object = figure.object
+    let y = pose.y
+    // Sin esqueleto no hay clips: flota un poco (los fantasmas ya flotan).
+    if (!figure.mixer && state.dying < 0 && !['float', 'fly'].includes(state.model.style)) {
+      y += 0.06 + Math.sin((time + state.phase) * 1.7) * 0.06
+    }
+    object.position.set(pose.x, y, pose.z)
+    object.rotation.set(pose.tilt, pose.yaw, pose.roll, 'YXZ')
+    object.scale.setScalar(Math.max(0.001, pose.scale / state.model.scale))
+    const tall = figure.height * object.scale.x
+    FIGURE_SPHERE.center.set(pose.x, y + tall / 2, pose.z)
+    FIGURE_SPHERE.radius = Math.max(0.6, tall * 0.75)
+    const seen =
+      VIEW.intersectsSphere(FIGURE_SPHERE) &&
+      FIGURE_SPHERE.center.distanceTo(this.ctx.camera.position) < FIGURE_FAR
+    object.visible = seen
+    if (!figure.mixer || !seen) return
+    const act = figureAction({
+      time,
+      lunge: state.lunge,
+      moving,
+      dying: state.dying,
+      attackFor: figure.attackFor
+    })
+    // El que cae queda en su ultimo cuadro: su mezclador no corre mas.
+    if (!act) return
+    playFigure(figure, act)
+    figure.mixer.update(dt)
   }
 
   // Las mallas de un tipo, con lugar para `need` monstruos (crecen de a dobles).
@@ -2173,13 +2417,17 @@ class Crowd {
       gone: false,
       tag,
       bar: null,
-      offset: new THREE.Vector3()
+      offset: new THREE.Vector3(),
+      // La figura de Tripo: null (sin pedir), la que carga, la puesta o NO_FIGURE.
+      figure: null
     }
     this.foes.set(foe.id, state)
+    this.wantFigure(state)
     return state
   }
 
   remove(state) {
+    this.freeFigure(state)
     this.group.remove(state.tag)
     if (state.bar) {
       this.group.remove(state.bar.sprite)
@@ -2247,11 +2495,19 @@ class Crowd {
     const hero = this.ctx.hero.root.position
     const poses = []
     const counts = new Map()
+    const camera = this.ctx.camera
+    camera.updateMatrixWorld()
+    VIEW.setFromProjectionMatrix(
+      VIEW_M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    )
+    this.balanceFigures(hero)
     for (const state of [...this.foes.values()]) {
       if (state.gone) {
         this.remove(state)
         continue
       }
+      // Si se libero lugar (otro cayo o se fue), el que espera pide su figura.
+      if (!state.figure && state.dying < 0) this.wantFigure(state)
       let k = 1
       if (state.moveStart >= 0) {
         k = Math.min(1, (time - state.moveStart) / state.moveDur)
@@ -2284,11 +2540,17 @@ class Crowd {
         this.remove(state)
         continue
       }
-      const slot = counts.get(state.kind) || 0
-      counts.set(state.kind, slot + 1)
+      // Con su figura de Tripo no ocupa lugar en las mallas del tipo.
+      const figured = !!(state.figure && state.figure.object)
+      let slot = -1
+      if (figured) this.poseFigure(state, pose, time, dt, moving)
+      else {
+        slot = counts.get(state.kind) || 0
+        counts.set(state.kind, slot + 1)
+      }
       poses.push([state, pose, slot])
       // El nombre arriba de la cabeza, si esta cerca del heroe o pelea.
-      const top = pose.y + state.model.height * pose.scale
+      const top = pose.y + this.tall(state, pose.scale)
       // En la pelea el nombre va en la barra de arriba: aca queda la de vida.
       state.tag.position.set(pose.x, top + 0.55, pose.z)
       // A menos de TAG_FULL m de la camara el cartel no crece en la pantalla
@@ -2304,8 +2566,9 @@ class Crowd {
     }
     let blobs = 0
     for (const [state, pose, slot] of poses) {
-      const entry = this.meshes(state.kind, counts.get(state.kind))
-      this.write(entry, slot, pose, state, time)
+      if (slot >= 0) {
+        this.write(this.meshes(state.kind, counts.get(state.kind)), slot, pose, state, time)
+      }
       // La sombra blanda, mas chica si vuela alto.
       const size = state.model.scale * (state.model.style === 'stomp' ? 1.7 : 1.1)
       const lift = 1 + Math.max(0, pose.y) * 0.4
@@ -2446,7 +2709,7 @@ class Crowd {
     return {
       x: state.pos.x + state.offset.x,
       z: state.pos.z + state.offset.z,
-      top: state.model.hover + state.model.height * state.model.scale,
+      top: state.model.hover + this.tall(state),
       style: state.model.style,
       kind: state.kind,
       name: state.name
@@ -2467,7 +2730,11 @@ class Crowd {
   dispose() {
     this.ctx.scene.remove(this.group)
     for (const entry of this.kinds.values()) for (const mesh of entry.parts) mesh.dispose()
-    for (const state of this.foes.values()) if (state.bar) state.bar.dispose()
+    for (const state of this.foes.values()) {
+      if (state.bar) state.bar.dispose()
+      this.freeFigure(state)
+    }
+    this.disposed = true
     // Los nombres: cada tipo tiene su textura; los carteles la comparten.
     for (const template of this.labels.values()) {
       template.material.map.dispose()
@@ -3937,6 +4204,7 @@ export function createMeadow(ctx) {
     ...stats,
     shown: shown ? shown.map : null,
     fight: fx ? fx.debug() : null,
+    figures: crowd ? crowd.figureInfo() : null,
     pace: { held: pace.held, buffered: pace.buffered, last: pace.last, now: fightTime }
   })
   globalThis.runaMeadowField = () => liveField(modesOf(shownPlace)) || tourField
