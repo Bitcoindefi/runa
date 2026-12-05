@@ -544,6 +544,75 @@ export function nearFoes(foes, at, radius = 3, limit = 3) {
   return list.slice(0, limit)
 }
 
+// Los clips de un modelo con esqueleto de Tripo, por lo que hacen. Tripo los
+// llama idle, walk y slash, o 'preset:quadruped:walk' en uno de cuatro patas;
+// otros paquetes traen Run, Attack01 o Bite. Se mira la ultima parte del nombre.
+const CLIP_ROLES = {
+  idle: /idle|stand|wait|breath|rest/,
+  walk: /walk|run|march|move|locomot|trot|gallop|crawl/,
+  attack: /slash|attack|strike|swing|bite|punch|stab|smash|claw|shoot|cast|hit/
+}
+// Sin un clip quieto, el de caminar hace de quieto a esta velocidad: respira
+// en el lugar en vez de marchar.
+export const IDLE_FROM_WALK = 0.35
+
+/**
+ * Que clip va para cada cosa que hace un monstruo en la pelea: idle (espera),
+ * walk (se mueve) y attack (pega). Si falta uno se usa el mas parecido: sin
+ * idle va walk mas lento (idleSpeed), sin walk va idle, sin ataque va walk o
+ * idle, y si ninguno se reconoce, el primero.
+ * @param {(string|{ name: string })[]} clips los clips o sus nombres
+ * @returns {{ idle: number, walk: number, attack: number, idleSpeed: number }}
+ *   el indice de cada uno en clips (-1 si no hay ninguno)
+ */
+export function clipRoles(clips) {
+  const names = (Array.isArray(clips) ? clips : []).map((clip) =>
+    String((clip && typeof clip === 'object' ? clip.name : clip) || '')
+      .toLowerCase()
+      .split(/[:|/]/)
+      .pop()
+  )
+  const find = (role) => names.findIndex((name) => CLIP_ROLES[role].test(name))
+  const found = { idle: find('idle'), walk: find('walk'), attack: find('attack') }
+  const first = names.length ? 0 : -1
+  const pick = (...options) => {
+    for (const index of options) if (index >= 0) return index
+    return first
+  }
+  return {
+    idle: pick(found.idle, found.walk),
+    walk: pick(found.walk, found.idle),
+    attack: pick(found.attack, found.walk, found.idle),
+    idleSpeed: found.idle < 0 && found.walk >= 0 ? IDLE_FROM_WALK : 1
+  }
+}
+
+/**
+ * Que hace ahora una figura con esqueleto en la pelea: 'attack' mientras dura
+ * su ataque (lunge, cuando empezo), 'walk' si va de una celda a otra e 'idle'
+ * si espera. Un monstruo que cae no anima (null): queda en el ultimo cuadro y
+ * se tumba entero, con su mezclador parado.
+ * @param {{ time: number, lunge: number, moving: boolean, dying: number, attackFor?: number }} now
+ * @returns {'idle'|'walk'|'attack'|null}
+ */
+export function figureAction({ time, lunge, moving, dying, attackFor = 0.7 }) {
+  if (num(dying, -1) >= 0 && num(time) >= num(dying)) return null
+  const since = num(time) - num(lunge, -Infinity)
+  if (since >= 0 && since < attackFor) return 'attack'
+  return moving ? 'walk' : 'idle'
+}
+
+/**
+ * Cuantas figuras con esqueleto puede tener la multitud a la vez: cada una
+ * lleva su mezclador y sus huesos, y un telefono no da para muchas. Las demas
+ * quedan con el doble de siempre (una malla por tipo).
+ * @param {{ touch?: boolean, memory?: number }} device
+ */
+export function figureCap({ touch = false, memory = 0 } = {}) {
+  if (memory > 0 && memory <= 2) return 4
+  return touch ? 6 : 12
+}
+
 /**
  * El alcance del heroe en un duelo, para dibujarlo en el piso alrededor de su
  * celda. El duelo mide la distancia en celdas, la mayor de las dos (lib/duel.js

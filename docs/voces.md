@@ -21,6 +21,18 @@ Monstruos: `espectro`, `mosquito`, `golem`, `barbarian_raider`,
 `barbarian_thrower`, `barbarian_chief`, `slime`, `skeleton`, `skeleton_knight`,
 `skeleton_archer`, `skeleton_elite`, `skeleton_king` y el Coloso (`colossus`).
 
+Capitulo Cero (`lib/chapter-zero/foes.js`): en Hiperborea `lobo_boreal`,
+`espectro_de_escarcha` y `centinela_runico`; en Babel `albanil_maldito`, `eco` y
+los siete guardianes, uno por piso: `capataz_de_ladrillo`,
+`guardiana_del_betun`, `heraldo_de_las_lenguas`, `jardinero_colgante`,
+`astrologo_caldeo`, `portero_de_bronce` y `voz_de_todas_las_lenguas`. Sus peleas
+son las de la pradera (`chapterZeroPlaces` en
+`scripts/chapter-zero/hiperborea-3d.js`), asi que hablan con los mismos eventos
+de la columna del campo: `Effects` le pasa a la pagina el `kind` del monstruo,
+que es su id. El lobo casi no habla, aulla y grune; el eco repite la ultima
+palabra, el portero de bronce retumba de a una palabra y los guardianes van mas
+lentos y estables, con el peso de un jefe.
+
 | Evento           | En la pelea del campo (pradera, cripta, campamentos) | Con el Coloso                  |
 | ---------------- | ---------------------------------------------------- | ------------------------------ |
 | `contact`        | empieza la pelea (`Effects.sync`)                    | `boss.active` se prende        |
@@ -70,6 +82,17 @@ pasan siempre y reemplazan el globo. Los golpes llevan frase solo a veces
    node scripts/generar-voces.mjs --yes --only mosquito,skeleton,colossus
    node scripts/generar-voces.mjs --yes --lang es
    node scripts/generar-voces.mjs --yes --sfx
+   ```
+
+   Solo el Capitulo Cero (12 voces nuevas y 348 frases por idioma: unos 8 300
+   caracteres en ingles, 9 000 en castellano y 2 000 de muestras), con el formato
+   de los mp3 de hoy:
+
+   ```powershell
+   $cz = 'lobo_boreal,espectro_de_escarcha,centinela_runico,albanil_maldito,eco,capataz_de_ladrillo,guardiana_del_betun,heraldo_de_las_lenguas,jardinero_colgante,astrologo_caldeo,portero_de_bronce,voz_de_todas_las_lenguas'
+   node scripts/generar-voces.mjs --only $cz --format mp3_22050_32
+   node scripts/generar-voces.mjs --yes --only $cz --format mp3_22050_32 --lang en
+   npx prettier --write assets/voces/manifest.json assets/voces/voces.json
    ```
 
    - Sin voz en `assets/voces/voces.json`, la disena con

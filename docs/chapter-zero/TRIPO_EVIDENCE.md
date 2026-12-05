@@ -1,8 +1,9 @@
 # Tripo usage evidence: Runa, Chapter Zero
 
-**Status (2026-12-03):** 16 of the 21 planned models generated in the team's
-Tripo Studio account, 10 of them rigged and animated. 63 Tripo tasks
-succeeded. The full record, with every task id, is
+**Status (2026-12-04):** all 21 planned models generated in the team's
+Tripo Studio account, 15 of them rigged and animated. 93 Tripo tasks
+succeeded. Guardians 3 to 7 were generated on 2026-12-04, after the first
+attempt hit the plan's concurrency limit. The full record, with every task id, is
 [`tripo-manifest.json`](tripo-manifest.json).
 
 ## How the models were made
@@ -15,29 +16,29 @@ Studio account, from the development session:
 3. **Retarget:** Tripo platform presets: `preset:biped:idle`, `preset:biped:walk`, `preset:biped:slash`, `preset:quadruped:walk`.
 4. **Export:** GLB with the retarget clips baked in, which is what the browser plays. Studio exports come with `EXT_meshopt_compression`; each one is decompressed once with `scripts/chapter-zero/decompress-glb.js` before it goes into `assets/tripo` (the page has no meshopt decoder).
 
-| Model                  | Group     | Model task                             | Rig task                               | Animations        | Export                                 | Status                                     |
-| ---------------------- | --------- | -------------------------------------- | -------------------------------------- | ----------------- | -------------------------------------- | ------------------------------------------ |
-| `npc-ilse`             | character | `01a23d0b-8d6d-70f9-b3e3-e9a9fbfef841` | `01a23d0c-e3c4-7efc-bf41-0face97742c5` | idle, walk        | `01a23d0f-a392-77dd-ae96-56b3f466a755` | done                                       |
-| `babel`                | landmark  | `01a23d0d-111d-75a7-b2f9-7d5698cf6c76` | -                                      | -                 | -                                      | done                                       |
-| `lobo-boreal`          | monster   | `01a23d0d-157a-755b-a160-e616c6a66d8c` | `01a23d0f-8239-783a-be5d-de9883d2bf49` | walk              | `01a23d11-cdec-7374-bd8e-31afd3e6cd9e` | done                                       |
-| `npc-oren`             | character | `01a23d0e-4141-78fb-8ccd-ddf712da9f5d` | `01a23d0f-8012-72c6-9993-a4a6fd0e8743` | idle, walk        | `01a23d11-d193-7e2b-a3d5-fc42bc9fb30c` | done                                       |
-| `npc-saga`             | character | `01a23d0e-47d1-7b86-8e01-4b303e8628d8` | `01a23d10-6ca0-7eec-9e01-cd4121060b17` | idle, walk        | `01a23d14-ffd7-70ca-ab0e-23d5141f675a` | done                                       |
-| `npc-nabu`             | character | `01a23d10-8e7a-79b9-a88e-ab5eada24a8a` | `01a23d11-9f88-7329-802d-ce27c2bf24a3` | idle, walk        | `01a23d17-ff5c-7d3d-b595-969c90c4109e` | done                                       |
-| `npc-enhedu`           | character | `01a23d10-9112-73e3-b6f9-d0cc1e1ed6d5` | `01a23d14-df26-7e1f-8fbb-305249d87294` | idle, walk        | `01a23d19-c105-7c68-b3c8-5404d23510ef` | done                                       |
-| `npc-tabni`            | character | `01a23d11-a20f-7524-860a-69e9f9c9708e` | `01a23d14-e150-715f-81bd-6b47843d363d` | idle, walk        | `01a23d19-b936-734d-8cbd-4792b74c8e11` | done                                       |
-| `centinela-runico`     | monster   | `01a23d11-fe98-74b8-9163-18046271dd33` | `01a23d15-034f-7d63-9204-2844943c2870` | idle, walk, slash | `01a23d19-e40a-7898-84de-1c0cb5b7132a` | done                                       |
-| `albanil-maldito`      | monster   | `01a23d12-016c-747c-827e-cf2a3e714c61` | `01a23d15-0831-78b0-822b-325cc6050eac` | idle, walk, slash | `01a23d19-a68d-7c02-a0d0-0a56adbc9034` | done                                       |
-| `fantasma-de-escarcha` | monster   | `01a23d12-04e2-7f31-80fd-797f4b030c71` | -                                      | -                 | -                                      | done                                       |
-| `eco`                  | monster   | `01a23d12-076d-73d7-9235-c32be0429ab4` | -                                      | -                 | -                                      | done                                       |
-| `puerta-boreal`        | prop      | `01a23d12-0a01-721d-8984-70a4783b7e94` | -                                      | -                 | -                                      | done                                       |
-| `piedra-de-paso`       | prop      | `01a23d12-0cb6-7557-a98e-5ad2d2cbf117` | -                                      | -                 | -                                      | done                                       |
-| `guardian-1-capataz`   | guardian  | `01a23d12-4eb1-7421-bc3e-d49f4a5f5e2d` | `01a23d15-0a1d-7b0f-a367-817bc46e94ba` | idle, walk, slash | `01a23d1a-00a5-781a-9a52-32da4f631ea9` | done                                       |
-| `guardian-2-betun`     | guardian  | `01a23d12-5133-7af6-84a5-31c5283c91a3` | `01a23d15-0c08-7672-a9da-4a1192b86a5a` | idle, walk, slash | `01a23d19-edeb-7901-8a96-3441cb05707f` | done                                       |
-| `guardian-3-heraldo`   | guardian  | `01a23d12-53a1-74cc-a644-4bbdf57733dd` | -                                      | -                 | -                                      | pending (concurrency limit; not generated) |
-| `guardian-4-jardinero` | guardian  | `01a23d12-5564-7e45-9e13-3861c786623c` | -                                      | -                 | -                                      | pending (concurrency limit; not generated) |
-| `guardian-5-astrologo` | guardian  | `01a23d12-5715-7227-bfce-b9e20028f00e` | -                                      | -                 | -                                      | pending (concurrency limit; not generated) |
-| `guardian-6-portero`   | guardian  | `01a23d12-58dc-71f2-947e-172d3a533f34` | -                                      | -                 | -                                      | pending (concurrency limit; not generated) |
-| `guardian-7-voz`       | guardian  | `01a23d12-5aa6-77b6-af21-a97d993e3ce4` | -                                      | -                 | -                                      | pending (concurrency limit; not generated) |
+| Model                  | Group     | Model task                             | Rig task                               | Animations        | Export                                 | Status |
+| ---------------------- | --------- | -------------------------------------- | -------------------------------------- | ----------------- | -------------------------------------- | ------ |
+| `npc-ilse`             | character | `01a23d0b-8d6d-70f9-b3e3-e9a9fbfef841` | `01a23d0c-e3c4-7efc-bf41-0face97742c5` | idle, walk        | `01a23d0f-a392-77dd-ae96-56b3f466a755` | done   |
+| `babel`                | landmark  | `01a23d0d-111d-75a7-b2f9-7d5698cf6c76` | -                                      | -                 | -                                      | done   |
+| `lobo-boreal`          | monster   | `01a23d0d-157a-755b-a160-e616c6a66d8c` | `01a23d0f-8239-783a-be5d-de9883d2bf49` | walk              | `01a23d11-cdec-7374-bd8e-31afd3e6cd9e` | done   |
+| `npc-oren`             | character | `01a23d0e-4141-78fb-8ccd-ddf712da9f5d` | `01a23d0f-8012-72c6-9993-a4a6fd0e8743` | idle, walk        | `01a23d11-d193-7e2b-a3d5-fc42bc9fb30c` | done   |
+| `npc-saga`             | character | `01a23d0e-47d1-7b86-8e01-4b303e8628d8` | `01a23d10-6ca0-7eec-9e01-cd4121060b17` | idle, walk        | `01a23d14-ffd7-70ca-ab0e-23d5141f675a` | done   |
+| `npc-nabu`             | character | `01a23d10-8e7a-79b9-a88e-ab5eada24a8a` | `01a23d11-9f88-7329-802d-ce27c2bf24a3` | idle, walk        | `01a23d17-ff5c-7d3d-b595-969c90c4109e` | done   |
+| `npc-enhedu`           | character | `01a23d10-9112-73e3-b6f9-d0cc1e1ed6d5` | `01a23d14-df26-7e1f-8fbb-305249d87294` | idle, walk        | `01a23d19-c105-7c68-b3c8-5404d23510ef` | done   |
+| `npc-tabni`            | character | `01a23d11-a20f-7524-860a-69e9f9c9708e` | `01a23d14-e150-715f-81bd-6b47843d363d` | idle, walk        | `01a23d19-b936-734d-8cbd-4792b74c8e11` | done   |
+| `centinela-runico`     | monster   | `01a23d11-fe98-74b8-9163-18046271dd33` | `01a23d15-034f-7d63-9204-2844943c2870` | idle, walk, slash | `01a23d19-e40a-7898-84de-1c0cb5b7132a` | done   |
+| `albanil-maldito`      | monster   | `01a23d12-016c-747c-827e-cf2a3e714c61` | `01a23d15-0831-78b0-822b-325cc6050eac` | idle, walk, slash | `01a23d19-a68d-7c02-a0d0-0a56adbc9034` | done   |
+| `fantasma-de-escarcha` | monster   | `01a23d12-04e2-7f31-80fd-797f4b030c71` | -                                      | -                 | -                                      | done   |
+| `eco`                  | monster   | `01a23d12-076d-73d7-9235-c32be0429ab4` | -                                      | -                 | -                                      | done   |
+| `puerta-boreal`        | prop      | `01a23d12-0a01-721d-8984-70a4783b7e94` | -                                      | -                 | -                                      | done   |
+| `piedra-de-paso`       | prop      | `01a23d12-0cb6-7557-a98e-5ad2d2cbf117` | -                                      | -                 | -                                      | done   |
+| `guardian-1-capataz`   | guardian  | `01a23d12-4eb1-7421-bc3e-d49f4a5f5e2d` | `01a23d15-0a1d-7b0f-a367-817bc46e94ba` | idle, walk, slash | `01a23d1a-00a5-781a-9a52-32da4f631ea9` | done   |
+| `guardian-2-betun`     | guardian  | `01a23d12-5133-7af6-84a5-31c5283c91a3` | `01a23d15-0c08-7672-a9da-4a1192b86a5a` | idle, walk, slash | `01a23d19-edeb-7901-8a96-3441cb05707f` | done   |
+| `guardian-3-heraldo`   | guardian  | `01a2437a-77d6-7da9-93fb-ea045a188a8d` | `01a2437b-c93e-7642-a9ec-43a7621c646a` | idle, walk, slash | `01a2437c-cb9e-753b-862e-c237f747856d` | done   |
+| `guardian-4-jardinero` | guardian  | `01a2437a-8f02-7134-a41d-976bb4304549` | `01a2437c-664f-732a-b690-f2f9c1922943` | idle, walk, slash | `01a2437d-9942-74f8-ad3c-71f17e66f4d8` | done   |
+| `guardian-5-astrologo` | guardian  | `01a2437a-a973-70c2-bcd1-1b167474b935` | `01a2437c-fac2-76ed-9e99-21e54f9b482e` | idle, walk, slash | `01a2437e-03f8-7916-9c38-b93e64844114` | done   |
+| `guardian-6-portero`   | guardian  | `01a2437b-7530-755c-8640-ba13289ac5b7` | `01a2437d-5da6-70b9-9430-b60e53fab8c2` | idle, walk, slash | `01a2437e-f15e-745f-bed8-26f1d2f6fcf4` | done   |
+| `guardian-7-voz`       | guardian  | `01a2437b-98ec-7374-9ec0-150d47f564f1` | `01a2437d-be25-75c7-950d-0579b0e46499` | idle, walk, slash | `01a2437e-d2ff-744f-990c-c177974543cf` | done   |
 
 The API route below (`tripo-batch.js` with an API key) stays available and is
 equivalent; it was not needed once the Studio connector was in place.

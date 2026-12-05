@@ -2,7 +2,7 @@
   "version": 1,
   "model": "eleven_multilingual_v2",
   "format": "mp3_22050_32",
-  "generated": "2026-11-03T18:20:18.678Z",
+  "generated": "2026-12-05T16:32:32.905Z",
   "monsters": {
     "espectro": {
       "voice": "X2PdVzazoLuCreMlUYVI",
@@ -2066,6 +2066,1830 @@
           "windup_sweep": [null, null, null],
           "phase_change": [null, null, null],
           "defeated": [null, null, null]
+        }
+      }
+    },
+    "lobo_boreal": {
+      "voice": "SOYHLrjzK2X1ezoPC6cr",
+      "lines": {
+        "en": {
+          "contact": [
+            {
+              "file": "lobo_boreal/en/contact-1.mp3",
+              "text": "Grrr... fresh tracks in the snow."
+            },
+            {
+              "file": "lobo_boreal/en/contact-2.mp3",
+              "text": "Awoooo! The pack is hungry!"
+            },
+            {
+              "file": "lobo_boreal/en/contact-3.mp3",
+              "text": "Sniff sniff... you smell warm."
+            },
+            {
+              "file": "lobo_boreal/en/contact-4.mp3",
+              "text": "Circle it, brothers. Grrr."
+            }
+          ],
+          "monster_hits": [
+            {
+              "file": "lobo_boreal/en/monster_hits-1.mp3",
+              "text": "Snap! Got your leg!"
+            },
+            {
+              "file": "lobo_boreal/en/monster_hits-2.mp3",
+              "text": "Grrraw!"
+            },
+            {
+              "file": "lobo_boreal/en/monster_hits-3.mp3",
+              "text": "Teeth find meat. Always."
+            }
+          ],
+          "monster_hurt": [
+            {
+              "file": "lobo_boreal/en/monster_hurt-1.mp3",
+              "text": "Arf! Grrr..."
+            },
+            {
+              "file": "lobo_boreal/en/monster_hurt-2.mp3",
+              "text": "That stings, two-legs!"
+            },
+            {
+              "file": "lobo_boreal/en/monster_hurt-3.mp3",
+              "text": "Grrr... now I bite harder."
+            }
+          ],
+          "monster_low": [
+            {
+              "file": "lobo_boreal/en/monster_low-1.mp3",
+              "text": "Hnnn... where is the pack?"
+            },
+            {
+              "file": "lobo_boreal/en/monster_low-2.mp3",
+              "text": "Cold... colder than snow..."
+            },
+            {
+              "file": "lobo_boreal/en/monster_low-3.mp3",
+              "text": "One last howl... awoo..."
+            }
+          ],
+          "player_low": [
+            {
+              "file": "lobo_boreal/en/player_low-1.mp3",
+              "text": "You limp. Wolves love a limp."
+            },
+            {
+              "file": "lobo_boreal/en/player_low-2.mp3",
+              "text": "Grrr... the weak one falls behind."
+            },
+            {
+              "file": "lobo_boreal/en/player_low-3.mp3",
+              "text": "Smell that? Your fear."
+            }
+          ],
+          "player_potion": [
+            {
+              "file": "lobo_boreal/en/player_potion-1.mp3",
+              "text": "Sniff... sour water. Bah."
+            },
+            {
+              "file": "lobo_boreal/en/player_potion-2.mp3",
+              "text": "Drink. Meat tastes better warm."
+            },
+            {
+              "file": "lobo_boreal/en/player_potion-3.mp3",
+              "text": "Grrr... licking your wounds?"
+            }
+          ],
+          "player_guard": [
+            {
+              "file": "lobo_boreal/en/player_guard-1.mp3",
+              "text": "Hiding behind wood? Grrr."
+            },
+            {
+              "file": "lobo_boreal/en/player_guard-2.mp3",
+              "text": "I wait. Wolves are patient."
+            },
+            {
+              "file": "lobo_boreal/en/player_guard-3.mp3",
+              "text": "Circle... circle... find the gap."
+            }
+          ],
+          "player_retreat": [
+            {
+              "file": "lobo_boreal/en/player_retreat-1.mp3",
+              "text": "Run! We love the chase!"
+            },
+            {
+              "file": "lobo_boreal/en/player_retreat-2.mp3",
+              "text": "Awoooo! It runs!"
+            },
+            {
+              "file": "lobo_boreal/en/player_retreat-3.mp3",
+              "text": "Four legs beat two. Always."
+            }
+          ],
+          "monster_death": [
+            {
+              "file": "lobo_boreal/en/monster_death-1.mp3",
+              "text": "Awoo... ooo..."
+            },
+            {
+              "file": "lobo_boreal/en/monster_death-2.mp3",
+              "text": "Tell the pack... run."
+            },
+            {
+              "file": "lobo_boreal/en/monster_death-3.mp3",
+              "text": "The snow... is warm now."
+            },
+            {
+              "file": "lobo_boreal/en/monster_death-4.mp3",
+              "text": "Grrr... good hunt... two-legs."
+            }
+          ]
+        },
+        "es": {
+          "contact": [null, null, null, null],
+          "monster_hits": [null, null, null],
+          "monster_hurt": [null, null, null],
+          "monster_low": [null, null, null],
+          "player_low": [null, null, null],
+          "player_potion": [null, null, null],
+          "player_guard": [null, null, null],
+          "player_retreat": [null, null, null],
+          "monster_death": [null, null, null, null]
+        }
+      }
+    },
+    "espectro_de_escarcha": {
+      "voice": "pFZP5JQG7iQjIQuC4Bku",
+      "lines": {
+        "en": {
+          "contact": [
+            {
+              "file": "espectro_de_escarcha/en/contact-1.mp3",
+              "text": "Hhhaaa... feel the north wind."
+            },
+            {
+              "file": "espectro_de_escarcha/en/contact-2.mp3",
+              "text": "Ssss... another warm one."
+            },
+            {
+              "file": "espectro_de_escarcha/en/contact-3.mp3",
+              "text": "The cold has found you."
+            },
+            {
+              "file": "espectro_de_escarcha/en/contact-4.mp3",
+              "text": "Winter whispers your name."
+            }
+          ],
+          "monster_hits": [
+            {
+              "file": "espectro_de_escarcha/en/monster_hits-1.mp3",
+              "text": "Frost bites deep."
+            },
+            {
+              "file": "espectro_de_escarcha/en/monster_hits-2.mp3",
+              "text": "Hhhaaa... shiver."
+            },
+            {
+              "file": "espectro_de_escarcha/en/monster_hits-3.mp3",
+              "text": "From far away... I reach."
+            }
+          ],
+          "monster_hurt": [
+            {
+              "file": "espectro_de_escarcha/en/monster_hurt-1.mp3",
+              "text": "You cut... the wind?"
+            },
+            {
+              "file": "espectro_de_escarcha/en/monster_hurt-2.mp3",
+              "text": "Ssss... cracked ice."
+            },
+            {
+              "file": "espectro_de_escarcha/en/monster_hurt-3.mp3",
+              "text": "Warm hands burn me."
+            }
+          ],
+          "monster_low": [
+            {
+              "file": "espectro_de_escarcha/en/monster_low-1.mp3",
+              "text": "I am... melting..."
+            },
+            {
+              "file": "espectro_de_escarcha/en/monster_low-2.mp3",
+              "text": "The wind... dies down..."
+            },
+            {
+              "file": "espectro_de_escarcha/en/monster_low-3.mp3",
+              "text": "Not spring... not yet..."
+            }
+          ],
+          "player_low": [
+            {
+              "file": "espectro_de_escarcha/en/player_low-1.mp3",
+              "text": "Your breath turns to frost."
+            },
+            {
+              "file": "espectro_de_escarcha/en/player_low-2.mp3",
+              "text": "Sleep... in the snow."
+            },
+            {
+              "file": "espectro_de_escarcha/en/player_low-3.mp3",
+              "text": "So cold... so quiet..."
+            }
+          ],
+          "player_potion": [
+            {
+              "file": "espectro_de_escarcha/en/player_potion-1.mp3",
+              "text": "Warm drinks will not save you."
+            },
+            {
+              "file": "espectro_de_escarcha/en/player_potion-2.mp3",
+              "text": "Ssss... it freezes in your throat."
+            },
+            {
+              "file": "espectro_de_escarcha/en/player_potion-3.mp3",
+              "text": "Drink. Winter waits."
+            }
+          ],
+          "player_guard": [
+            {
+              "file": "espectro_de_escarcha/en/player_guard-1.mp3",
+              "text": "Wind goes around shields."
+            },
+            {
+              "file": "espectro_de_escarcha/en/player_guard-2.mp3",
+              "text": "Hhhaaa... I seep through."
+            },
+            {
+              "file": "espectro_de_escarcha/en/player_guard-3.mp3",
+              "text": "Hide. The cold finds cracks."
+            }
+          ],
+          "player_retreat": [
+            {
+              "file": "espectro_de_escarcha/en/player_retreat-1.mp3",
+              "text": "The wind follows. Always."
+            },
+            {
+              "file": "espectro_de_escarcha/en/player_retreat-2.mp3",
+              "text": "Run... your tracks freeze."
+            },
+            {
+              "file": "espectro_de_escarcha/en/player_retreat-3.mp3",
+              "text": "Ssss... go, warm one."
+            }
+          ],
+          "monster_death": [
+            {
+              "file": "espectro_de_escarcha/en/monster_death-1.mp3",
+              "text": "Hhhaaa... aaah..."
+            },
+            {
+              "file": "espectro_de_escarcha/en/monster_death-2.mp3",
+              "text": "The wind... moves on..."
+            },
+            {
+              "file": "espectro_de_escarcha/en/monster_death-3.mp3",
+              "text": "I will blow again... next winter."
+            },
+            {
+              "file": "espectro_de_escarcha/en/monster_death-4.mp3",
+              "text": "Thaw..."
+            }
+          ]
+        },
+        "es": {
+          "contact": [null, null, null, null],
+          "monster_hits": [null, null, null],
+          "monster_hurt": [null, null, null],
+          "monster_low": [null, null, null],
+          "player_low": [null, null, null],
+          "player_potion": [null, null, null],
+          "player_guard": [null, null, null],
+          "player_retreat": [null, null, null],
+          "monster_death": [null, null, null, null]
+        }
+      }
+    },
+    "centinela_runico": {
+      "voice": "onwK4e9ZLuTAKqWW03F9",
+      "lines": {
+        "en": {
+          "contact": [
+            {
+              "file": "centinela_runico/en/contact-1.mp3",
+              "text": "Halt. The road is sealed."
+            },
+            {
+              "file": "centinela_runico/en/contact-2.mp3",
+              "text": "Intruder. Runes awake."
+            },
+            {
+              "file": "centinela_runico/en/contact-3.mp3",
+              "text": "None pass to the tower."
+            },
+            {
+              "file": "centinela_runico/en/contact-4.mp3",
+              "text": "Identify. Or be removed."
+            }
+          ],
+          "monster_hits": [
+            {
+              "file": "centinela_runico/en/monster_hits-1.mp3",
+              "text": "Rune strike. Confirmed."
+            },
+            {
+              "file": "centinela_runico/en/monster_hits-2.mp3",
+              "text": "Range: sufficient."
+            },
+            {
+              "file": "centinela_runico/en/monster_hits-3.mp3",
+              "text": "Correction applied."
+            }
+          ],
+          "monster_hurt": [
+            {
+              "file": "centinela_runico/en/monster_hurt-1.mp3",
+              "text": "Damage noted."
+            },
+            {
+              "file": "centinela_runico/en/monster_hurt-2.mp3",
+              "text": "A rune... cracks."
+            },
+            {
+              "file": "centinela_runico/en/monster_hurt-3.mp3",
+              "text": "Unexpected. Recalculating."
+            }
+          ],
+          "monster_low": [
+            {
+              "file": "centinela_runico/en/monster_low-1.mp3",
+              "text": "Runes failing. Hold the road."
+            },
+            {
+              "file": "centinela_runico/en/monster_low-2.mp3",
+              "text": "Stone... grows quiet."
+            },
+            {
+              "file": "centinela_runico/en/monster_low-3.mp3",
+              "text": "Last rune. Burning bright."
+            }
+          ],
+          "player_low": [
+            {
+              "file": "centinela_runico/en/player_low-1.mp3",
+              "text": "Intruder weakening. Continue."
+            },
+            {
+              "file": "centinela_runico/en/player_low-2.mp3",
+              "text": "Your path ends here."
+            },
+            {
+              "file": "centinela_runico/en/player_low-3.mp3",
+              "text": "Removal nearly complete."
+            }
+          ],
+          "player_potion": [
+            {
+              "file": "centinela_runico/en/player_potion-1.mp3",
+              "text": "Healing detected. Irrelevant."
+            },
+            {
+              "file": "centinela_runico/en/player_potion-2.mp3",
+              "text": "Drink. The road stays sealed."
+            },
+            {
+              "file": "centinela_runico/en/player_potion-3.mp3",
+              "text": "Potion. Noted. Ignored."
+            }
+          ],
+          "player_guard": [
+            {
+              "file": "centinela_runico/en/player_guard-1.mp3",
+              "text": "Shield raised. Adjusting."
+            },
+            {
+              "file": "centinela_runico/en/player_guard-2.mp3",
+              "text": "Runes see past wood."
+            },
+            {
+              "file": "centinela_runico/en/player_guard-3.mp3",
+              "text": "Waiting is my purpose."
+            }
+          ],
+          "player_retreat": [
+            {
+              "file": "centinela_runico/en/player_retreat-1.mp3",
+              "text": "Retreat accepted."
+            },
+            {
+              "file": "centinela_runico/en/player_retreat-2.mp3",
+              "text": "Leave the road. Good."
+            },
+            {
+              "file": "centinela_runico/en/player_retreat-3.mp3",
+              "text": "Do not return."
+            }
+          ],
+          "monster_death": [
+            {
+              "file": "centinela_runico/en/monster_death-1.mp3",
+              "text": "Runes... going... dark."
+            },
+            {
+              "file": "centinela_runico/en/monster_death-2.mp3",
+              "text": "The road... is yours."
+            },
+            {
+              "file": "centinela_runico/en/monster_death-3.mp3",
+              "text": "Duty... ended."
+            },
+            {
+              "file": "centinela_runico/en/monster_death-4.mp3",
+              "text": "Tower... forgive me."
+            }
+          ]
+        },
+        "es": {
+          "contact": [null, null, null, null],
+          "monster_hits": [null, null, null],
+          "monster_hurt": [null, null, null],
+          "monster_low": [null, null, null],
+          "player_low": [null, null, null],
+          "player_potion": [null, null, null],
+          "player_guard": [null, null, null],
+          "player_retreat": [null, null, null],
+          "monster_death": [null, null, null, null]
+        }
+      }
+    },
+    "albanil_maldito": {
+      "voice": "iP95p4xoKVk53GoZ742B",
+      "lines": {
+        "en": {
+          "contact": [
+            {
+              "file": "albanil_maldito/en/contact-1.mp3",
+              "text": "Mind the wet mortar!"
+            },
+            {
+              "file": "albanil_maldito/en/contact-2.mp3",
+              "text": "Another inspector? Ugh."
+            },
+            {
+              "file": "albanil_maldito/en/contact-3.mp3",
+              "text": "This wall is not finished!"
+            },
+            {
+              "file": "albanil_maldito/en/contact-4.mp3",
+              "text": "Grab a brick or get out."
+            }
+          ],
+          "monster_hits": [
+            {
+              "file": "albanil_maldito/en/monster_hits-1.mp3",
+              "text": "Brick to the head!"
+            },
+            {
+              "file": "albanil_maldito/en/monster_hits-2.mp3",
+              "text": "Level and plumb."
+            },
+            {
+              "file": "albanil_maldito/en/monster_hits-3.mp3",
+              "text": "One more brick in you."
+            }
+          ],
+          "monster_hurt": [
+            {
+              "file": "albanil_maldito/en/monster_hurt-1.mp3",
+              "text": "Ow! My back!"
+            },
+            {
+              "file": "albanil_maldito/en/monster_hurt-2.mp3",
+              "text": "Careful! I just laid that."
+            },
+            {
+              "file": "albanil_maldito/en/monster_hurt-3.mp3",
+              "text": "Hey! Workplace accident!"
+            }
+          ],
+          "monster_low": [
+            {
+              "file": "albanil_maldito/en/monster_low-1.mp3",
+              "text": "I need a break..."
+            },
+            {
+              "file": "albanil_maldito/en/monster_low-2.mp3",
+              "text": "Crumbling like cheap mortar."
+            },
+            {
+              "file": "albanil_maldito/en/monster_low-3.mp3",
+              "text": "Who pays for this?"
+            }
+          ],
+          "player_low": [
+            {
+              "file": "albanil_maldito/en/player_low-1.mp3",
+              "text": "You're cracking, friend."
+            },
+            {
+              "file": "albanil_maldito/en/player_low-2.mp3",
+              "text": "I can wall you in."
+            },
+            {
+              "file": "albanil_maldito/en/player_low-3.mp3",
+              "text": "Bad foundations, you."
+            }
+          ],
+          "player_potion": [
+            {
+              "file": "albanil_maldito/en/player_potion-1.mp3",
+              "text": "Water break? Lucky you."
+            },
+            {
+              "file": "albanil_maldito/en/player_potion-2.mp3",
+              "text": "No drinks on the job!"
+            },
+            {
+              "file": "albanil_maldito/en/player_potion-3.mp3",
+              "text": "Patch yourself. I patch walls."
+            }
+          ],
+          "player_guard": [
+            {
+              "file": "albanil_maldito/en/player_guard-1.mp3",
+              "text": "Nice wall. Crooked, though."
+            },
+            {
+              "file": "albanil_maldito/en/player_guard-2.mp3",
+              "text": "I know walls. That one breaks."
+            },
+            {
+              "file": "albanil_maldito/en/player_guard-3.mp3",
+              "text": "Hiding behind a plank? Amateur."
+            }
+          ],
+          "player_retreat": [
+            {
+              "file": "albanil_maldito/en/player_retreat-1.mp3",
+              "text": "Go. More bricks for me."
+            },
+            {
+              "file": "albanil_maldito/en/player_retreat-2.mp3",
+              "text": "Tell the boss it was you."
+            },
+            {
+              "file": "albanil_maldito/en/player_retreat-3.mp3",
+              "text": "Leaving the site? Coward."
+            }
+          ],
+          "monster_death": [
+            {
+              "file": "albanil_maldito/en/monster_death-1.mp3",
+              "text": "The tower... never finished..."
+            },
+            {
+              "file": "albanil_maldito/en/monster_death-2.mp3",
+              "text": "Finally... the shift ends."
+            },
+            {
+              "file": "albanil_maldito/en/monster_death-3.mp3",
+              "text": "Lay me... with the bricks."
+            },
+            {
+              "file": "albanil_maldito/en/monster_death-4.mp3",
+              "text": "Crumble..."
+            }
+          ]
+        },
+        "es": {
+          "contact": [null, null, null, null],
+          "monster_hits": [null, null, null],
+          "monster_hurt": [null, null, null],
+          "monster_low": [null, null, null],
+          "player_low": [null, null, null],
+          "player_potion": [null, null, null],
+          "player_guard": [null, null, null],
+          "player_retreat": [null, null, null],
+          "monster_death": [null, null, null, null]
+        }
+      }
+    },
+    "eco": {
+      "voice": "SAz9YHcvj6GT2YYXdXww",
+      "lines": {
+        "en": {
+          "contact": [
+            {
+              "file": "eco/en/contact-1.mp3",
+              "text": "Who goes? Goes... goes..."
+            },
+            {
+              "file": "eco/en/contact-2.mp3",
+              "text": "Hello... hello... hello..."
+            },
+            {
+              "file": "eco/en/contact-3.mp3",
+              "text": "A voice! Voice... voice..."
+            },
+            {
+              "file": "eco/en/contact-4.mp3",
+              "text": "Speak. Speak... speak..."
+            }
+          ],
+          "monster_hits": [
+            {
+              "file": "eco/en/monster_hits-1.mp3",
+              "text": "Hit... hit... hit..."
+            },
+            {
+              "file": "eco/en/monster_hits-2.mp3",
+              "text": "Ouch, you said? Said... said..."
+            },
+            {
+              "file": "eco/en/monster_hits-3.mp3",
+              "text": "Again... again... again..."
+            }
+          ],
+          "monster_hurt": [
+            {
+              "file": "eco/en/monster_hurt-1.mp3",
+              "text": "Ow... ow... ow..."
+            },
+            {
+              "file": "eco/en/monster_hurt-2.mp3",
+              "text": "Rude... rude... rude..."
+            },
+            {
+              "file": "eco/en/monster_hurt-3.mp3",
+              "text": "That word hurt. Hurt... hurt..."
+            }
+          ],
+          "monster_low": [
+            {
+              "file": "eco/en/monster_low-1.mp3",
+              "text": "Fading... fading... fad..."
+            },
+            {
+              "file": "eco/en/monster_low-2.mp3",
+              "text": "Quieter... quieter..."
+            },
+            {
+              "file": "eco/en/monster_low-3.mp3",
+              "text": "Last word... word..."
+            }
+          ],
+          "player_low": [
+            {
+              "file": "eco/en/player_low-1.mp3",
+              "text": "Falling... falling... falling..."
+            },
+            {
+              "file": "eco/en/player_low-2.mp3",
+              "text": "Help, you think? Help... help..."
+            },
+            {
+              "file": "eco/en/player_low-3.mp3",
+              "text": "Weak... weak... weak..."
+            }
+          ],
+          "player_potion": [
+            {
+              "file": "eco/en/player_potion-1.mp3",
+              "text": "Gulp... gulp... gulp..."
+            },
+            {
+              "file": "eco/en/player_potion-2.mp3",
+              "text": "Drink... drink... drink..."
+            },
+            {
+              "file": "eco/en/player_potion-3.mp3",
+              "text": "Bottle... bottle... ottle..."
+            }
+          ],
+          "player_guard": [
+            {
+              "file": "eco/en/player_guard-1.mp3",
+              "text": "Shield... shield... shield..."
+            },
+            {
+              "file": "eco/en/player_guard-2.mp3",
+              "text": "Hide... hide... hide..."
+            },
+            {
+              "file": "eco/en/player_guard-3.mp3",
+              "text": "Knock knock... knock..."
+            }
+          ],
+          "player_retreat": [
+            {
+              "file": "eco/en/player_retreat-1.mp3",
+              "text": "Run... run... run..."
+            },
+            {
+              "file": "eco/en/player_retreat-2.mp3",
+              "text": "Goodbye... bye... bye..."
+            },
+            {
+              "file": "eco/en/player_retreat-3.mp3",
+              "text": "Come back... back... back..."
+            }
+          ],
+          "monster_death": [
+            {
+              "file": "eco/en/monster_death-1.mp3",
+              "text": "Silence... silence... sil..."
+            },
+            {
+              "file": "eco/en/monster_death-2.mp3",
+              "text": "End... end... end..."
+            },
+            {
+              "file": "eco/en/monster_death-3.mp3",
+              "text": "Who will repeat me? Me... me..."
+            },
+            {
+              "file": "eco/en/monster_death-4.mp3",
+              "text": "Gone... one... one..."
+            }
+          ]
+        },
+        "es": {
+          "contact": [null, null, null, null],
+          "monster_hits": [null, null, null],
+          "monster_hurt": [null, null, null],
+          "monster_low": [null, null, null],
+          "player_low": [null, null, null],
+          "player_potion": [null, null, null],
+          "player_guard": [null, null, null],
+          "player_retreat": [null, null, null],
+          "monster_death": [null, null, null, null]
+        }
+      }
+    },
+    "capataz_de_ladrillo": {
+      "voice": "pNInz6obpgDQGcFmaJgB",
+      "lines": {
+        "en": {
+          "contact": [
+            {
+              "file": "capataz_de_ladrillo/en/contact-1.mp3",
+              "text": "Dish, min, esh... and you. Intruder!"
+            },
+            {
+              "file": "capataz_de_ladrillo/en/contact-2.mp3",
+              "text": "Floor one. My floor. My bricks."
+            },
+            {
+              "file": "capataz_de_ladrillo/en/contact-3.mp3",
+              "text": "Who stole a brick? Was it you?"
+            },
+            {
+              "file": "capataz_de_ladrillo/en/contact-4.mp3",
+              "text": "Halt! The count must be exact."
+            }
+          ],
+          "monster_hits": [
+            {
+              "file": "capataz_de_ladrillo/en/monster_hits-1.mp3",
+              "text": "One brick, laid on you!"
+            },
+            {
+              "file": "capataz_de_ladrillo/en/monster_hits-2.mp3",
+              "text": "Dish! Min! Esh!"
+            },
+            {
+              "file": "capataz_de_ladrillo/en/monster_hits-3.mp3",
+              "text": "Back to work, slacker!"
+            }
+          ],
+          "monster_hurt": [
+            {
+              "file": "capataz_de_ladrillo/en/monster_hurt-1.mp3",
+              "text": "You chipped my ledger!"
+            },
+            {
+              "file": "capataz_de_ladrillo/en/monster_hurt-2.mp3",
+              "text": "Ha! That counts for nothing."
+            },
+            {
+              "file": "capataz_de_ladrillo/en/monster_hurt-3.mp3",
+              "text": "Insubordination! Noted."
+            }
+          ],
+          "monster_low": [
+            {
+              "file": "capataz_de_ladrillo/en/monster_low-1.mp3",
+              "text": "The count... is wrong..."
+            },
+            {
+              "file": "capataz_de_ladrillo/en/monster_low-2.mp3",
+              "text": "A foreman never falls! Never!"
+            },
+            {
+              "file": "capataz_de_ladrillo/en/monster_low-3.mp3",
+              "text": "Workers! To me! Anyone!"
+            }
+          ],
+          "player_low": [
+            {
+              "file": "capataz_de_ladrillo/en/player_low-1.mp3",
+              "text": "Your bricks are crumbling."
+            },
+            {
+              "file": "capataz_de_ladrillo/en/player_low-2.mp3",
+              "text": "One less worker. I count it."
+            },
+            {
+              "file": "capataz_de_ladrillo/en/player_low-3.mp3",
+              "text": "Kneel. Mortar needs a base."
+            }
+          ],
+          "player_potion": [
+            {
+              "file": "capataz_de_ladrillo/en/player_potion-1.mp3",
+              "text": "Drinking on my shift?"
+            },
+            {
+              "file": "capataz_de_ladrillo/en/player_potion-2.mp3",
+              "text": "That bottle comes out of your pay."
+            },
+            {
+              "file": "capataz_de_ladrillo/en/player_potion-3.mp3",
+              "text": "Refill and back to work!"
+            }
+          ],
+          "player_guard": [
+            {
+              "file": "capataz_de_ladrillo/en/player_guard-1.mp3",
+              "text": "A wall? I build better walls."
+            },
+            {
+              "file": "capataz_de_ladrillo/en/player_guard-2.mp3",
+              "text": "Hiding counts as idling!"
+            },
+            {
+              "file": "capataz_de_ladrillo/en/player_guard-3.mp3",
+              "text": "I will knock that down. Brick by brick."
+            }
+          ],
+          "player_retreat": [
+            {
+              "file": "capataz_de_ladrillo/en/player_retreat-1.mp3",
+              "text": "Deserter! The count goes down!"
+            },
+            {
+              "file": "capataz_de_ladrillo/en/player_retreat-2.mp3",
+              "text": "Leave the floor, lose the pay!"
+            },
+            {
+              "file": "capataz_de_ladrillo/en/player_retreat-3.mp3",
+              "text": "Run. Six floors still above."
+            }
+          ],
+          "monster_death": [
+            {
+              "file": "capataz_de_ladrillo/en/monster_death-1.mp3",
+              "text": "Dish... min... esh... done."
+            },
+            {
+              "file": "capataz_de_ladrillo/en/monster_death-2.mp3",
+              "text": "The count... is yours now."
+            },
+            {
+              "file": "capataz_de_ladrillo/en/monster_death-3.mp3",
+              "text": "Climb... the tower is not finished."
+            },
+            {
+              "file": "capataz_de_ladrillo/en/monster_death-4.mp3",
+              "text": "One brick... missing... me."
+            }
+          ]
+        },
+        "es": {
+          "contact": [null, null, null, null],
+          "monster_hits": [null, null, null],
+          "monster_hurt": [null, null, null],
+          "monster_low": [null, null, null],
+          "player_low": [null, null, null],
+          "player_potion": [null, null, null],
+          "player_guard": [null, null, null],
+          "player_retreat": [null, null, null],
+          "monster_death": [null, null, null, null]
+        }
+      }
+    },
+    "guardiana_del_betun": {
+      "voice": "XrExE9yKIg1WjnnlVkGX",
+      "lines": {
+        "en": {
+          "contact": [
+            {
+              "file": "guardiana_del_betun/en/contact-1.mp3",
+              "text": "Arratu! A crack in my tower!"
+            },
+            {
+              "file": "guardiana_del_betun/en/contact-2.mp3",
+              "text": "The pitch is boiling. Come closer."
+            },
+            {
+              "file": "guardiana_del_betun/en/contact-3.mp3",
+              "text": "Floor two. Nothing leaks here."
+            },
+            {
+              "file": "guardiana_del_betun/en/contact-4.mp3",
+              "text": "I seal cracks. You are one."
+            }
+          ],
+          "monster_hits": [
+            {
+              "file": "guardiana_del_betun/en/monster_hits-1.mp3",
+              "text": "Hot pitch! Hold still!"
+            },
+            {
+              "file": "guardiana_del_betun/en/monster_hits-2.mp3",
+              "text": "Sealed. Sizzle."
+            },
+            {
+              "file": "guardiana_del_betun/en/monster_hits-3.mp3",
+              "text": "Stick to the floor!"
+            }
+          ],
+          "monster_hurt": [
+            {
+              "file": "guardiana_del_betun/en/monster_hurt-1.mp3",
+              "text": "Arratu! You cracked me!"
+            },
+            {
+              "file": "guardiana_del_betun/en/monster_hurt-2.mp3",
+              "text": "Insolent mortal!"
+            },
+            {
+              "file": "guardiana_del_betun/en/monster_hurt-3.mp3",
+              "text": "I will seal that too."
+            }
+          ],
+          "monster_low": [
+            {
+              "file": "guardiana_del_betun/en/monster_low-1.mp3",
+              "text": "The pitch... grows cold..."
+            },
+            {
+              "file": "guardiana_del_betun/en/monster_low-2.mp3",
+              "text": "My seals... are breaking..."
+            },
+            {
+              "file": "guardiana_del_betun/en/monster_low-3.mp3",
+              "text": "Cursed be your hands!"
+            }
+          ],
+          "player_low": [
+            {
+              "file": "guardiana_del_betun/en/player_low-1.mp3",
+              "text": "You are leaking, little crack."
+            },
+            {
+              "file": "guardiana_del_betun/en/player_low-2.mp3",
+              "text": "One more coat and you are done."
+            },
+            {
+              "file": "guardiana_del_betun/en/player_low-3.mp3",
+              "text": "Arratu upon your bones."
+            }
+          ],
+          "player_potion": [
+            {
+              "file": "guardiana_del_betun/en/player_potion-1.mp3",
+              "text": "Patching yourself? Amateur work."
+            },
+            {
+              "file": "guardiana_del_betun/en/player_potion-2.mp3",
+              "text": "Drink. Pitch tastes worse."
+            },
+            {
+              "file": "guardiana_del_betun/en/player_potion-3.mp3",
+              "text": "That bottle will not seal you."
+            }
+          ],
+          "player_guard": [
+            {
+              "file": "guardiana_del_betun/en/player_guard-1.mp3",
+              "text": "Pitch flows around shields."
+            },
+            {
+              "file": "guardiana_del_betun/en/player_guard-2.mp3",
+              "text": "Hide. I will tar you in."
+            },
+            {
+              "file": "guardiana_del_betun/en/player_guard-3.mp3",
+              "text": "A shield? I seal those shut."
+            }
+          ],
+          "player_retreat": [
+            {
+              "file": "guardiana_del_betun/en/player_retreat-1.mp3",
+              "text": "Arratu! Leave my floor!"
+            },
+            {
+              "file": "guardiana_del_betun/en/player_retreat-2.mp3",
+              "text": "Run, and drip all the way."
+            },
+            {
+              "file": "guardiana_del_betun/en/player_retreat-3.mp3",
+              "text": "The stairs are sticky. Enjoy."
+            }
+          ],
+          "monster_death": [
+            {
+              "file": "guardiana_del_betun/en/monster_death-1.mp3",
+              "text": "The seals... break..."
+            },
+            {
+              "file": "guardiana_del_betun/en/monster_death-2.mp3",
+              "text": "Arratu... on all of you..."
+            },
+            {
+              "file": "guardiana_del_betun/en/monster_death-3.mp3",
+              "text": "Let the tower... leak..."
+            },
+            {
+              "file": "guardiana_del_betun/en/monster_death-4.mp3",
+              "text": "Cold pitch... at last."
+            }
+          ]
+        },
+        "es": {
+          "contact": [null, null, null, null],
+          "monster_hits": [null, null, null],
+          "monster_hurt": [null, null, null],
+          "monster_low": [null, null, null],
+          "player_low": [null, null, null],
+          "player_potion": [null, null, null],
+          "player_guard": [null, null, null],
+          "player_retreat": [null, null, null],
+          "monster_death": [null, null, null, null]
+        }
+      }
+    },
+    "heraldo_de_las_lenguas": {
+      "voice": "IKne3meq5aSn9XLyUdCD",
+      "lines": {
+        "en": {
+          "contact": [
+            {
+              "file": "heraldo_de_las_lenguas/en/contact-1.mp3",
+              "text": "Hear ye! Oyez! Achtung!"
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/contact-2.mp3",
+              "text": "Announcing: confusion! Confusione!"
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/contact-3.mp3",
+              "text": "Welcome, bienvenue, willkommen. Die."
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/contact-4.mp3",
+              "text": "By order of Babel, attention!"
+            }
+          ],
+          "monster_hits": [
+            {
+              "file": "heraldo_de_las_lenguas/en/monster_hits-1.mp3",
+              "text": "Touché! Treffer! Hit!"
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/monster_hits-2.mp3",
+              "text": "Proclaimed and delivered!"
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/monster_hits-3.mp3",
+              "text": "Ecce! Pain, in every tongue!"
+            }
+          ],
+          "monster_hurt": [
+            {
+              "file": "heraldo_de_las_lenguas/en/monster_hurt-1.mp3",
+              "text": "Ouch! Aïe! Autsch!"
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/monster_hurt-2.mp3",
+              "text": "Unheard of! Inaudito!"
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/monster_hurt-3.mp3",
+              "text": "How rude, wie unhöflich!"
+            }
+          ],
+          "monster_low": [
+            {
+              "file": "heraldo_de_las_lenguas/en/monster_low-1.mp3",
+              "text": "Announcing... my retreat? Nein!"
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/monster_low-2.mp3",
+              "text": "My voice... ma voix..."
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/monster_low-3.mp3",
+              "text": "Words fail me. Literally."
+            }
+          ],
+          "player_low": [
+            {
+              "file": "heraldo_de_las_lenguas/en/player_low-1.mp3",
+              "text": "Hear ye: the hero falls!"
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/player_low-2.mp3",
+              "text": "Finito! Almost finito!"
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/player_low-3.mp3",
+              "text": "Breaking news: you lose."
+            }
+          ],
+          "player_potion": [
+            {
+              "file": "heraldo_de_las_lenguas/en/player_potion-1.mp3",
+              "text": "Salud! Prost! Cheers! Useless."
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/player_potion-2.mp3",
+              "text": "A toast to your defeat!"
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/player_potion-3.mp3",
+              "text": "Drink, trink, bois. Same ending."
+            }
+          ],
+          "player_guard": [
+            {
+              "file": "heraldo_de_las_lenguas/en/player_guard-1.mp3",
+              "text": "Hiding? Cachette! Versteck!"
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/player_guard-2.mp3",
+              "text": "Proclaimed: the shield is cowardly!"
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/player_guard-3.mp3",
+              "text": "Behind the shield, hinter dem Schild!"
+            }
+          ],
+          "player_retreat": [
+            {
+              "file": "heraldo_de_las_lenguas/en/player_retreat-1.mp3",
+              "text": "Adieu! Ciao! Auf Wiedersehen!"
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/player_retreat-2.mp3",
+              "text": "Announcing: the hero flees!"
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/player_retreat-3.mp3",
+              "text": "Run, corre, lauf!"
+            }
+          ],
+          "monster_death": [
+            {
+              "file": "heraldo_de_las_lenguas/en/monster_death-1.mp3",
+              "text": "Final... announcement..."
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/monster_death-2.mp3",
+              "text": "Fin... finis... the end."
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/monster_death-3.mp3",
+              "text": "Babel... falls silent..."
+            },
+            {
+              "file": "heraldo_de_las_lenguas/en/monster_death-4.mp3",
+              "text": "No one... will translate me..."
+            }
+          ]
+        },
+        "es": {
+          "contact": [null, null, null, null],
+          "monster_hits": [null, null, null],
+          "monster_hurt": [null, null, null],
+          "monster_low": [null, null, null],
+          "player_low": [null, null, null],
+          "player_potion": [null, null, null],
+          "player_guard": [null, null, null],
+          "player_retreat": [null, null, null],
+          "monster_death": [null, null, null, null]
+        }
+      }
+    },
+    "jardinero_colgante": {
+      "voice": "JBFqnCBsd6RMkjVDRZzb",
+      "lines": {
+        "en": {
+          "contact": [
+            {
+              "file": "jardinero_colgante/en/contact-1.mp3",
+              "text": "Ah, a weed on my terraces."
+            },
+            {
+              "file": "jardinero_colgante/en/contact-2.mp3",
+              "text": "Mind the roses. They bite."
+            },
+            {
+              "file": "jardinero_colgante/en/contact-3.mp3",
+              "text": "Floor four. Everything here grows."
+            },
+            {
+              "file": "jardinero_colgante/en/contact-4.mp3",
+              "text": "Time to prune."
+            }
+          ],
+          "monster_hits": [
+            {
+              "file": "jardinero_colgante/en/monster_hits-1.mp3",
+              "text": "Snip. Clean cut."
+            },
+            {
+              "file": "jardinero_colgante/en/monster_hits-2.mp3",
+              "text": "Pruned."
+            },
+            {
+              "file": "jardinero_colgante/en/monster_hits-3.mp3",
+              "text": "The sickle is kind. Mostly."
+            }
+          ],
+          "monster_hurt": [
+            {
+              "file": "jardinero_colgante/en/monster_hurt-1.mp3",
+              "text": "You trampled my lilies."
+            },
+            {
+              "file": "jardinero_colgante/en/monster_hurt-2.mp3",
+              "text": "Careful. Roots run deep."
+            },
+            {
+              "file": "jardinero_colgante/en/monster_hurt-3.mp3",
+              "text": "Hm. A thorn of your own."
+            }
+          ],
+          "monster_low": [
+            {
+              "file": "jardinero_colgante/en/monster_low-1.mp3",
+              "text": "Autumn comes early..."
+            },
+            {
+              "file": "jardinero_colgante/en/monster_low-2.mp3",
+              "text": "My leaves... are falling..."
+            },
+            {
+              "file": "jardinero_colgante/en/monster_low-3.mp3",
+              "text": "Water... I need water..."
+            }
+          ],
+          "player_low": [
+            {
+              "file": "jardinero_colgante/en/player_low-1.mp3",
+              "text": "You wilt so quickly."
+            },
+            {
+              "file": "jardinero_colgante/en/player_low-2.mp3",
+              "text": "You will make good compost."
+            },
+            {
+              "file": "jardinero_colgante/en/player_low-3.mp3",
+              "text": "Lie down among the flowers."
+            }
+          ],
+          "player_potion": [
+            {
+              "file": "jardinero_colgante/en/player_potion-1.mp3",
+              "text": "Watering yourself? Sensible."
+            },
+            {
+              "file": "jardinero_colgante/en/player_potion-2.mp3",
+              "text": "A little rain before the harvest."
+            },
+            {
+              "file": "jardinero_colgante/en/player_potion-3.mp3",
+              "text": "Drink. Plants need it too."
+            }
+          ],
+          "player_guard": [
+            {
+              "file": "jardinero_colgante/en/player_guard-1.mp3",
+              "text": "Vines grow around shields."
+            },
+            {
+              "file": "jardinero_colgante/en/player_guard-2.mp3",
+              "text": "I am patient. Gardens teach that."
+            },
+            {
+              "file": "jardinero_colgante/en/player_guard-3.mp3",
+              "text": "A shield is just a big leaf."
+            }
+          ],
+          "player_retreat": [
+            {
+              "file": "jardinero_colgante/en/player_retreat-1.mp3",
+              "text": "Go. Weeds always come back."
+            },
+            {
+              "file": "jardinero_colgante/en/player_retreat-2.mp3",
+              "text": "Mind the steps. Mossy."
+            },
+            {
+              "file": "jardinero_colgante/en/player_retreat-3.mp3",
+              "text": "Run. I will tend your grave."
+            }
+          ],
+          "monster_death": [
+            {
+              "file": "jardinero_colgante/en/monster_death-1.mp3",
+              "text": "Plant me... somewhere sunny..."
+            },
+            {
+              "file": "jardinero_colgante/en/monster_death-2.mp3",
+              "text": "The garden... keeps growing..."
+            },
+            {
+              "file": "jardinero_colgante/en/monster_death-3.mp3",
+              "text": "Water... the roses..."
+            },
+            {
+              "file": "jardinero_colgante/en/monster_death-4.mp3",
+              "text": "From soil... to soil."
+            }
+          ]
+        },
+        "es": {
+          "contact": [null, null, null, null],
+          "monster_hits": [null, null, null],
+          "monster_hurt": [null, null, null],
+          "monster_low": [null, null, null],
+          "player_low": [null, null, null],
+          "player_potion": [null, null, null],
+          "player_guard": [null, null, null],
+          "player_retreat": [null, null, null],
+          "monster_death": [null, null, null, null]
+        }
+      }
+    },
+    "astrologo_caldeo": {
+      "voice": "N2lVS1w4EtoT3dr4eOWO",
+      "lines": {
+        "en": {
+          "contact": [
+            {
+              "file": "astrologo_caldeo/en/contact-1.mp3",
+              "text": "Ah. The stars said you would come."
+            },
+            {
+              "file": "astrologo_caldeo/en/contact-2.mp3",
+              "text": "Mars is rising. Bad for you."
+            },
+            {
+              "file": "astrologo_caldeo/en/contact-3.mp3",
+              "text": "Floor five. Your fate is written."
+            },
+            {
+              "file": "astrologo_caldeo/en/contact-4.mp3",
+              "text": "I have your chart. It is short."
+            }
+          ],
+          "monster_hits": [
+            {
+              "file": "astrologo_caldeo/en/monster_hits-1.mp3",
+              "text": "As foretold."
+            },
+            {
+              "file": "astrologo_caldeo/en/monster_hits-2.mp3",
+              "text": "A falling star. On you."
+            },
+            {
+              "file": "astrologo_caldeo/en/monster_hits-3.mp3",
+              "text": "Written in the sky!"
+            }
+          ],
+          "monster_hurt": [
+            {
+              "file": "astrologo_caldeo/en/monster_hurt-1.mp3",
+              "text": "That was not in the stars."
+            },
+            {
+              "file": "astrologo_caldeo/en/monster_hurt-2.mp3",
+              "text": "Mercury retrograde, clearly."
+            },
+            {
+              "file": "astrologo_caldeo/en/monster_hurt-3.mp3",
+              "text": "A minor eclipse. Nothing more."
+            }
+          ],
+          "monster_low": [
+            {
+              "file": "astrologo_caldeo/en/monster_low-1.mp3",
+              "text": "The stars... misled me..."
+            },
+            {
+              "file": "astrologo_caldeo/en/monster_low-2.mp3",
+              "text": "My constellation... dims..."
+            },
+            {
+              "file": "astrologo_caldeo/en/monster_low-3.mp3",
+              "text": "Recalculate the heavens!"
+            }
+          ],
+          "player_low": [
+            {
+              "file": "astrologo_caldeo/en/player_low-1.mp3",
+              "text": "Your star is setting."
+            },
+            {
+              "file": "astrologo_caldeo/en/player_low-2.mp3",
+              "text": "I saw this hour. Exactly this."
+            },
+            {
+              "file": "astrologo_caldeo/en/player_low-3.mp3",
+              "text": "The heavens close their eyes."
+            }
+          ],
+          "player_potion": [
+            {
+              "file": "astrologo_caldeo/en/player_potion-1.mp3",
+              "text": "Drink. The stars do not care."
+            },
+            {
+              "file": "astrologo_caldeo/en/player_potion-2.mp3",
+              "text": "A potion? Not in your chart."
+            },
+            {
+              "file": "astrologo_caldeo/en/player_potion-3.mp3",
+              "text": "Delaying fate. How quaint."
+            }
+          ],
+          "player_guard": [
+            {
+              "file": "astrologo_caldeo/en/player_guard-1.mp3",
+              "text": "Shields cannot block the sky."
+            },
+            {
+              "file": "astrologo_caldeo/en/player_guard-2.mp3",
+              "text": "I aim from the zodiac."
+            },
+            {
+              "file": "astrologo_caldeo/en/player_guard-3.mp3",
+              "text": "Hide. The stars still see you."
+            }
+          ],
+          "player_retreat": [
+            {
+              "file": "astrologo_caldeo/en/player_retreat-1.mp3",
+              "text": "Run. I know where you go."
+            },
+            {
+              "file": "astrologo_caldeo/en/player_retreat-2.mp3",
+              "text": "Your path is charted anyway."
+            },
+            {
+              "file": "astrologo_caldeo/en/player_retreat-3.mp3",
+              "text": "Flee under a bad moon."
+            }
+          ],
+          "monster_death": [
+            {
+              "file": "astrologo_caldeo/en/monster_death-1.mp3",
+              "text": "I did not... foresee this..."
+            },
+            {
+              "file": "astrologo_caldeo/en/monster_death-2.mp3",
+              "text": "The stars... lied..."
+            },
+            {
+              "file": "astrologo_caldeo/en/monster_death-3.mp3",
+              "text": "Dark... sky..."
+            },
+            {
+              "file": "astrologo_caldeo/en/monster_death-4.mp3",
+              "text": "Read my chart... next time..."
+            }
+          ]
+        },
+        "es": {
+          "contact": [null, null, null, null],
+          "monster_hits": [null, null, null],
+          "monster_hurt": [null, null, null],
+          "monster_low": [null, null, null],
+          "player_low": [null, null, null],
+          "player_potion": [null, null, null],
+          "player_guard": [null, null, null],
+          "player_retreat": [null, null, null],
+          "monster_death": [null, null, null, null]
+        }
+      }
+    },
+    "portero_de_bronce": {
+      "voice": "nPczCjzI2devNBz1zQrb",
+      "lines": {
+        "en": {
+          "contact": [
+            {
+              "file": "portero_de_bronce/en/contact-1.mp3",
+              "text": "Boom. Boom. Closed."
+            },
+            {
+              "file": "portero_de_bronce/en/contact-2.mp3",
+              "text": "No... entry."
+            },
+            {
+              "file": "portero_de_bronce/en/contact-3.mp3",
+              "text": "Knock. If you dare."
+            },
+            {
+              "file": "portero_de_bronce/en/contact-4.mp3",
+              "text": "Closed."
+            }
+          ],
+          "monster_hits": [
+            {
+              "file": "portero_de_bronce/en/monster_hits-1.mp3",
+              "text": "Boom!"
+            },
+            {
+              "file": "portero_de_bronce/en/monster_hits-2.mp3",
+              "text": "Slam."
+            },
+            {
+              "file": "portero_de_bronce/en/monster_hits-3.mp3",
+              "text": "Shut."
+            }
+          ],
+          "monster_hurt": [
+            {
+              "file": "portero_de_bronce/en/monster_hurt-1.mp3",
+              "text": "Bonnng..."
+            },
+            {
+              "file": "portero_de_bronce/en/monster_hurt-2.mp3",
+              "text": "Dent."
+            },
+            {
+              "file": "portero_de_bronce/en/monster_hurt-3.mp3",
+              "text": "Hmmmm."
+            }
+          ],
+          "monster_low": [
+            {
+              "file": "portero_de_bronce/en/monster_low-1.mp3",
+              "text": "Hinges... failing..."
+            },
+            {
+              "file": "portero_de_bronce/en/monster_low-2.mp3",
+              "text": "Creeeak..."
+            },
+            {
+              "file": "portero_de_bronce/en/monster_low-3.mp3",
+              "text": "Ajar..."
+            }
+          ],
+          "player_low": [
+            {
+              "file": "portero_de_bronce/en/player_low-1.mp3",
+              "text": "Shut... you out."
+            },
+            {
+              "file": "portero_de_bronce/en/player_low-2.mp3",
+              "text": "Locked."
+            },
+            {
+              "file": "portero_de_bronce/en/player_low-3.mp3",
+              "text": "Boom... soon."
+            }
+          ],
+          "player_potion": [
+            {
+              "file": "portero_de_bronce/en/player_potion-1.mp3",
+              "text": "Hmmm. Drink."
+            },
+            {
+              "file": "portero_de_bronce/en/player_potion-2.mp3",
+              "text": "No... matter."
+            },
+            {
+              "file": "portero_de_bronce/en/player_potion-3.mp3",
+              "text": "Still... closed."
+            }
+          ],
+          "player_guard": [
+            {
+              "file": "portero_de_bronce/en/player_guard-1.mp3",
+              "text": "Bronze... beats wood."
+            },
+            {
+              "file": "portero_de_bronce/en/player_guard-2.mp3",
+              "text": "Knock... knock."
+            },
+            {
+              "file": "portero_de_bronce/en/player_guard-3.mp3",
+              "text": "Wait. Doors wait."
+            }
+          ],
+          "player_retreat": [
+            {
+              "file": "portero_de_bronce/en/player_retreat-1.mp3",
+              "text": "Good. Closed."
+            },
+            {
+              "file": "portero_de_bronce/en/player_retreat-2.mp3",
+              "text": "Boom. Gone."
+            },
+            {
+              "file": "portero_de_bronce/en/player_retreat-3.mp3",
+              "text": "Door... stays."
+            }
+          ],
+          "monster_death": [
+            {
+              "file": "portero_de_bronce/en/monster_death-1.mp3",
+              "text": "Open..."
+            },
+            {
+              "file": "portero_de_bronce/en/monster_death-2.mp3",
+              "text": "Boooom..."
+            },
+            {
+              "file": "portero_de_bronce/en/monster_death-3.mp3",
+              "text": "Pass... through."
+            },
+            {
+              "file": "portero_de_bronce/en/monster_death-4.mp3",
+              "text": "Unlocked... at last."
+            }
+          ]
+        },
+        "es": {
+          "contact": [null, null, null, null],
+          "monster_hits": [null, null, null],
+          "monster_hurt": [null, null, null],
+          "monster_low": [null, null, null],
+          "player_low": [null, null, null],
+          "player_potion": [null, null, null],
+          "player_guard": [null, null, null],
+          "player_retreat": [null, null, null],
+          "monster_death": [null, null, null, null]
+        }
+      }
+    },
+    "voz_de_todas_las_lenguas": {
+      "voice": "pqHfZKP75CvOlQylNhV4",
+      "lines": {
+        "en": {
+          "contact": [
+            {
+              "file": "voz_de_todas_las_lenguas/en/contact-1.mp3",
+              "text": "We are every tongue. Kneel."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/contact-2.mp3",
+              "text": "You climbed seven floors. For this."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/contact-3.mp3",
+              "text": "At the summit, all speak as one."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/contact-4.mp3",
+              "text": "We knew your word before you."
+            }
+          ],
+          "monster_hits": [
+            {
+              "file": "voz_de_todas_las_lenguas/en/monster_hits-1.mp3",
+              "text": "Hear us. All of us."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/monster_hits-2.mp3",
+              "text": "One word. Every meaning."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/monster_hits-3.mp3",
+              "text": "The tower answers."
+            }
+          ],
+          "monster_hurt": [
+            {
+              "file": "voz_de_todas_las_lenguas/en/monster_hurt-1.mp3",
+              "text": "You wound a thousand voices."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/monster_hurt-2.mp3",
+              "text": "Hm. A dialect of defiance."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/monster_hurt-3.mp3",
+              "text": "We felt that. Every one of us."
+            }
+          ],
+          "monster_low": [
+            {
+              "file": "voz_de_todas_las_lenguas/en/monster_low-1.mp3",
+              "text": "Our voices... scatter..."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/monster_low-2.mp3",
+              "text": "The tongues... divide again..."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/monster_low-3.mp3",
+              "text": "Babel... trembles."
+            }
+          ],
+          "player_low": [
+            {
+              "file": "voz_de_todas_las_lenguas/en/player_low-1.mp3",
+              "text": "Your last word approaches."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/player_low-2.mp3",
+              "text": "Join the chorus. Be silent."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/player_low-3.mp3",
+              "text": "Every language says: fall."
+            }
+          ],
+          "player_potion": [
+            {
+              "file": "voz_de_todas_las_lenguas/en/player_potion-1.mp3",
+              "text": "Drink. We have eternity."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/player_potion-2.mp3",
+              "text": "A small mercy. Ours is larger."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/player_potion-3.mp3",
+              "text": "Delay changes no tongue."
+            }
+          ],
+          "player_guard": [
+            {
+              "file": "voz_de_todas_las_lenguas/en/player_guard-1.mp3",
+              "text": "Words pass through shields."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/player_guard-2.mp3",
+              "text": "Hide. We speak inside you."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/player_guard-3.mp3",
+              "text": "Your silence is also a word."
+            }
+          ],
+          "player_retreat": [
+            {
+              "file": "voz_de_todas_las_lenguas/en/player_retreat-1.mp3",
+              "text": "Descend. The tower remembers."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/player_retreat-2.mp3",
+              "text": "Flee in any language."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/player_retreat-3.mp3",
+              "text": "We will call you back."
+            }
+          ],
+          "monster_death": [
+            {
+              "file": "voz_de_todas_las_lenguas/en/monster_death-1.mp3",
+              "text": "We... become... many again..."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/monster_death-2.mp3",
+              "text": "The one tongue... breaks."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/monster_death-3.mp3",
+              "text": "Babel... falls silent."
+            },
+            {
+              "file": "voz_de_todas_las_lenguas/en/monster_death-4.mp3",
+              "text": "Speak for us... now."
+            }
+          ]
+        },
+        "es": {
+          "contact": [null, null, null, null],
+          "monster_hits": [null, null, null],
+          "monster_hurt": [null, null, null],
+          "monster_low": [null, null, null],
+          "player_low": [null, null, null],
+          "player_potion": [null, null, null],
+          "player_guard": [null, null, null],
+          "player_retreat": [null, null, null],
+          "monster_death": [null, null, null, null]
         }
       }
     }

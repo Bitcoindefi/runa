@@ -1666,7 +1666,7 @@
       import { buildWorld, label, labels, seeView, CX, CZ } from './mundo.js'
       // Capitulo Cero: Hiperborea por partes y los siete pisos de babel, y sus
       // peleas en el combate 3D de la pradera (chapterZeroPlaces).
-      import { buildHyperborea, buildBabel, chapterZeroPlaces } from './hiperborea.js'
+      import { buildHyperborea, buildBabel, chapterZeroPlaces, atlasPicture } from './hiperborea.js'
       import { hangHands } from './gente.js'
       import { buildTitle } from './titulo.js'
       import { createEffects } from './efectos.js'
@@ -3065,11 +3065,14 @@
           rows: [],
           tiles: {},
           npcs: [],
+          // Lo que dibujan el minimapa y el mapa (atlas.js), sin filas.
+          picture: atlasPicture(juego, id),
           build: (data, extras) => {
             const own = {
               ...extras,
               rig: (file) => (models.has(file) ? loadRig(file) : Promise.resolve(null)),
-              has: (file) => models.has(file)
+              has: (file) => models.has(file),
+              dropRig
             }
             return hyperborea
               ? buildHyperborea(juego, { extras: own, scene, camera, at: lastAt })
@@ -5309,7 +5312,12 @@
         // Lo que dice el monstruo de la pelea (voces-player.js).
         voice: (event, info) => voices.say(info.monster, event, info),
         // Hiperborea y los pisos de babel pelean en 3D como la pradera.
-        places: chapterZeroPlaces()
+        places: chapterZeroPlaces(),
+        // Los monstruos con modelo de Tripo (los del Capitulo Cero) se ven con su
+        // esqueleto: una copia por monstruo, soltada al irse.
+        rig: (file) => (models.has(file) ? loadRig(file) : Promise.resolve(null)),
+        has: (file) => models.has(file),
+        dropRig
       })
       const inventory = createInventory({
         tr: (name) => tr(name),
