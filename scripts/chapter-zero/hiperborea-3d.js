@@ -929,7 +929,8 @@ function translateFloorCell(ch) {
  * What the page's minimap and map (tripo-atlas.mjs pictureOf) draw for a
  * Chapter Zero place, whose 3D data carries no rows.
  *
- * Hyperborea: the whole continent sampled every 16 cells (continent.js
+ * Hyperborea: the whole continent sampled every 32 cells, the size of its
+ * fog blocks (continent.js
  * overview, built on the first look and kept), the cells around the hero from
  * the same chunks the 3D tiles use, and the door of Babel always on the map:
  * the tower is seen from anywhere. A floor of Babel: its plan, whole.
@@ -945,7 +946,7 @@ export function atlasPicture(juego, id) {
     if (typeof cz.overview !== 'function') return null
     return {
       tiles: cz.TILES,
-      whole: () => cz.overview(16),
+      whole: () => cz.overview(32),
       detail: (x0, y0, w, h) => cz.continent.region(x0, y0, w, h),
       always: ['babel-1']
     }

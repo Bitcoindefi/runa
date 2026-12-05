@@ -584,6 +584,13 @@ test('chapter zero: the overview draws the whole continent in a few thousand cha
     'every row is as wide as the map'
   )
   t.is(overview(16), coarse, 'sampled once and kept')
+  // The page asks for one character per fog block (32 cells): 128 x 64.
+  const page = overview(32)
+  t.alike([page.step, page.width, page.height], [32, HYPERBOREA.width / 32, HYPERBOREA.height / 32])
+  t.ok(
+    page.rows.length === page.height && page.rows.every((row) => row.length === page.width),
+    'the page overview is whole'
+  )
   t.ok(
     coarse.rows.every((row) => [...row].every((ch) => TILES[ch])),
     'every character is a tile of the continent'

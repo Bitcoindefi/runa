@@ -155,8 +155,9 @@ export function decodeFog(code) {
 // --- Los mapas grandes ----------------------------------------------------------
 //
 // Hiperborea mide 4096 x 2048 celdas y nunca esta entera en memoria: el mapa la
-// dibuja con un dibujo grueso del continente (un caracter cada 16 x 16 celdas,
-// continent.js overview) y, encima, una ventana de detalle alrededor del heroe
+// dibuja con un dibujo grueso del continente (un caracter cada 32 x 32 celdas,
+// como los bloques de su niebla: continent.js overview, que cada 16 tarda
+// demasiado en un telefono) y, encima, una ventana de detalle alrededor del heroe
 // sacada de los mismos trozos que camina el juego. La ventana se rearma solo
 // cuando el heroe se acerca a su borde.
 
