@@ -1505,7 +1505,7 @@
       import { buildWorld, label, labels, seeView, CX, CZ } from './mundo.js'
       // Capitulo Cero: Hiperborea por partes y los siete pisos de babel, y sus
       // peleas en el combate 3D de la pradera (chapterZeroPlaces).
-      import { buildHyperborea, buildBabel, chapterZeroPlaces } from './hiperborea.js'
+      import { buildHyperborea, buildBabel, chapterZeroPlaces, atlasPicture } from './hiperborea.js'
       import { hangHands } from './gente.js'
       import { buildTitle } from './titulo.js'
       import { createEffects } from './efectos.js'
@@ -2902,6 +2902,8 @@
           rows: [],
           tiles: {},
           npcs: [],
+          // Lo que dibujan el minimapa y el mapa (atlas.js), sin filas.
+          picture: atlasPicture(juego, id),
           build: (data, extras) => {
             const own = {
               ...extras,
