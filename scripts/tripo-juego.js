@@ -24,6 +24,9 @@ const CONTENT = require('../lib/content.js')
 const fs = require('bare-fs')
 const estado = require('./tripo-estado.js')
 const red = require('./navegador/red-webrtc.js')
+// La firma externa de la pagina: Freighter en TESTNET (docs/wallet.md). La
+// version sin wallet la cambia por navegador/sin-firma.js al empaquetar.
+const { createFreighterSigner } = require('./navegador/firma-freighter.js')
 // Capitulo Cero: el continente y los pisos de babel, para la vista 3D.
 const continent = require('../lib/chapter-zero/continent.js')
 const chapterZeroGame = require('../lib/chapter-zero/index.js')
@@ -111,6 +114,7 @@ function printable(name) {
  *   dejo de autoguardar
  * @param {string} [opts.saves] - la carpeta de guardados (las pruebas usan otra)
  * @param {Function} [opts.joinRoom] - el joinRoom de Trystero (uno falso en pruebas)
+ * @param {object} [opts.walletSigner] - la firma externa (Freighter si no viene)
  */
 function start(opts = {}) {
   const onFrame = opts.onFrame || (() => {})
@@ -122,7 +126,8 @@ function start(opts = {}) {
   const runa = new Runa({
     presence: false,
     language: opts.language || 'en',
-    saves: new SaveStore(folder)
+    saves: new SaveStore(folder),
+    walletSigner: WALLET ? opts.walletSigner || createFreighterSigner() : null
   })
   // El aviso de que otra pestana guardo la ranura sale tambien para la pagina.
   const lockSaves = runa.lockSaves.bind(runa)

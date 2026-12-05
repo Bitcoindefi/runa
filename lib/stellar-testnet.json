@@ -1,0 +1,12 @@
+{
+  "network": "TESTNET",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "duelArena": {
+    "contractId": "CDSAWDYH3BGTGN3ERMJWVTOYECBCNP7KR3TASIP5VNSWKU5GCX4G5GMP",
+    "deployer": "GC4BCJAQN4XOWD3K6VERCXKWZ22T635QNAGJ5Y5635NY7BRGNMVDVZGJ",
+    "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "wasmHash": "bb0f94534ef396bd8e8dc9a2f73482951bc11fcb9816b672a60a1868d250e091",
+    "deployTx": "a07ac38dd710f1552d10127e7c43ab432707927f17a7f1ed9f3a143da079c62d"
+  }
+}
