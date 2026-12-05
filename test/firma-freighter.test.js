@@ -2,6 +2,7 @@ const { test } = require('brittle')
 const { Chain } = require('../lib/stellar.js')
 const { WalletSession } = require('../lib/wallet.js')
 const { Runa } = require('../lib/game.js')
+const { withLanguage } = require('../lib/locale.js')
 const { FreighterSigner, TESTNET_PASSPHRASE } = require('../scripts/navegador/firma-freighter.js')
 
 const PUBLIC_PASSPHRASE = 'Public Global Stellar Network ; September 2015'
@@ -198,6 +199,47 @@ test('la pantalla de la wallet ofrece conectar, crear y muestra testnet', async 
   screen = game.walletPane(90)
   t.ok(screen.includes('estado: firma externa conectada (TESTNET)'))
   t.is(game.wallet.address, address)
+})
+
+test('mientras Freighter contesta no se edita ni se desvincula', async (t) => {
+  const { address } = account()
+  const api = fakeFreighter({ address })
+  let answer
+  api.requestAccess = () => new Promise((resolve) => (answer = resolve))
+  const game = new Runa({ presence: false, walletSigner: new FreighterSigner({ api }) })
+  const saved = account().address
+  game.wallet.link(saved)
+  game.walletOpen = true
+
+  const pending = game.connectWallet()
+  t.ok(game.walletBusy)
+  game.walletKey(key('x'))
+  t.is(game.wallet.address, saved, 'X no desvincula mientras conecta')
+  game.walletKey(key('a'))
+  t.absent(game.walletEditing, 'A no abre el campo mientras conecta')
+
+  await new Promise((resolve) => setImmediate(resolve))
+  answer({ address })
+  await pending
+  t.absent(game.walletBusy)
+  t.is(game.wallet.address, address)
+  t.ok(game.wallet.canSign)
+})
+
+test('los errores de conexion salen en ingles', async (t) => {
+  const { address } = account()
+  const api = fakeFreighter({ address, passphrase: PUBLIC_PASSPHRASE })
+  const game = new Runa({ presence: false, walletSigner: new FreighterSigner({ api }) })
+  game.walletOpen = true
+  const pane = () => withLanguage('en', () => game.walletPane(90))
+
+  await game.connectWallet()
+  t.ok(pane().includes('ERROR: Freighter is on PUBLIC: switch to TESTNET'))
+
+  api.passphrase = TESTNET_PASSPHRASE
+  api.getNetworkDetails = () => Promise.resolve({ error: { message: 'boom' } })
+  await game.connectWallet()
+  t.ok(pane().includes('ERROR: Freighter did not report its network: boom'))
 })
 
 test('la pantalla muestra el error si no hay Freighter', async (t) => {
