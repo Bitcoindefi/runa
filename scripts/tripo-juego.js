@@ -27,6 +27,8 @@ const red = require('./navegador/red-webrtc.js')
 // La firma externa de la pagina: Freighter en TESTNET (docs/wallet.md). La
 // version sin wallet la cambia por navegador/sin-firma.js al empaquetar.
 const { createFreighterSigner } = require('./navegador/firma-freighter.js')
+// La segunda opcion: Cosmos Wallet por un enlace SEP-7 (firma y envia ella misma).
+const { createSep7Signer } = require('./navegador/firma-sep7.js')
 // Capitulo Cero: el continente y los pisos de babel, para la vista 3D.
 const continent = require('../lib/chapter-zero/continent.js')
 const chapterZeroGame = require('../lib/chapter-zero/index.js')
@@ -115,6 +117,7 @@ function printable(name) {
  * @param {string} [opts.saves] - la carpeta de guardados (las pruebas usan otra)
  * @param {Function} [opts.joinRoom] - el joinRoom de Trystero (uno falso en pruebas)
  * @param {object} [opts.walletSigner] - la firma externa (Freighter si no viene)
+ * @param {object} [opts.walletExternal] - la wallet SEP-7 (Cosmos si no viene)
  */
 function start(opts = {}) {
   const onFrame = opts.onFrame || (() => {})
@@ -127,7 +130,8 @@ function start(opts = {}) {
     presence: false,
     language: opts.language || 'en',
     saves: new SaveStore(folder),
-    walletSigner: WALLET ? opts.walletSigner || createFreighterSigner() : null
+    walletSigner: WALLET ? opts.walletSigner || createFreighterSigner() : null,
+    walletExternal: WALLET ? opts.walletExternal || createSep7Signer() : null
   })
   // El aviso de que otra pestana guardo la ranura sale tambien para la pagina.
   const lockSaves = runa.lockSaves.bind(runa)

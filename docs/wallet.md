@@ -1,12 +1,14 @@
 # Wallet en Runa
 
-La interfaz se abre con `V` desde la ciudad. Muestra tres estados distintos:
+La interfaz se abre con `V` desde la ciudad. Muestra cuatro estados distintos:
 
 - **sin wallet**: no hay identidad Stellar asociada a la partida;
 - **direccion vinculada**: existe una cuenta publica `G...`, pero no se afirma
   que el juego pueda firmar por ella;
 - **firma externa conectada**: un adaptador de wallet puede firmar el XDR fuera
-  del proceso del juego.
+  del proceso del juego;
+- **Cosmos Wallet vinculada**: la cuenta es de una wallet SEP-7 que firma y
+  envia por su cuenta (ver mas abajo).
 
 Enter o `A` abre el ingreso de la direccion publica. `X` la desvincula y Escape
 vuelve al mapa. La direccion se valida con `StrKey` y se guarda en la ranura de
@@ -47,6 +49,55 @@ En la pantalla de la `V`:
 
 La version sin wallet (la de Steam, `RUNA_SIN_WALLET=1`) cambia el adaptador
 por `scripts/navegador/sin-firma.js` al empaquetar: Freighter no entra.
+
+## Cosmos Wallet por SEP-7 (solo TESTNET)
+
+La segunda opcion de la pantalla de la `V` es Cosmos Wallet, la wallet Stellar
+no custodial de CosmosPay. Cosmos es una app de telefono (Capacitor) y una
+extension MV3 sin content scripts: la pagina no puede hablarle como a
+Freighter. El camino es un enlace SEP-7 (`web+stellar:tx?...`), que el
+navegador entrega a la wallet que se registro para ese esquema. Sirve tambien
+para cualquier otra wallet SEP-7.
+
+- `K` abre el mismo campo de la direccion, con el titulo
+  **COSMOS WALLET (TESTNET)**. El jugador copia la direccion `G...` que muestra
+  Cosmos y la pega. Se valida igual que a mano y una seed `S...` se rechaza.
+- El estado pasa a **Cosmos Wallet vinculada (TESTNET)**, no a "firma externa
+  conectada": Runa no puede firmar por esa cuenta. Si Freighter estaba
+  conectada, se desconecta. El guardado lleva `{ address, wallet: "cosmos" }`.
+- `N` (la guia) suma la opcion de Cosmos.
+
+El adaptador es `scripts/navegador/firma-sep7.js`. No tiene
+`signTransaction`: tiene `signExternally(xdr)`, que arma el enlace y lo abre en
+una pestana nueva.
+
+    web+stellar:tx?xdr=<XDR>&network_passphrase=Test%20SDF%20Network%20%3B%20September%202015&pubkey=<G...>&msg=<texto>
+
+Cada valor va con `encodeURIComponent` (el XDR lleva `+`, `/` y `=`; la
+passphrase, espacios y `;`), y `msg` se corta en 300 caracteres. Una
+passphrase que no sea la de testnet se rechaza antes de armar el enlace. Runa
+no puede leer la red de Cosmos: el enlace se la pide a la wallet.
+
+El modo es distinto del de Freighter y no se disimula. Una wallet SEP-7 firma
+y **envia ella misma** la transaccion, y no devuelve el XDR firmado a la pagina
+(eso pediria un `callback`, que Runa no usa). Por eso en `WalletSession`:
+
+- `mode` es `'external'` (Freighter es `'sign'`, sin firmante `'identity'`);
+- `canSign` sigue en `false` y `sign()` se rechaza con Cosmos vinculada;
+- `signExternally()` resuelve `{ mode: 'external-submit', uri }`, nunca un XDR;
+- `DuelChain` devuelve `{ status: 'EXTERNAL', ... }` sin enviar nada: el
+  resultado hay que leerlo despues en la cadena.
+
+La clave secreta queda en Cosmos, como con Freighter.
+
+**Limite actual**: hoy Cosmos solo atiende enlaces SEP-7 `pay`
+(`src/lib/sep7.ts` en CosmosPay-Wallet). La operacion `tx`, que es la que
+necesita Runa, esta en camino en un PR aparte de Cosmos. Hasta que entre, se
+puede vincular la direccion pero Cosmos no va a firmar el enlace `tx`. La
+pantalla lo dice.
+
+La version sin wallet tampoco trae este adaptador: `scripts/build-juego.js`
+cambia `firma-sep7.js` por `sin-firma.js`, igual que a Freighter.
 
 ### Crear una wallet de testnet
 
