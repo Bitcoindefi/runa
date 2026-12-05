@@ -237,6 +237,183 @@ export const MONSTERS = {
       speed: 0.75,
       stability: 0.8
     }
+  },
+  // El Capitulo Cero (lib/chapter-zero/foes.js): las criaturas de Hiperborea,
+  // las de Babel y los siete guardianes de la torre, uno por piso. Pelean en la
+  // misma pelea 3D del campo, asi que hablan con los mismos eventos.
+  lobo_boreal: {
+    name: ['Boreal wolf', 'Lobo boreal'],
+    personality: 'A pack hunter of the white pine forests: growls more than it talks.',
+    color: '#c8d6e5',
+    voice: {
+      gender: 'male',
+      age: 'young adult',
+      timbre: 'low growling, husky and breathy, snarling like a wolf',
+      accent: 'neutral',
+      pace: 'quick, panting',
+      speed: 1.05,
+      stability: 0.35
+    }
+  },
+  espectro_de_escarcha: {
+    name: ['Frost phantom', 'Fantasma de escarcha'],
+    personality: 'The north wind given a shape: it whispers, chills and strikes from afar.',
+    color: '#a8e6ff',
+    voice: {
+      gender: 'female',
+      age: 'ageless',
+      timbre: 'icy, breathy whisper like wind whistling through ice',
+      accent: 'neutral',
+      pace: 'slow, drawn out hisses',
+      speed: 0.85,
+      stability: 0.4
+    }
+  },
+  centinela_runico: {
+    name: ['Runic sentinel', 'Centinela rúnico'],
+    personality:
+      'A rune-carved stone sentinel guarding the tower roads: slow, formal, far-reaching.',
+    color: '#7fa0ff',
+    voice: {
+      gender: 'male',
+      age: 'ancient construct',
+      timbre: 'deep, resonant and stony with a faint magical hum, mechanical',
+      accent: 'neutral',
+      pace: 'slow, measured and clipped',
+      speed: 0.8,
+      stability: 0.75
+    }
+  },
+  albanil_maldito: {
+    name: ['Cursed bricklayer', 'Albañil maldito'],
+    personality: 'A cursed bricklayer still laying bricks for a tower no one ever finished.',
+    color: '#b07850',
+    voice: {
+      gender: 'male',
+      age: 'middle-aged',
+      timbre: 'dusty, hoarse, tired and grumbling',
+      accent: 'neutral working-class',
+      pace: 'moderate, with weary sighs',
+      speed: 0.95,
+      stability: 0.5
+    }
+  },
+  eco: {
+    name: ['Echo', 'Eco'],
+    personality: 'A hollow echo that repeats the last word it heard, in a forgotten tongue.',
+    color: '#c39bff',
+    voice: {
+      gender: 'neutral',
+      age: 'ageless',
+      timbre: 'hollow, distant, reverberating eerie whisper',
+      accent: 'neutral',
+      pace: 'slow, trailing off and repeating',
+      speed: 0.85,
+      stability: 0.35
+    }
+  },
+  capataz_de_ladrillo: {
+    name: ['Brick foreman', 'Capataz de ladrillo'],
+    personality:
+      'Guardian of the first floor: counts every brick in Sumerian, forgives none missing.',
+    color: '#c4703c',
+    voice: {
+      gender: 'male',
+      age: 'around 60',
+      timbre: 'deep, gravelly, barking authority, heavy',
+      accent: 'Middle Eastern',
+      pace: 'slow and heavy, a counting cadence',
+      speed: 0.85,
+      stability: 0.65
+    }
+  },
+  guardiana_del_betun: {
+    name: ['Pitch warden', 'Guardiana del betún'],
+    personality:
+      'Guardian of the second floor: seals every crack with hot pitch, curses in Akkadian.',
+    color: '#b08850',
+    voice: {
+      gender: 'female',
+      age: 'around 45',
+      timbre: 'smoky, low and sharp, sizzling with contempt, commanding',
+      accent: 'Middle Eastern',
+      pace: 'deliberate, hissing on the s',
+      speed: 0.9,
+      stability: 0.6
+    }
+  },
+  heraldo_de_las_lenguas: {
+    name: ['Herald of tongues', 'Heraldo de las lenguas'],
+    personality:
+      'Guardian of the third floor: announces the confusion, switching language mid-sentence.',
+    color: '#ffcc33',
+    voice: {
+      gender: 'male',
+      age: 'around 40',
+      timbre: 'loud, ringing and brassy, a theatrical town crier',
+      accent: 'shifting, hard to place',
+      pace: 'brisk and proclamatory',
+      speed: 1.0,
+      stability: 0.45
+    }
+  },
+  jardinero_colgante: {
+    name: ['Hanging gardener', 'Jardinero colgante'],
+    personality: 'Guardian of the fourth floor: prunes the hanging terraces with a bronze sickle.',
+    color: '#6fbf73',
+    voice: {
+      gender: 'male',
+      age: 'old',
+      timbre: 'soft, warm and earthy, calm but quietly menacing',
+      accent: 'gentle Middle Eastern',
+      pace: 'slow and unhurried',
+      speed: 0.85,
+      stability: 0.7
+    }
+  },
+  astrologo_caldeo: {
+    name: ['Chaldean astrologer', 'Astrólogo caldeo'],
+    personality:
+      'Guardian of the fifth floor: already read your defeat in the stars, aims from afar.',
+    color: '#6a7dff',
+    voice: {
+      gender: 'male',
+      age: 'around 70',
+      timbre: 'thin, dry and knowing, smug and mystical',
+      accent: 'Middle Eastern',
+      pace: 'measured, slightly sing-song',
+      speed: 0.9,
+      stability: 0.55
+    }
+  },
+  portero_de_bronce: {
+    name: ['Bronze doorkeeper', 'Portero de bronce'],
+    personality:
+      'Guardian of the sixth floor: a bronze door with legs. It does not talk, it booms.',
+    color: '#cd7f32',
+    voice: {
+      gender: 'male',
+      age: 'ancient',
+      timbre: 'enormous, metallic and resonant like a struck gong, booming',
+      accent: 'neutral',
+      pace: 'extremely slow, one word at a time',
+      speed: 0.75,
+      stability: 0.85
+    }
+  },
+  voz_de_todas_las_lenguas: {
+    name: ['Voice of all tongues', 'La voz de todas las lenguas'],
+    personality: 'The summit of Babel: every tongue speaking as one, vast, calm and final.',
+    color: '#f4e4ff',
+    voice: {
+      gender: 'neutral',
+      age: 'timeless',
+      timbre: 'choral and layered, many voices in unison, deep, resonant, otherworldly',
+      accent: 'neutral',
+      pace: 'slow, solemn and grand',
+      speed: 0.8,
+      stability: 0.7
+    }
   }
 }
 
@@ -900,6 +1077,597 @@ export const LINES = {
       ['Another... thousand... years... of rest.', 'Otros... mil... años... de descanso.'],
       ['Guard... the rune... in my place.', 'Cuida... la runa... en mi lugar.'],
       ['The ash... is... yours now.', 'La ceniza... ahora... es tuya.']
+    ]
+  },
+  // El Capitulo Cero: Hiperborea.
+  lobo_boreal: {
+    contact: [
+      ['Grrr... fresh tracks in the snow.', 'Grrr... huellas frescas en la nieve.'],
+      ['Awoooo! The pack is hungry!', '¡Auuuu! ¡La manada tiene hambre!'],
+      ['Sniff sniff... you smell warm.', 'Snif, snif... hueles a calor.'],
+      ['Circle it, brothers. Grrr.', 'Rodéenlo, hermanos. Grrr.']
+    ],
+    monster_hits: [
+      ['Snap! Got your leg!', '¡Zas! ¡Te mordí la pierna!'],
+      ['Grrraw!', '¡Grrrau!'],
+      ['Teeth find meat. Always.', 'Los dientes encuentran carne. Siempre.']
+    ],
+    monster_hurt: [
+      ['Arf! Grrr...', '¡Auf! Grrr...'],
+      ['That stings, two-legs!', '¡Eso arde, dos patas!'],
+      ['Grrr... now I bite harder.', 'Grrr... ahora muerdo más fuerte.']
+    ],
+    monster_low: [
+      ['Hnnn... where is the pack?', 'Hnnn... ¿dónde está la manada?'],
+      ['Cold... colder than snow...', 'Frío... más frío que la nieve...'],
+      ['One last howl... awoo...', 'Un último aullido... auuu...']
+    ],
+    player_low: [
+      ['You limp. Wolves love a limp.', 'Cojeas. A los lobos nos encanta.'],
+      ['Grrr... the weak one falls behind.', 'Grrr... el débil se queda atrás.'],
+      ['Smell that? Your fear.', '¿Lo hueles? Es tu miedo.']
+    ],
+    player_potion: [
+      ['Sniff... sour water. Bah.', 'Snif... agua agria. Bah.'],
+      ['Drink. Meat tastes better warm.', 'Bebe. La carne caliente sabe mejor.'],
+      ['Grrr... licking your wounds?', 'Grrr... ¿te lames las heridas?']
+    ],
+    player_guard: [
+      ['Hiding behind wood? Grrr.', '¿Detrás de una madera? Grrr.'],
+      ['I wait. Wolves are patient.', 'Espero. Los lobos somos pacientes.'],
+      ['Circle... circle... find the gap.', 'Rodear... rodear... buscar el hueco.']
+    ],
+    player_retreat: [
+      ['Run! We love the chase!', '¡Corre! ¡Nos encanta perseguir!'],
+      ['Awoooo! It runs!', '¡Auuuu! ¡Se escapa!'],
+      ['Four legs beat two. Always.', 'Cuatro patas le ganan a dos. Siempre.']
+    ],
+    monster_death: [
+      ['Awoo... ooo...', 'Auuu... uuu...'],
+      ['Tell the pack... run.', 'Díganle a la manada... que corra.'],
+      ['The snow... is warm now.', 'La nieve... ahora está tibia.'],
+      ['Grrr... good hunt... two-legs.', 'Grrr... buena caza... dos patas.']
+    ]
+  },
+  espectro_de_escarcha: {
+    contact: [
+      ['Hhhaaa... feel the north wind.', 'Hhhaaa... siente el viento del norte.'],
+      ['Ssss... another warm one.', 'Ssss... otro con calor.'],
+      ['The cold has found you.', 'El frío te encontró.'],
+      ['Winter whispers your name.', 'El invierno susurra tu nombre.']
+    ],
+    monster_hits: [
+      ['Frost bites deep.', 'La escarcha muerde hondo.'],
+      ['Hhhaaa... shiver.', 'Hhhaaa... tiembla.'],
+      ['From far away... I reach.', 'Desde lejos... te alcanzo.']
+    ],
+    monster_hurt: [
+      ['You cut... the wind?', '¿Cortaste... el viento?'],
+      ['Ssss... cracked ice.', 'Ssss... hielo partido.'],
+      ['Warm hands burn me.', 'Tus manos tibias me queman.']
+    ],
+    monster_low: [
+      ['I am... melting...', 'Me... derrito...'],
+      ['The wind... dies down...', 'El viento... se calma...'],
+      ['Not spring... not yet...', 'Primavera no... todavía no...']
+    ],
+    player_low: [
+      ['Your breath turns to frost.', 'Tu aliento se vuelve escarcha.'],
+      ['Sleep... in the snow.', 'Duerme... en la nieve.'],
+      ['So cold... so quiet...', 'Tan frío... tan callado...']
+    ],
+    player_potion: [
+      ['Warm drinks will not save you.', 'Lo tibio no te salvará.'],
+      ['Ssss... it freezes in your throat.', 'Ssss... se te congela en la garganta.'],
+      ['Drink. Winter waits.', 'Bebe. El invierno espera.']
+    ],
+    player_guard: [
+      ['Wind goes around shields.', 'El viento rodea los escudos.'],
+      ['Hhhaaa... I seep through.', 'Hhhaaa... me filtro.'],
+      ['Hide. The cold finds cracks.', 'Escóndete. El frío encuentra grietas.']
+    ],
+    player_retreat: [
+      ['The wind follows. Always.', 'El viento te sigue. Siempre.'],
+      ['Run... your tracks freeze.', 'Corre... tus huellas se congelan.'],
+      ['Ssss... go, warm one.', 'Ssss... vete, tibio.']
+    ],
+    monster_death: [
+      ['Hhhaaa... aaah...', 'Hhhaaa... aaah...'],
+      ['The wind... moves on...', 'El viento... sigue de largo...'],
+      ['I will blow again... next winter.', 'Volveré a soplar... el próximo invierno.'],
+      ['Thaw...', 'Deshielo...']
+    ]
+  },
+  centinela_runico: {
+    contact: [
+      ['Halt. The road is sealed.', 'Alto. El camino está sellado.'],
+      ['Intruder. Runes awake.', 'Intruso. Las runas despiertan.'],
+      ['None pass to the tower.', 'Nadie pasa a la torre.'],
+      ['Identify. Or be removed.', 'Identifícate. O serás removido.']
+    ],
+    monster_hits: [
+      ['Rune strike. Confirmed.', 'Golpe rúnico. Confirmado.'],
+      ['Range: sufficient.', 'Alcance: suficiente.'],
+      ['Correction applied.', 'Corrección aplicada.']
+    ],
+    monster_hurt: [
+      ['Damage noted.', 'Daño registrado.'],
+      ['A rune... cracks.', 'Una runa... se agrieta.'],
+      ['Unexpected. Recalculating.', 'Inesperado. Recalculando.']
+    ],
+    monster_low: [
+      ['Runes failing. Hold the road.', 'Runas fallando. Sostener el camino.'],
+      ['Stone... grows quiet.', 'La piedra... se calla.'],
+      ['Last rune. Burning bright.', 'Última runa. Ardiendo fuerte.']
+    ],
+    player_low: [
+      ['Intruder weakening. Continue.', 'Intruso debilitado. Continuar.'],
+      ['Your path ends here.', 'Tu camino termina aquí.'],
+      ['Removal nearly complete.', 'Remoción casi completa.']
+    ],
+    player_potion: [
+      ['Healing detected. Irrelevant.', 'Curación detectada. Irrelevante.'],
+      ['Drink. The road stays sealed.', 'Bebe. El camino sigue sellado.'],
+      ['Potion. Noted. Ignored.', 'Poción. Registrada. Ignorada.']
+    ],
+    player_guard: [
+      ['Shield raised. Adjusting.', 'Escudo arriba. Ajustando.'],
+      ['Runes see past wood.', 'Las runas ven tras la madera.'],
+      ['Waiting is my purpose.', 'Esperar es mi propósito.']
+    ],
+    player_retreat: [
+      ['Retreat accepted.', 'Retirada aceptada.'],
+      ['Leave the road. Good.', 'Deja el camino. Bien.'],
+      ['Do not return.', 'No regreses.']
+    ],
+    monster_death: [
+      ['Runes... going... dark.', 'Runas... apagándose...'],
+      ['The road... is yours.', 'El camino... es tuyo.'],
+      ['Duty... ended.', 'Deber... cumplido.'],
+      ['Tower... forgive me.', 'Torre... perdóname.']
+    ]
+  },
+  // El Capitulo Cero: Babel.
+  albanil_maldito: {
+    contact: [
+      ['Mind the wet mortar!', '¡Cuidado con la mezcla fresca!'],
+      ['Another inspector? Ugh.', '¿Otro inspector? Uf.'],
+      ['This wall is not finished!', '¡Esta pared no está terminada!'],
+      ['Grab a brick or get out.', 'Agarra un ladrillo o vete.']
+    ],
+    monster_hits: [
+      ['Brick to the head!', '¡Ladrillazo!'],
+      ['Level and plumb.', 'A nivel y a plomo.'],
+      ['One more brick in you.', 'Un ladrillo más en ti.']
+    ],
+    monster_hurt: [
+      ['Ow! My back!', '¡Ay! ¡Mi espalda!'],
+      ['Careful! I just laid that.', '¡Cuidado! Recién lo puse.'],
+      ['Hey! Workplace accident!', '¡Eh! ¡Accidente laboral!']
+    ],
+    monster_low: [
+      ['I need a break...', 'Necesito un descanso...'],
+      ['Crumbling like cheap mortar.', 'Me desmorono como mezcla barata.'],
+      ['Who pays for this?', '¿Quién me paga esto?']
+    ],
+    player_low: [
+      ["You're cracking, friend.", 'Te estás agrietando, amigo.'],
+      ['I can wall you in.', 'Te puedo tapiar.'],
+      ['Bad foundations, you.', 'Malos cimientos, los tuyos.']
+    ],
+    player_potion: [
+      ['Water break? Lucky you.', '¿Pausa para el agua? Qué suerte.'],
+      ['No drinks on the job!', '¡Nada de beber en la obra!'],
+      ['Patch yourself. I patch walls.', 'Tú te parchas. Yo parcho paredes.']
+    ],
+    player_guard: [
+      ['Nice wall. Crooked, though.', 'Linda pared. Torcida, eso sí.'],
+      ['I know walls. That one breaks.', 'Sé de paredes. Esa se rompe.'],
+      ['Hiding behind a plank? Amateur.', '¿Detrás de una tabla? Aficionado.']
+    ],
+    player_retreat: [
+      ['Go. More bricks for me.', 'Vete. Más ladrillos para mí.'],
+      ['Tell the boss it was you.', 'Dile al jefe que fuiste tú.'],
+      ['Leaving the site? Coward.', '¿Dejas la obra? Cobarde.']
+    ],
+    monster_death: [
+      ['The tower... never finished...', 'La torre... nunca se terminó...'],
+      ['Finally... the shift ends.', 'Por fin... termina el turno.'],
+      ['Lay me... with the bricks.', 'Ponme... con los ladrillos.'],
+      ['Crumble...', 'Me desmorono...']
+    ]
+  },
+  eco: {
+    contact: [
+      ['Who goes? Goes... goes...', '¿Quién va? Va... va...'],
+      ['Hello... hello... hello...', 'Hola... hola... hola...'],
+      ['A voice! Voice... voice...', '¡Una voz! Voz... voz...'],
+      ['Speak. Speak... speak...', 'Habla. Habla... habla...']
+    ],
+    monster_hits: [
+      ['Hit... hit... hit...', 'Golpe... golpe... golpe...'],
+      ['Ouch, you said? Said... said...', '¿Ay, dijiste? Dijiste... dijiste...'],
+      ['Again... again... again...', 'Otra vez... otra vez...']
+    ],
+    monster_hurt: [
+      ['Ow... ow... ow...', 'Ay... ay... ay...'],
+      ['Rude... rude... rude...', 'Grosero... grosero...'],
+      ['That word hurt. Hurt... hurt...', 'Esa palabra dolió. Dolió... dolió...']
+    ],
+    monster_low: [
+      ['Fading... fading... fad...', 'Me apago... me apago... me...'],
+      ['Quieter... quieter...', 'Más bajo... más bajo...'],
+      ['Last word... word...', 'Última palabra... palabra...']
+    ],
+    player_low: [
+      ['Falling... falling... falling...', 'Cayendo... cayendo... cayendo...'],
+      ['Help, you think? Help... help...', '¿Ayuda, piensas? Ayuda... ayuda...'],
+      ['Weak... weak... weak...', 'Débil... débil... débil...']
+    ],
+    player_potion: [
+      ['Gulp... gulp... gulp...', 'Glup... glup... glup...'],
+      ['Drink... drink... drink...', 'Bebe... bebe... bebe...'],
+      ['Bottle... bottle... ottle...', 'Botella... botella... tella...']
+    ],
+    player_guard: [
+      ['Shield... shield... shield...', 'Escudo... escudo... escudo...'],
+      ['Hide... hide... hide...', 'Escóndete... escóndete...'],
+      ['Knock knock... knock...', 'Toc toc... toc...']
+    ],
+    player_retreat: [
+      ['Run... run... run...', 'Corre... corre... corre...'],
+      ['Goodbye... bye... bye...', 'Adiós... diós... diós...'],
+      ['Come back... back... back...', 'Vuelve... vuelve... vuelve...']
+    ],
+    monster_death: [
+      ['Silence... silence... sil...', 'Silencio... silencio... sil...'],
+      ['End... end... end...', 'Fin... fin... fin...'],
+      ['Who will repeat me? Me... me...', '¿Quién me repetirá? Mí... mí...'],
+      ['Gone... one... one...', 'Me fui... fui... fui...']
+    ]
+  },
+  // Los siete guardianes de Babel, del primer piso a la cima.
+  capataz_de_ladrillo: {
+    contact: [
+      ['Dish, min, esh... and you. Intruder!', 'Dish, min, esh... y tú. ¡Intruso!'],
+      ['Floor one. My floor. My bricks.', 'Piso uno. Mi piso. Mis ladrillos.'],
+      ['Who stole a brick? Was it you?', '¿Quién robó un ladrillo? ¿Fuiste tú?'],
+      ['Halt! The count must be exact.', '¡Alto! La cuenta tiene que ser exacta.']
+    ],
+    monster_hits: [
+      ['One brick, laid on you!', '¡Un ladrillo, puesto en ti!'],
+      ['Dish! Min! Esh!', '¡Dish! ¡Min! ¡Esh!'],
+      ['Back to work, slacker!', '¡A trabajar, holgazán!']
+    ],
+    monster_hurt: [
+      ['You chipped my ledger!', '¡Me rayaste la tablilla!'],
+      ['Ha! That counts for nothing.', '¡Ja! Eso no cuenta para nada.'],
+      ['Insubordination! Noted.', '¡Insubordinación! Anotada.']
+    ],
+    monster_low: [
+      ['The count... is wrong...', 'La cuenta... no da...'],
+      ['A foreman never falls! Never!', '¡Un capataz nunca cae! ¡Nunca!'],
+      ['Workers! To me! Anyone!', '¡Obreros! ¡A mí! ¡Alguien!']
+    ],
+    player_low: [
+      ['Your bricks are crumbling.', 'Tus ladrillos se desmoronan.'],
+      ['One less worker. I count it.', 'Un obrero menos. Lo anoto.'],
+      ['Kneel. Mortar needs a base.', 'Arrodíllate. La mezcla necesita base.']
+    ],
+    player_potion: [
+      ['Drinking on my shift?', '¿Bebiendo en mi turno?'],
+      ['That bottle comes out of your pay.', 'Esa botella va descontada del jornal.'],
+      ['Refill and back to work!', '¡Recarga y a trabajar!']
+    ],
+    player_guard: [
+      ['A wall? I build better walls.', '¿Una pared? Yo hago mejores.'],
+      ['Hiding counts as idling!', '¡Esconderse cuenta como vagancia!'],
+      ['I will knock that down. Brick by brick.', 'Te la tiro abajo. Ladrillo a ladrillo.']
+    ],
+    player_retreat: [
+      ['Deserter! The count goes down!', '¡Desertor! ¡La cuenta baja!'],
+      ['Leave the floor, lose the pay!', '¡Si dejas el piso, no cobras!'],
+      ['Run. Six floors still above.', 'Corre. Quedan seis pisos arriba.']
+    ],
+    monster_death: [
+      ['Dish... min... esh... done.', 'Dish... min... esh... listo.'],
+      ['The count... is yours now.', 'La cuenta... ahora es tuya.'],
+      ['Climb... the tower is not finished.', 'Sube... la torre no está terminada.'],
+      ['One brick... missing... me.', 'Falta... un ladrillo... yo.']
+    ]
+  },
+  guardiana_del_betun: {
+    contact: [
+      ['Arratu! A crack in my tower!', '¡Arratu! ¡Una grieta en mi torre!'],
+      ['The pitch is boiling. Come closer.', 'La brea hierve. Acércate.'],
+      ['Floor two. Nothing leaks here.', 'Piso dos. Aquí nada se filtra.'],
+      ['I seal cracks. You are one.', 'Sello grietas. Tú eres una.']
+    ],
+    monster_hits: [
+      ['Hot pitch! Hold still!', '¡Brea caliente! ¡Quieto!'],
+      ['Sealed. Sizzle.', 'Sellado. Chisss.'],
+      ['Stick to the floor!', '¡Quédate pegado al piso!']
+    ],
+    monster_hurt: [
+      ['Arratu! You cracked me!', '¡Arratu! ¡Me agrietaste!'],
+      ['Insolent mortal!', '¡Mortal insolente!'],
+      ['I will seal that too.', 'Eso también lo voy a sellar.']
+    ],
+    monster_low: [
+      ['The pitch... grows cold...', 'La brea... se enfría...'],
+      ['My seals... are breaking...', 'Mis sellos... se rompen...'],
+      ['Cursed be your hands!', '¡Malditas sean tus manos!']
+    ],
+    player_low: [
+      ['You are leaking, little crack.', 'Te estás filtrando, grietita.'],
+      ['One more coat and you are done.', 'Una mano más y terminas.'],
+      ['Arratu upon your bones.', 'Arratu sobre tus huesos.']
+    ],
+    player_potion: [
+      ['Patching yourself? Amateur work.', '¿Te parchas? Trabajo de aficionado.'],
+      ['Drink. Pitch tastes worse.', 'Bebe. La brea sabe peor.'],
+      ['That bottle will not seal you.', 'Esa botella no te va a sellar.']
+    ],
+    player_guard: [
+      ['Pitch flows around shields.', 'La brea rodea los escudos.'],
+      ['Hide. I will tar you in.', 'Escóndete. Te dejo embreado.'],
+      ['A shield? I seal those shut.', '¿Un escudo? Esos los sello.']
+    ],
+    player_retreat: [
+      ['Arratu! Leave my floor!', '¡Arratu! ¡Fuera de mi piso!'],
+      ['Run, and drip all the way.', 'Corre, y gotea todo el camino.'],
+      ['The stairs are sticky. Enjoy.', 'La escalera está pegajosa. Disfruta.']
+    ],
+    monster_death: [
+      ['The seals... break...', 'Los sellos... ceden...'],
+      ['Arratu... on all of you...', 'Arratu... sobre todos ustedes...'],
+      ['Let the tower... leak...', 'Que la torre... se filtre...'],
+      ['Cold pitch... at last.', 'Brea fría... por fin.']
+    ]
+  },
+  heraldo_de_las_lenguas: {
+    contact: [
+      ['Hear ye! Oyez! Achtung!', '¡Oíd! ¡Oyez! ¡Achtung!'],
+      ['Announcing: confusion! Confusione!', '¡Anuncio: confusión! ¡Confusione!'],
+      ['Welcome, bienvenue, willkommen. Die.', 'Bienvenido, bienvenue, willkommen. Muere.'],
+      ['By order of Babel, attention!', '¡Por orden de Babel, atención!']
+    ],
+    monster_hits: [
+      ['Touché! Treffer! Hit!', '¡Touché! ¡Treffer! ¡Tocado!'],
+      ['Proclaimed and delivered!', '¡Proclamado y entregado!'],
+      ['Ecce! Pain, in every tongue!', '¡Ecce! ¡Dolor, en todas las lenguas!']
+    ],
+    monster_hurt: [
+      ['Ouch! Aïe! Autsch!', '¡Ay! ¡Aïe! ¡Autsch!'],
+      ['Unheard of! Inaudito!', '¡Inaudito! ¡Unheard of!'],
+      ['How rude, wie unhöflich!', '¡Qué grosero, wie unhöflich!']
+    ],
+    monster_low: [
+      ['Announcing... my retreat? Nein!', 'Anuncio... ¿mi retirada? ¡Nein!'],
+      ['My voice... ma voix...', 'Mi voz... ma voix...'],
+      ['Words fail me. Literally.', 'Me faltan las palabras. Literal.']
+    ],
+    player_low: [
+      ['Hear ye: the hero falls!', '¡Oíd: el héroe cae!'],
+      ['Finito! Almost finito!', '¡Finito! ¡Casi finito!'],
+      ['Breaking news: you lose.', 'Última noticia: pierdes.']
+    ],
+    player_potion: [
+      ['Salud! Prost! Cheers! Useless.', '¡Salud! ¡Prost! ¡Cheers! Inútil.'],
+      ['A toast to your defeat!', '¡Un brindis por tu derrota!'],
+      ['Drink, trink, bois. Same ending.', 'Bebe, trink, bois. Mismo final.']
+    ],
+    player_guard: [
+      ['Hiding? Cachette! Versteck!', '¿Escondido? ¡Cachette! ¡Versteck!'],
+      ['Proclaimed: the shield is cowardly!', '¡Proclamo: el escudo es cobarde!'],
+      ['Behind the shield, hinter dem Schild!', '¡Tras el escudo, hinter dem Schild!']
+    ],
+    player_retreat: [
+      ['Adieu! Ciao! Auf Wiedersehen!', '¡Adieu! ¡Ciao! ¡Auf Wiedersehen!'],
+      ['Announcing: the hero flees!', '¡Anuncio: el héroe huye!'],
+      ['Run, corre, lauf!', '¡Corre, run, lauf!']
+    ],
+    monster_death: [
+      ['Final... announcement...', 'Último... anuncio...'],
+      ['Fin... finis... the end.', 'Fin... finis... the end.'],
+      ['Babel... falls silent...', 'Babel... se calla...'],
+      ['No one... will translate me...', 'Nadie... me traducirá...']
+    ]
+  },
+  jardinero_colgante: {
+    contact: [
+      ['Ah, a weed on my terraces.', 'Ah, maleza en mis terrazas.'],
+      ['Mind the roses. They bite.', 'Cuidado con las rosas. Muerden.'],
+      ['Floor four. Everything here grows.', 'Piso cuatro. Aquí todo crece.'],
+      ['Time to prune.', 'Hora de podar.']
+    ],
+    monster_hits: [
+      ['Snip. Clean cut.', 'Zas. Corte limpio.'],
+      ['Pruned.', 'Podado.'],
+      ['The sickle is kind. Mostly.', 'La hoz es amable. Casi siempre.']
+    ],
+    monster_hurt: [
+      ['You trampled my lilies.', 'Pisaste mis lirios.'],
+      ['Careful. Roots run deep.', 'Cuidado. Las raíces son hondas.'],
+      ['Hm. A thorn of your own.', 'Mm. Tienes tu propia espina.']
+    ],
+    monster_low: [
+      ['Autumn comes early...', 'El otoño llega temprano...'],
+      ['My leaves... are falling...', 'Mis hojas... se caen...'],
+      ['Water... I need water...', 'Agua... necesito agua...']
+    ],
+    player_low: [
+      ['You wilt so quickly.', 'Te marchitas tan rápido.'],
+      ['You will make good compost.', 'Serás buen abono.'],
+      ['Lie down among the flowers.', 'Acuéstate entre las flores.']
+    ],
+    player_potion: [
+      ['Watering yourself? Sensible.', '¿Te riegas? Sensato.'],
+      ['A little rain before the harvest.', 'Un poco de lluvia antes de la cosecha.'],
+      ['Drink. Plants need it too.', 'Bebe. Las plantas también.']
+    ],
+    player_guard: [
+      ['Vines grow around shields.', 'Las enredaderas rodean los escudos.'],
+      ['I am patient. Gardens teach that.', 'Soy paciente. El jardín enseña eso.'],
+      ['A shield is just a big leaf.', 'Un escudo es solo una hoja grande.']
+    ],
+    player_retreat: [
+      ['Go. Weeds always come back.', 'Vete. La maleza siempre vuelve.'],
+      ['Mind the steps. Mossy.', 'Cuidado con los escalones. Hay musgo.'],
+      ['Run. I will tend your grave.', 'Corre. Yo cuidaré tu tumba.']
+    ],
+    monster_death: [
+      ['Plant me... somewhere sunny...', 'Plántame... donde dé el sol...'],
+      ['The garden... keeps growing...', 'El jardín... sigue creciendo...'],
+      ['Water... the roses...', 'Riega... las rosas...'],
+      ['From soil... to soil.', 'De la tierra... a la tierra.']
+    ]
+  },
+  astrologo_caldeo: {
+    contact: [
+      ['Ah. The stars said you would come.', 'Ah. Las estrellas dijeron que vendrías.'],
+      ['Mars is rising. Bad for you.', 'Marte asciende. Mal para ti.'],
+      ['Floor five. Your fate is written.', 'Piso cinco. Tu destino está escrito.'],
+      ['I have your chart. It is short.', 'Tengo tu carta astral. Es corta.']
+    ],
+    monster_hits: [
+      ['As foretold.', 'Tal como predije.'],
+      ['A falling star. On you.', 'Una estrella fugaz. Sobre ti.'],
+      ['Written in the sky!', '¡Escrito en el cielo!']
+    ],
+    monster_hurt: [
+      ['That was not in the stars.', 'Eso no estaba en las estrellas.'],
+      ['Mercury retrograde, clearly.', 'Mercurio retrógrado, seguro.'],
+      ['A minor eclipse. Nothing more.', 'Un eclipse menor. Nada más.']
+    ],
+    monster_low: [
+      ['The stars... misled me...', 'Las estrellas... me engañaron...'],
+      ['My constellation... dims...', 'Mi constelación... se apaga...'],
+      ['Recalculate the heavens!', '¡Recalcular el cielo!']
+    ],
+    player_low: [
+      ['Your star is setting.', 'Tu estrella se está poniendo.'],
+      ['I saw this hour. Exactly this.', 'Vi esta hora. Exactamente esta.'],
+      ['The heavens close their eyes.', 'El cielo cierra los ojos.']
+    ],
+    player_potion: [
+      ['Drink. The stars do not care.', 'Bebe. A las estrellas no les importa.'],
+      ['A potion? Not in your chart.', '¿Una poción? No está en tu carta.'],
+      ['Delaying fate. How quaint.', 'Demorar el destino. Qué pintoresco.']
+    ],
+    player_guard: [
+      ['Shields cannot block the sky.', 'Ningún escudo tapa el cielo.'],
+      ['I aim from the zodiac.', 'Apunto desde el zodíaco.'],
+      ['Hide. The stars still see you.', 'Escóndete. Las estrellas igual te ven.']
+    ],
+    player_retreat: [
+      ['Run. I know where you go.', 'Corre. Sé adónde vas.'],
+      ['Your path is charted anyway.', 'Tu camino ya está trazado.'],
+      ['Flee under a bad moon.', 'Huye bajo una mala luna.']
+    ],
+    monster_death: [
+      ['I did not... foresee this...', 'Esto... no lo vi venir...'],
+      ['The stars... lied...', 'Las estrellas... mintieron...'],
+      ['Dark... sky...', 'Cielo... oscuro...'],
+      ['Read my chart... next time...', 'Lee mi carta... la próxima vez...']
+    ]
+  },
+  portero_de_bronce: {
+    contact: [
+      ['Boom. Boom. Closed.', 'Bum. Bum. Cerrado.'],
+      ['No... entry.', 'Prohibido... pasar.'],
+      ['Knock. If you dare.', 'Golpea. Si te atreves.'],
+      ['Closed.', 'Cerrado.']
+    ],
+    monster_hits: [
+      ['Boom!', '¡Bum!'],
+      ['Slam.', 'Portazo.'],
+      ['Shut.', 'Cerrada.']
+    ],
+    monster_hurt: [
+      ['Bonnng...', 'Bonnng...'],
+      ['Dent.', 'Abollado.'],
+      ['Hmmmm.', 'Mmmmm.']
+    ],
+    monster_low: [
+      ['Hinges... failing...', 'Bisagras... fallan...'],
+      ['Creeeak...', 'Crrriiic...'],
+      ['Ajar...', 'Entreabierto...']
+    ],
+    player_low: [
+      ['Shut... you out.', 'Te... dejo afuera.'],
+      ['Locked.', 'Con llave.'],
+      ['Boom... soon.', 'Bum... pronto.']
+    ],
+    player_potion: [
+      ['Hmmm. Drink.', 'Mmm. Bebe.'],
+      ['No... matter.', 'No... importa.'],
+      ['Still... closed.', 'Sigue... cerrado.']
+    ],
+    player_guard: [
+      ['Bronze... beats wood.', 'Bronce... gana a madera.'],
+      ['Knock... knock.', 'Toc... toc.'],
+      ['Wait. Doors wait.', 'Espera. Las puertas esperan.']
+    ],
+    player_retreat: [
+      ['Good. Closed.', 'Bien. Cerrado.'],
+      ['Boom. Gone.', 'Bum. Se fue.'],
+      ['Door... stays.', 'La puerta... se queda.']
+    ],
+    monster_death: [
+      ['Open...', 'Abierto...'],
+      ['Boooom...', 'Buuuum...'],
+      ['Pass... through.', 'Pasa... adelante.'],
+      ['Unlocked... at last.', 'Sin llave... por fin.']
+    ]
+  },
+  voz_de_todas_las_lenguas: {
+    contact: [
+      ['We are every tongue. Kneel.', 'Somos todas las lenguas. Arrodíllate.'],
+      ['You climbed seven floors. For this.', 'Subiste siete pisos. Para esto.'],
+      ['At the summit, all speak as one.', 'En la cima, todos hablan como uno.'],
+      ['We knew your word before you.', 'Sabíamos tu palabra antes que tú.']
+    ],
+    monster_hits: [
+      ['Hear us. All of us.', 'Escúchanos. A todos.'],
+      ['One word. Every meaning.', 'Una palabra. Todos los sentidos.'],
+      ['The tower answers.', 'La torre responde.']
+    ],
+    monster_hurt: [
+      ['You wound a thousand voices.', 'Hieres a mil voces.'],
+      ['Hm. A dialect of defiance.', 'Mm. Un dialecto de rebeldía.'],
+      ['We felt that. Every one of us.', 'Lo sentimos. Cada uno de nosotros.']
+    ],
+    monster_low: [
+      ['Our voices... scatter...', 'Nuestras voces... se dispersan...'],
+      ['The tongues... divide again...', 'Las lenguas... se dividen otra vez...'],
+      ['Babel... trembles.', 'Babel... tiembla.']
+    ],
+    player_low: [
+      ['Your last word approaches.', 'Se acerca tu última palabra.'],
+      ['Join the chorus. Be silent.', 'Únete al coro. Calla.'],
+      ['Every language says: fall.', 'Todas las lenguas dicen: cae.']
+    ],
+    player_potion: [
+      ['Drink. We have eternity.', 'Bebe. Tenemos la eternidad.'],
+      ['A small mercy. Ours is larger.', 'Una pequeña piedad. La nuestra es mayor.'],
+      ['Delay changes no tongue.', 'Demorar no cambia ninguna lengua.']
+    ],
+    player_guard: [
+      ['Words pass through shields.', 'Las palabras atraviesan escudos.'],
+      ['Hide. We speak inside you.', 'Escóndete. Hablamos dentro de ti.'],
+      ['Your silence is also a word.', 'Tu silencio también es una palabra.']
+    ],
+    player_retreat: [
+      ['Descend. The tower remembers.', 'Baja. La torre recuerda.'],
+      ['Flee in any language.', 'Huye en cualquier lengua.'],
+      ['We will call you back.', 'Te volveremos a llamar.']
+    ],
+    monster_death: [
+      ['We... become... many again...', 'Volvemos... a ser... muchos...'],
+      ['The one tongue... breaks.', 'La lengua única... se quiebra.'],
+      ['Babel... falls silent.', 'Babel... queda en silencio.'],
+      ['Speak for us... now.', 'Habla por nosotros... ahora.']
     ]
   }
 }
