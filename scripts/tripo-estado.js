@@ -166,6 +166,16 @@ function nearOf(runa) {
   return null
 }
 
+// Si E (o Enter) le habla a una guia de la pradera o de Hiperborea: nearOf no
+// la cuenta (la ayuda la nombra aparte), pero Enter tiene uso y el chat no lo
+// toma (tripo-heroe.html chatCanOpen).
+function guideNear(runa) {
+  const field = runa.field
+  if (!field || !field.player || field.combat || typeof field.guideAt !== 'function') return false
+  if (field.mode !== 'field' && !field.interactive) return false
+  return !!field.guideAt(field.player.x, field.player.y, 2)
+}
+
 // El duelo en curso como lo cuenta DuelCombat: los dos combatientes en celdas
 // del Coliseo, con su vida, alcance y recarga. En red lo ordena el host, asi
 // que la pagina dibuja lo que paso y nunca lo que va a pasar.
@@ -857,6 +867,7 @@ function live(runa) {
     duel: !!(runa.duel && runa.duel.active),
     overlay: overlayOf(runa),
     near: nearOf(runa),
+    guide: guideNear(runa),
     boss: boss
       ? {
           hp: boss.hp,
@@ -921,6 +932,7 @@ module.exports = {
   locationOf,
   overlayOf,
   nearOf,
+  guideNear,
   arenaOf,
   playersOf,
   inviteOf,
