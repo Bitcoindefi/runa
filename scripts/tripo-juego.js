@@ -24,6 +24,7 @@ const CONTENT = require('../lib/content.js')
 const fs = require('bare-fs')
 const estado = require('./tripo-estado.js')
 const red = require('./navegador/red-webrtc.js')
+const chat = require('../lib/chat.js')
 // Capitulo Cero: el continente y los pisos de babel, para la vista 3D.
 const continent = require('../lib/chapter-zero/continent.js')
 const chapterZeroGame = require('../lib/chapter-zero/index.js')
@@ -111,12 +112,14 @@ function printable(name) {
  *   dejo de autoguardar
  * @param {string} [opts.saves] - la carpeta de guardados (las pruebas usan otra)
  * @param {Function} [opts.joinRoom] - el joinRoom de Trystero (uno falso en pruebas)
+ * @param {(entry: object) => void} [opts.onChat] - cada linea nueva del chat de la sala
  */
 function start(opts = {}) {
   const onFrame = opts.onFrame || (() => {})
   const onSay = opts.onSay || (() => {})
   const onExit = opts.onExit || (() => {})
   const onSaveLocked = opts.onSaveLocked || (() => {})
+  const onChat = opts.onChat || (() => {})
   const joinRoom = opts.joinRoom
   const folder = opts.saves || SAVES
   const runa = new Runa({
@@ -326,6 +329,11 @@ function start(opts = {}) {
       } catch {
         return false
       }
+      // Cada linea del chat de la sala (lib/chat.js), propia o ajena, sale para
+      // la pagina: ya limpia y tapada, para dibujarla como texto plano.
+      presence.on('chat', (entry) => {
+        if (joined() && joined().presence === presence) onChat({ ...entry })
+      })
       runa.attachPresence(presence)
       runa.startPresence()
       if (!presence.online) {
@@ -445,6 +453,31 @@ function start(opts = {}) {
       runa.travelOpen = false
       program.send({ type: 'redraw' })
       return true
+    },
+
+    /**
+     * El chat escrito de la sala (lib/chat.js por red-webrtc.js). Fuera de una
+     * sala no dice nada: say vuelve {ok: false, reason: 'offline'} y log [].
+     */
+    chat: {
+      say(text) {
+        const current = joined()
+        if (!current) return { ok: false, reason: 'offline', text: '' }
+        return current.presence.say(text)
+      },
+      log() {
+        const current = joined()
+        return current ? current.presence.chat.log() : []
+      },
+      mute(id, on = true) {
+        const current = joined()
+        return current ? current.presence.chat.mute(id, on) : false
+      },
+      muted(id) {
+        const current = joined()
+        return current ? current.presence.chat.isMuted(id) : false
+      },
+      limits: { max: chat.CHAT_MAX, burst: chat.SEND_BURST, everyMs: chat.SEND_EVERY_MS }
     },
 
     // Desafiar a alguien de la sala que este en el mismo mapa, sin acercarse.

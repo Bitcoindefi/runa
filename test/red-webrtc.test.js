@@ -1,5 +1,6 @@
 const { test } = require('brittle')
 const red = require('../scripts/navegador/red-webrtc.js')
+const chat = require('../lib/chat.js')
 const { Runa, TICK_MS } = require('../lib/game.js')
 
 /**
@@ -454,4 +455,68 @@ test('el tope de 12 no toca las salas publicas', (t) => {
   }
   for (const p of all) p.beat()
   t.ok(all.every((p) => !p.full && p.others().length === red.PRIVATE_CAP))
+})
+
+test('el chat escrito va por su accion, con el nombre de la sala y sin inundar', (t) => {
+  const net = fakeTrystero()
+  let now = 1000
+  const ana = new red.Presence({
+    name: 'Ana',
+    room: 'CHAT',
+    joinRoom: net.joinRoom,
+    now: () => now
+  })
+  const beto = new red.Presence({
+    name: 'Beto',
+    room: 'CHAT',
+    joinRoom: net.joinRoom,
+    now: () => now
+  })
+  t.teardown(() => {
+    ana.stop()
+    beto.stop()
+  })
+  t.alike(ana.say('antes'), { ok: false, reason: 'offline', text: '' }, 'sin sala no sale')
+  ana.start()
+  beto.start()
+  ana.beat()
+  beto.beat()
+  const heard = []
+  const said = []
+  beto.on('chat', (entry) => heard.push(entry))
+  ana.on('chat', (entry) => said.push(entry))
+
+  const out = ana.say('hola Beto, sos un pelotudo')
+  t.ok(out.ok)
+  t.is(out.text, 'hola Beto, sos un ********', 'sale tapado')
+  t.is(said.length, 1, 'la linea propia tambien sale')
+  t.is(said[0].self, true)
+  t.is(heard.length, 1)
+  t.is(heard[0].name, 'Ana', 'el nombre de la sala')
+  t.is(heard[0].from, ana.id, 'con el id de presencia')
+  t.is(heard[0].text, 'hola Beto, sos un ********')
+
+  // Una pagina tocada que no limita al mandar: el que recibe corta igual.
+  const [link] = ana.links.keys()
+  for (let i = 0; i < 30; i++) ana.talk.send({ text: 'flood ' + i, name: 'Rey' }, { target: link })
+  const flood = heard.filter((entry) => entry.text.startsWith('flood'))
+  t.is(flood.length, chat.RECEIVE_BURST - 1, 'la inundacion se corta en el cupo que quedaba')
+  t.ok(
+    flood.every((entry) => entry.name === 'Ana'),
+    'nadie habla por otro'
+  )
+
+  // Silenciado: no entra nada mas suyo.
+  now += 60000
+  beto.chat.mute(ana.id)
+  const before = heard.length
+  ana.talk.send({ text: 'silenciada' }, { target: link })
+  t.is(heard.length, before)
+  t.absent(
+    beto.chat.log().some((entry) => entry.from === ana.id),
+    'ni lo de antes'
+  )
+
+  // Un peer que todavia no dijo quien es no habla.
+  t.is(beto.hear('peer-desconocido', { text: 'hola' }), null)
 })

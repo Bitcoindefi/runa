@@ -1406,6 +1406,134 @@
           opacity: 0.35;
         }
       }
+
+      /* El chat escrito de la sala en linea: arriba a la derecha en la PC,
+         debajo del paso. Texto plano, unas pocas lineas y el campo para
+         escribir. Cerrado queda solo el boton, con los mensajes sin leer. */
+      #chat {
+        position: absolute;
+        right: 16px;
+        top: 52px;
+        width: min(340px, calc(100vw - 32px));
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        pointer-events: auto;
+        font-size: 13px;
+        box-sizing: border-box;
+      }
+      #chat[hidden] {
+        display: none;
+      }
+      #chat .chat-bar {
+        display: flex;
+        justify-content: flex-end;
+      }
+      #chat button {
+        min-height: 32px;
+        padding: 4px 12px;
+        border: 1px solid var(--line);
+        border-radius: var(--ui-r);
+        background: var(--panel);
+        color: var(--dim);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      #chat button:hover,
+      #chat button:focus-visible {
+        border-color: var(--accent);
+        color: var(--accent);
+        outline: none;
+      }
+      #chat .chat-lines {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        max-height: 9.6em;
+        overflow-y: auto;
+      }
+      #chat .chat-lines:empty {
+        display: none;
+      }
+      #chat li {
+        padding: 2px 8px;
+        background: var(--panel);
+        overflow-wrap: anywhere;
+      }
+      #chat li b {
+        font-weight: normal;
+        color: var(--accent);
+      }
+      #chat li.self b {
+        color: #9fd0a0;
+      }
+      #chat .chat-form {
+        display: flex;
+        gap: 4px;
+      }
+      /* 16 px: con menos, iOS acerca la pagina al tocar el campo. */
+      #chat input {
+        flex: 1;
+        min-width: 0;
+        padding: 6px 8px;
+        border: 1px solid var(--line);
+        background: rgba(11, 11, 12, 0.9);
+        color: var(--fg);
+        font: inherit;
+        font-size: 16px;
+      }
+      #chat input:focus {
+        border-color: var(--accent);
+        outline: none;
+      }
+      #chat.closed :is(.chat-lines, .chat-form) {
+        display: none;
+      }
+      @media (pointer: coarse) {
+        #chat {
+          top: calc(var(--sat) + var(--gut));
+          right: calc(var(--sar) + var(--gut));
+          width: min(300px, calc(100vw - var(--sal) - var(--sar) - 2 * var(--gut)));
+          font-size: 12px;
+        }
+        #chat button {
+          min-height: 40px;
+        }
+        #chat .chat-lines {
+          max-height: 5.6em;
+        }
+        body.paused #chat {
+          visibility: hidden;
+        }
+      }
+      /* Acostado: debajo de la barra del rival y sin bajar hasta los botones. */
+      @media (pointer: coarse) and (orientation: landscape) {
+        #chat {
+          top: calc(var(--sat) + var(--gut) + 44px);
+          width: min(
+            280px,
+            calc(100vw - var(--stats-w) - var(--sal) - var(--sar) - 3 * var(--gut))
+          );
+          max-height: calc(
+            100dvh - var(--sat) - var(--sab) - 2 * var(--gut) - 44px - var(--ctl-h) - var(--gap)
+          );
+          overflow: hidden;
+        }
+      }
+      /* Parado: encima del registro, lejos del joystick y de los botones. */
+      @media (pointer: coarse) and (orientation: portrait) {
+        #chat {
+          top: auto;
+          left: calc(var(--sal) + var(--gut));
+          right: calc(var(--sar) + var(--gut));
+          bottom: calc(var(--above-ctl) + var(--log-h) + var(--gap));
+          width: auto;
+        }
+      }
     </style>
   </head>
   <body>
@@ -1488,6 +1616,14 @@
       <div id="gait"></div>
       <ol id="log"></ol>
       <div id="hint"></div>
+      <section id="chat" class="closed" hidden aria-label="chat">
+        <div class="chat-bar"><button type="button" class="chat-toggle">Chat</button></div>
+        <ol class="chat-lines" aria-live="polite"></ol>
+        <form class="chat-form">
+          <input type="text" autocomplete="off" spellcheck="false" aria-label="Chat message" />
+          <button type="submit">Send</button>
+        </form>
+      </section>
     </div>
     <div id="actions" hidden></div>
     <pre id="term" hidden></pre>
@@ -1609,7 +1745,9 @@
         sound: true,
         vibrate: true,
         // Si ya se mostro en iOS como agregarla a la pantalla de inicio.
-        homeNoticed: false
+        homeNoticed: false,
+        // El chat escrito de la sala cerrado (solo el boton): se recuerda.
+        chatHidden: false
       }
       try {
         Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS) || '{}'))
@@ -6257,6 +6395,12 @@
             termDirty = true
           },
           onSay: pushLog,
+          // Una linea nueva del chat de la sala, propia o ajena.
+          onChat: (entry) => {
+            chatVersion++
+            if (settings.chatHidden && entry && !entry.self) chatUnread++
+            refreshChat()
+          },
           // Otra pestana guardo este heroe: aca ya no se guarda. El aviso queda
           // a la vista un rato largo, ademas de la linea del registro.
           onSaveLocked: () =>
@@ -6496,6 +6640,7 @@
       // La ficha se rearma solo si cambio algo de lo que muestra.
       function refreshPlayHud(force = false) {
         if (screen !== 'play' || !live) return
+        refreshChat()
         // En una pelea en 3D la vida baja cuando se ve el golpe (pradera.js
         // heroHp), no cuando el juego resolvio el turno.
         const shown = meadow ? meadow.heroHp() : null
@@ -7074,6 +7219,12 @@
           else session.press('tab')
           return
         }
+        // Enter caminando en una sala, sin nada al lado: escribir en el chat.
+        if (event.key === CHAT_KEY && !event.repeat && chatCanOpen(st, roaming)) {
+          event.preventDefault()
+          openChat()
+          return
+        }
         // En la arena del Coloso, F o espacio tambien hacen el tajo del heroe.
         if (key === 'f' || event.key === ' ') strikeFx(st)
         const named = { Enter: 'enter', ' ': 'space', Backspace: 'backspace', Delete: 'delete' }[
@@ -7475,7 +7626,8 @@
           status.textContent = netLine(now)
           const busy = !!(live && (live.duel || live.invite))
           const players = now && now.id ? now.players : []
-          const key = JSON.stringify([players, busy, settings.lang])
+          const muted = (peer) => !!(session && session.chat && session.chat.muted(peer.id))
+          const key = JSON.stringify([players, busy, settings.lang, players.map(muted)])
           if (key === shown) return
           shown = key
           list.replaceChildren()
@@ -7505,6 +7657,23 @@
                 !peer.here || busy
               )
             )
+            // Silenciar en el chat: sus mensajes, aun los de antes, dejan de verse.
+            const quiet = muted(peer)
+            const mute = button(
+              (quiet ? L('Unmute ', 'Volver a leer a ') : L('Mute ', 'Silenciar a ')) + peer.name,
+              quiet
+                ? L('Their chat messages are hidden', 'Sus mensajes del chat no se ven')
+                : L('Hide their chat messages', 'Ocultar sus mensajes del chat'),
+              () => {
+                if (session && session.chat) session.chat.mute(peer.id, !quiet)
+                chatVersion++
+                refreshChat()
+                paint()
+              }
+            )
+            mute.classList.add('mute')
+            mute.dataset.peer = peer.id
+            list.append(mute)
           }
         }
         paint()
@@ -7534,6 +7703,133 @@
           else paint()
         }, 1000)
       }
+
+      // --- El chat escrito de la sala -------------------------------------------
+      // Solo en una sala en linea, sin servidor: va por Trystero como el duelo
+      // (juego.js chat, lib/chat.js limpia, tapa, limita y silencia). Lo de los
+      // otros se dibuja siempre como texto (textContent), nunca como HTML. En la
+      // PC, Enter lo abre caminando cuando Enter no tiene otra cosa que hacer
+      // (hablar, aceptar un desafio, pelear); Enter manda y Esc cierra sin
+      // mandar. Escribiendo, las teclas son del campo: el heroe no camina. En el
+      // celular se toca el campo. Cerrado queda el boton con los no leidos.
+
+      /** Las lineas que se ven a la vez. */
+      const CHAT_LINES = 6
+      /** La tecla que abre el chat caminando, en la PC. */
+      const CHAT_KEY = 'Enter'
+      const chatBox = document.getElementById('chat')
+      const chatToggle = chatBox.querySelector('.chat-toggle')
+      const chatList = chatBox.querySelector('.chat-lines')
+      const chatForm = chatBox.querySelector('.chat-form')
+      const chatInput = chatForm.querySelector('input')
+      const chatSend = chatForm.querySelector('button')
+      typing(chatInput, { hint: 'send', caps: 'sentences' })
+      // Cambia con cada linea nueva y con cada silencio: solo ahi se redibuja.
+      let chatVersion = 0
+      let chatUnread = 0
+      let chatShown = ''
+
+      const chatOn = () => {
+        const room = roomOf()
+        return !!(screen === 'play' && session && session.chat && room && room.id && !room.error)
+      }
+
+      function refreshChat(force = false) {
+        const on = chatOn()
+        const closed = settings.chatHidden === true
+        if (!closed) chatUnread = 0
+        const key = [on, closed, chatUnread, chatVersion, settings.lang, touchPad].join('|')
+        if (key === chatShown && !force) return
+        chatShown = key
+        chatBox.hidden = !on
+        chatBox.classList.toggle('closed', closed)
+        if ((!on || closed) && document.activeElement === chatInput) chatInput.blur()
+        chatToggle.textContent = closed
+          ? L('Chat', 'Chat') + (chatUnread ? ` (${chatUnread})` : '')
+          : L('Hide chat', 'Ocultar chat')
+        chatToggle.setAttribute('aria-pressed', String(!closed))
+        chatInput.placeholder = touchPad
+          ? L('Write to the room', 'Escribile a la sala')
+          : L('Enter: write to the room', 'Enter: escribile a la sala')
+        chatSend.textContent = L('Send', 'Enviar')
+        chatInput.setAttribute('aria-label', L('Chat message', 'Mensaje del chat'))
+        if (session && session.chat) chatInput.maxLength = session.chat.limits.max
+        const lines = on ? session.chat.log().slice(-CHAT_LINES) : []
+        chatList.replaceChildren(
+          ...lines.map((entry) => {
+            const li = document.createElement('li')
+            if (entry.self) li.className = 'self'
+            const who = document.createElement('b')
+            who.textContent = entry.name + ': '
+            li.append(who, document.createTextNode(entry.text))
+            return li
+          })
+        )
+        chatList.scrollTop = chatList.scrollHeight
+      }
+
+      // Enter abre el chat solo caminando: con un NPC, una puerta, una piedra,
+      // un desafio que llega o una pelea, Enter sigue siendo del juego. Al lado
+      // de otro jugador si abre el chat (es cuando mas se habla): desafiarlo es
+      // E, la tecla que dice la ayuda.
+      function chatCanOpen(st, roaming) {
+        return (
+          roaming &&
+          chatOn() &&
+          !settings.chatHidden &&
+          !peek &&
+          !dialogue.open() &&
+          !st.combat &&
+          !st.duel &&
+          !st.arena &&
+          !st.invite &&
+          !st.overlay &&
+          (!st.near || st.near.kind === 'player')
+        )
+      }
+      function openChat() {
+        dropInput()
+        chatInput.focus()
+      }
+      function closeChat() {
+        chatInput.blur()
+      }
+
+      chatToggle.addEventListener('click', () => {
+        settings.chatHidden = !settings.chatHidden
+        keepSettings()
+        refreshChat(true)
+      })
+      // Al empezar a escribir se suelta lo que estaba apretado: el heroe se queda.
+      chatInput.addEventListener('focus', dropInput)
+      chatInput.addEventListener('keydown', (event) => {
+        // Las teclas del campo no llegan al juego (ni Esc a la pausa).
+        event.stopPropagation()
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          closeChat()
+        }
+      })
+      chatForm.addEventListener('submit', (event) => {
+        event.preventDefault()
+        if (!chatInput.value.trim()) return closeChat()
+        const out = session && session.chat ? session.chat.say(chatInput.value) : null
+        if (out && out.ok) {
+          chatInput.value = ''
+          // En la PC vuelve al juego; en el celular queda abierto para seguir.
+          if (!touchPad) closeChat()
+        } else if (out && out.reason === 'rate') {
+          say(
+            L(
+              'Too fast: wait a moment to write again',
+              'Muy seguido: espera un momento para escribir'
+            )
+          )
+        } else if (out && out.reason === 'empty') {
+          chatInput.value = ''
+        }
+        refreshChat(true)
+      })
 
       // --- El menu de la partida ---------------------------------------------
 

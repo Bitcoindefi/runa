@@ -14,6 +14,7 @@
 // sala y solo ve a los de su sala. Un navegador no ve a la terminal.
 
 const net = require('../../lib/net.js')
+const chat = require('../../lib/chat.js')
 
 /** La version va en el appId: una pagina vieja no se cruza con una nueva. */
 const APP_ID = 'runa-arena-v1'
@@ -105,8 +106,15 @@ const FULL_WAIT_MS = 3000
  */
 const GONE_MS = 10000
 
-/** El nombre de la unica accion de Trystero: cada mensaje es una linea. */
+/** La accion de Trystero de la presencia y el duelo: cada mensaje es una linea. */
 const LINE = 'line'
+
+/**
+ * La accion del chat escrito, aparte de las lineas: no gasta el cupo del duelo
+ * y una pagina sin chat la ignora. Lleva {text}; quien lo dijo sale del enlace
+ * por donde llego, nunca del mensaje (lib/chat.js).
+ */
+const CHAT = 'chat'
 
 function roomCode(value) {
   return String(value || '')
@@ -148,6 +156,10 @@ class WebRtcPresence extends net.Presence {
      */
     this.heard = false
     this.fullTimer = null
+    /** El chat escrito de la sala: lo que se dijo, el ritmo y los silenciados. */
+    this.chat = new chat.Chat({ now: () => this.now() })
+    this.talk = null
+    this.on('peer-leave', (peer) => this.chat.forget(peer && peer.id))
   }
 
   start() {
@@ -171,6 +183,9 @@ class WebRtcPresence extends net.Presence {
         this.heard = true
         conn.emit('data', data)
       }
+      const talk = channel.makeAction(CHAT)
+      talk.onMessage = (data, { peerId } = {}) => this.hear(peerId, data)
+      this.talk = talk
       // onPeerJoin repite enseguida a los que ya estan: va despues de onPeerLeave.
       channel.onPeerLeave = (peerId) => this.unlink(peerId)
       channel.onPeerJoin = (peerId) => this.link(peerId, line)
@@ -192,6 +207,7 @@ class WebRtcPresence extends net.Presence {
     this.fullTimer = null
     const channel = this.channel
     this.channel = null
+    this.talk = null
     this.links.clear()
     // Cierra las conexiones y olvida a todos sin avisar nada: el que se va es
     // este juego, no los otros.
@@ -283,6 +299,48 @@ class WebRtcPresence extends net.Presence {
   }
 
   /**
+   * Un mensaje de chat de un peer de Trystero. Solo de un enlace que ya dijo
+   * quien es (su primera linea de estado): el nombre es el de la sala, no uno
+   * que venga en el mensaje. Sale como el evento 'chat' si pasa lib/chat.js.
+   *
+   * @returns {object|null} la linea nueva
+   */
+  hear(peerId, data) {
+    const conn = this.links.get(peerId)
+    if (!conn || conn.destroyed || !conn.peerId) return null
+    const peer = this.peers.get(conn.peerId)
+    if (!peer) return null
+    const entry = this.chat.receive(peer.id, peer.name, data)
+    if (entry) this.fire('chat', entry)
+    return entry
+  }
+
+  /**
+   * Decir algo en la sala. Sale limpio y tapado a cada enlace, y la linea
+   * propia tambien sale como 'chat'. Sin sala, vacio o muy seguido no sale:
+   * `reason` es 'offline', 'empty' o 'rate'.
+   *
+   * @param {string} text
+   * @returns {{ok: boolean, reason: string|null, text: string, wait?: number}}
+   */
+  say(text) {
+    if (!this.online || !this.talk) return { ok: false, reason: 'offline', text: '' }
+    const out = this.chat.send(this.id, this.name, text)
+    if (!out.ok) return out
+    for (const [peerId, conn] of this.links) {
+      if (conn.destroyed) continue
+      try {
+        const sent = this.talk.send({ text: out.text }, { target: peerId })
+        if (sent && typeof sent.catch === 'function') sent.catch(() => {})
+      } catch {
+        // Un canal cerrandose: ese no lo lee, los demas si.
+      }
+    }
+    this.fire('chat', out.entry)
+    return { ok: true, reason: null, text: out.text }
+  }
+
+  /**
    * Se fue un peer de Trystero. WebRTC lo sabe antes que el silencio (deja la
    * sala, cierra la pestana): se avisa ya y una sola vez, y reap() no lo vuelve
    * a contar porque deja de estar en peers.
@@ -307,6 +365,7 @@ module.exports = {
   Presence: WebRtcPresence,
   WebRtcPresence,
   APP_ID,
+  CHAT,
   WEB_GONE_MS: GONE_MS,
   ROOM_TOPIC,
   DEFAULT_ROOM,

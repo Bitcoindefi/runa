@@ -19,8 +19,14 @@
 //      siguiente sale con ella igual en las dos paginas.
 //   6. Una pagina que no anuncia habilidades (como una de antes de L8): las
 //      activas quedan apagadas para los dos y la tecla 1 no arma nada.
+//   7. El chat escrito de la sala: Enter lo abre, escribir no mueve al heroe,
+//      el otro lo lee tapado y como texto, una inundacion llega cortada, un
+//      jugador silenciado no se ve y cerrar el chat queda guardado.
 //
-//   node scripts/prueba-arena.mjs [--chrome ruta] [--only 1,2,3,4,5,6] [--keep] [--verbose]
+// Los Chrome van sin sonido (--mute-audio) y el juego con el sonido apagado;
+// con --sound el juego suena (igual mudo) y la corrida 1 cuenta el remate.
+//
+//   node scripts/prueba-arena.mjs [--chrome ruta] [--only 1,2,3,4,5,6,7] [--keep] [--verbose] [--sound]
 //   node scripts/prueba-arena.mjs --url https://playruna.vercel.app/jugar
 //
 // Con --url no levanta el visor: los dos Chrome abren esa pagina publicada.
@@ -44,7 +50,8 @@ const option = (name, fallback) => {
 }
 const KEEP = argv.includes('--keep')
 const VERBOSE = argv.includes('--verbose')
-const ONLY = new Set(String(option('only', '1,2,3,4,5,6')).split(','))
+const ONLY = new Set(String(option('only', '1,2,3,4,5,6,7')).split(','))
+const SOUND = argv.includes('--sound')
 const URL_BASE = option('url', null)
 // Con --shots carpeta, las corridas 5 y 6 guardan una foto del duelo ahi.
 const SHOTS = option('shots', null)
@@ -269,6 +276,7 @@ const KEYS = {
   ArrowLeft: { code: 'ArrowLeft', keyCode: 37 },
   ArrowRight: { code: 'ArrowRight', keyCode: 39 },
   e: { code: 'KeyE', keyCode: 69, text: 'e' },
+  w: { code: 'KeyW', keyCode: 87, text: 'w' },
   f: { code: 'KeyF', keyCode: 70, text: 'f' },
   r: { code: 'KeyR', keyCode: 82, text: 'r' },
   1: { code: 'Digit1', keyCode: 49, text: '1' }
@@ -276,7 +284,14 @@ const KEYS = {
 
 // Los juegos nuevos arrancan livianos (sin sombras, efectos bajos) y en ingles.
 // Sin la sala publica al empezar: la prueba elige la sala con su codigo.
-const SETTINGS = JSON.stringify({ lang: 'en', effects: 'low', shadows: false, net: 'off' })
+// El sonido del juego apagado salvo con --sound.
+const SETTINGS = JSON.stringify({
+  lang: 'en',
+  effects: 'low',
+  shadows: false,
+  net: 'off',
+  sound: SOUND
+})
 
 async function launch(tag, origin) {
   const port = await freePort()
@@ -285,6 +300,7 @@ async function launch(tag, origin) {
     CHROME,
     [
       '--headless=new',
+      '--mute-audio',
       `--user-data-dir=${dir}`,
       `--remote-debugging-port=${port}`,
       '--no-first-run',
@@ -545,8 +561,10 @@ async function runFight() {
     check(same(sa.live.pvp, { wins: 1, losses: 0 }), 'Ana suma una victoria', failures)
     // El remate suena solo en la pagina del que gano; el que perdio oye el golpe.
     const kills = (state) => (state.sound && state.sound.counts && state.sound.counts.kill) || 0
-    check(kills(sa) === 1, 'Ana oye el remate una vez', failures)
-    check(kills(sb) === 0, 'Beto no oye el remate', failures)
+    if (SOUND) {
+      check(kills(sa) === 1, 'Ana oye el remate una vez', failures)
+      check(kills(sb) === 0, 'Beto no oye el remate', failures)
+    }
     check(same(sb.live.pvp, { wins: 0, losses: 1 }), 'Beto suma una derrota', failures)
     check(same(home(sa.live.location), home(homes[0])), 'Ana vuelve a donde estaba', failures)
     check(same(home(sb.live.location), home(homes[1])), 'Beto vuelve a donde estaba', failures)
@@ -848,6 +866,152 @@ async function runSkills(old) {
   }
 }
 
+// El chat escrito de la sala (lib/chat.js por la accion 'chat' de Trystero).
+async function runChat() {
+  const failures = []
+  const code = roomCode()
+  const [a, b] = await pair(code, ['Nico', 'Olga'])
+  const lines = `[...document.querySelectorAll('#chat .chat-lines li')].map((li) => li.textContent)`
+  const shows = (player, text) =>
+    player.page.waitFor(`${lines}.includes(${JSON.stringify(text)})`, 20000, 'la linea ' + text)
+  const say = (player, text) =>
+    player.page.eval(`window.runaGame.chat.say(${JSON.stringify(text)})`)
+  try {
+    await Promise.all(
+      [a, b].map((player) =>
+        player.page.waitFor(`!document.getElementById('chat').hidden`, 10000, 'el chat de la sala')
+      )
+    )
+    // Enter abre el campo; lo que se escribe ahi no camina ni desafia.
+    const before = (await a.page.state()).live.location
+    await a.page.press('Enter')
+    await a.page.waitFor(
+      `document.activeElement === document.querySelector('#chat input')`,
+      5000,
+      'el campo del chat con Enter'
+    )
+    for (const key of ['ArrowUp', 'ArrowUp', 'w', 'w', 'e']) await a.page.press(key)
+    await a.page.send('Input.insertText', { text: ' hola, sos un pelotudo' })
+    await sleep(800)
+    const [typed, sa, sb] = await Promise.all([
+      a.page.eval(`document.querySelector('#chat input').value`),
+      a.page.state(),
+      b.page.state()
+    ])
+    check(
+      typed === 'wwe hola, sos un pelotudo',
+      `las teclas van al campo (quedo ${JSON.stringify(typed)})`,
+      failures
+    )
+    check(same(home(sa.live.location), home(before)), 'escribir no mueve al heroe', failures)
+    check(!sb.live.invite, 'la E escrita no desafia', failures)
+    await a.page.press('Enter')
+    await a.page.waitFor(
+      `document.activeElement !== document.querySelector('#chat input') && document.querySelector('#chat input').value === ''`,
+      5000,
+      'Enter manda y vuelve al juego'
+    )
+    await shows(b, 'Nico: wwe hola, sos un ********')
+    await shows(a, 'Nico: wwe hola, sos un ********')
+    log('  Olga lee a Nico, con la palabra tapada')
+
+    // Lo de un peer es texto: un HTML llega escrito, no como elemento.
+    const html = '<img src=x onerror="window.pwned=1">'
+    check((await say(a, html)).ok, 'el HTML sale como texto', failures)
+    await shows(b, 'Nico: ' + html)
+    check(
+      await b.page.eval(`!document.querySelector('#chat img') && !window.pwned`),
+      'el HTML ajeno no se interpreta',
+      failures
+    )
+
+    // Al mandar, el limite propio: la rafaga y despues espera.
+    await sleep(6500)
+    const burst = []
+    for (let i = 0; i < 6; i++) burst.push((await say(a, 'rapido ' + i)).reason)
+    log(`  seis seguidos de Nico: ${burst.map((reason) => reason || 'ok').join(', ')}`)
+    check(
+      burst.filter((reason) => reason === 'rate').length >= 3,
+      'mandar muy seguido se frena',
+      failures
+    )
+
+    // Una pagina tocada que se salta su limite: Olga corta la inundacion.
+    await sleep(6000)
+    await a.page.eval(`(() => {
+      const p = window.runaGame.runa.presence
+      for (const id of p.links.keys()) {
+        for (let i = 0; i < 40; i++) p.talk.send({ text: 'flood ' + i }, { target: id })
+      }
+      return true
+    })()`)
+    await sleep(2000)
+    const flood = await b.page.eval(`(() => ({
+      shown: window.runaGame.chat.log().filter((e) => e.text.startsWith('flood')).length,
+      dropped: window.runaGame.runa.presence.chat.dropped
+    }))()`)
+    log(`  inundacion de 40: Olga muestra ${flood.shown}, tira ${flood.dropped}`)
+    check(flood.shown >= 1 && flood.shown <= 7, 'la inundacion llega cortada', failures)
+    check(flood.dropped >= 30, 'el resto se tira', failures)
+
+    // Cerrar el chat se recuerda y cuenta lo que llega sin leer.
+    await b.page.eval(`document.querySelector('#chat .chat-toggle').click()`)
+    const stored = await b.page.eval(
+      `JSON.parse(localStorage.getItem('runa:web:settings')).chatHidden === true && document.getElementById('chat').classList.contains('closed')`
+    )
+    check(stored, 'cerrado y guardado en este navegador', failures)
+    await sleep(6000)
+    check((await say(a, 'estas?')).ok, 'Nico sigue escribiendo', failures)
+    await b.page.waitFor(
+      `document.querySelector('#chat .chat-toggle').textContent.includes('(1)')`,
+      20000,
+      'el boton cuenta uno sin leer'
+    )
+    await b.page.eval(`document.querySelector('#chat .chat-toggle').click()`)
+    await shows(b, 'Nico: estas?')
+
+    // Olga silencia a Nico desde la hoja En linea: lo de antes y lo nuevo no se ven.
+    await b.page.press('Escape')
+    await b.page.waitFor(`!document.getElementById('pause').hidden`, 5000, 'el menu de pausa')
+    await b.page.eval(
+      `[...document.querySelectorAll('#pause .sheet button')].find((b) => b.textContent.startsWith('Online')).click()`
+    )
+    await b.page.waitFor(`document.querySelector('#pause .sheet button.mute')`, 10000, 'silenciar')
+    await b.page.eval(`document.querySelector('#pause .sheet button.mute').click()`)
+    await b.page.waitFor(
+      `document.querySelector('#pause .sheet button.mute').textContent.startsWith('Unmute')`,
+      5000,
+      'Nico silenciado'
+    )
+    await b.page.press('Escape')
+    await b.page.waitFor(`document.getElementById('pause').hidden`, 5000, 'volver al juego')
+    await sleep(2000)
+    check((await say(a, 'secreto')).ok, 'Nico manda algo mas', failures)
+    await shows(a, 'Nico: secreto')
+    await sleep(3000)
+    const quiet = await b.page.eval(`(() => ({
+      lines: ${lines},
+      log: window.runaGame.chat.log().length
+    }))()`)
+    check(
+      !quiet.lines.some((text) => text.startsWith('Nico:')),
+      'nada de Nico en pantalla',
+      failures
+    )
+    check(quiet.log === 0, 'ni en el registro del chat', failures)
+    return {
+      name: 'chat escrito en la sala',
+      failures,
+      detail: `tapado y como texto; inundacion cortada en ${flood.shown} de 40; silenciado sin lineas`
+    }
+  } finally {
+    for (const player of [a, b]) {
+      player.page.close()
+      kill(player.child)
+    }
+  }
+}
+
 // Un archivo cualquiera del mismo origen. Publicado no sirve una ruta que no
 // existe: la pagina 404 de Vercel no deja leer localStorage.
 const SAME_ORIGIN = URL_BASE ? '/models.json' : '/state.json'
@@ -889,7 +1053,8 @@ const runs = [
   ['3', () => runDeparture('kill')],
   ['4', runFreeze],
   ['5', () => runSkills(false)],
-  ['6', () => runSkills(true)]
+  ['6', () => runSkills(true)],
+  ['7', runChat]
 ]
 try {
   for (const [id, run] of runs) {
