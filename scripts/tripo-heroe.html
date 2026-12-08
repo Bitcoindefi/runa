@@ -1709,6 +1709,7 @@
       import { createEffects } from './efectos.js'
       import { createMeadow, ChargeBar } from './pradera.js'
       import { createInventory } from './inventario.js'
+      import { createShops } from './tiendas.js'
       import { createSkills } from './habilidades.js'
       import { createShowcase } from './vitrina.js'
       import {
@@ -5365,6 +5366,23 @@
         models: () => models,
         loadGlb
       })
+      // Las tiendas del pueblo por dentro (tiendas.js): con una tienda abierta
+      // se ve la sala en 3D en vez de la pantalla de texto. Quien atiende se
+      // viste como en el pueblo (gente.js) y lo que se vende son las piezas del
+      // heroe (piece).
+      const shops3d = createShops({
+        tr: (name) => tr(name),
+        L,
+        settings,
+        phone: touchPad,
+        piece,
+        rig: (file) => (npc3d && models.has(file) ? loadRig(file) : Promise.resolve(null)),
+        prop: (id, slot) =>
+          models.has((SKINS[id] && SKINS[id].file) || id + '.glb')
+            ? handPiece(id, slot)
+            : Promise.resolve(null),
+        maps: () => (juego ? juego.MAPS : null)
+      })
       // Las habilidades (L8): el panel de la tecla C y las activas en la pelea,
       // contra el Coloso y en el duelo, que salen como su tecla (en la pelea en
       // 3D, en el proximo turno).
@@ -6619,8 +6637,13 @@
         // inventario (inventario.js) y el combate en 3D (pradera.js).
         // La lista de piedras de viaje del juego la muestra el mapa (atlas.js).
         const skillsUp = skillsUi ? skillsUi.sync(st, session) : false
+        // Las tiendas en 3D (tiendas.js).
+        const shopUp = shops3d ? shops3d.sync(st, session) : false
         const panel =
-          (inventory ? inventory.sync(st, session) : false) || skillsUp || atlas.handles(st)
+          (inventory ? inventory.sync(st, session) : false) ||
+          skillsUp ||
+          atlas.handles(st) ||
+          shopUp
         const combat = st.combat && !(meadow && meadow.handlesCombat(st))
         const text = st.title || st.naming || !at || (!!st.overlay && !panel) || combat
         setTerm(text || peek)
