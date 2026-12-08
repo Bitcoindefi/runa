@@ -168,6 +168,73 @@ test('voces: el manifiesto se valida y da el mp3 de cada frase', (t) => {
   t.ok(voces.validateManifest(null).length > 0, 'nada no es un manifiesto')
 })
 
+test('voces: sin el mp3 en castellano suena el de ingles de la misma frase', (t) => {
+  const en = voces.linesOf('mosquito', 'contact', 'en')
+  const es = voces.linesOf('mosquito', 'contact', 'es')
+  const manifest = {
+    version: 1,
+    monsters: {
+      mosquito: {
+        lines: {
+          en: { contact: [null, { file: 'mosquito/en/contact-2.mp3', text: en[1] }] },
+          es: { contact: [null, null, { file: 'mosquito/es/contact-3.mp3', text: es[2] }] }
+        }
+      }
+    }
+  }
+  t.alike(voces.validateManifest(manifest), [], 'el manifiesto sigue bien formado')
+  const line = { monster: 'mosquito', lang: 'es', event: 'contact', index: 1, text: es[1] }
+  t.is(
+    voces.audioFor(manifest, line),
+    'mosquito/en/contact-2.mp3',
+    'el globo en castellano, la voz en ingles'
+  )
+  t.is(
+    voces.audioFor(manifest, { ...line, index: 2, text: es[2] }),
+    'mosquito/es/contact-3.mp3',
+    'con su mp3 en castellano, el suyo'
+  )
+  t.is(
+    voces.audioFor(manifest, { ...line, index: 0, text: es[0] }),
+    null,
+    'sin ninguno de los dos, solo el globo'
+  )
+  t.is(
+    voces.audioFor(manifest, { ...line, text: 'otra cosa' }),
+    null,
+    'una frase que no es la de ahora, sin mp3'
+  )
+  manifest.monsters.mosquito.lines.en.contact[1].text = 'Old line'
+  t.is(voces.audioFor(manifest, line), null, 'un mp3 en ingles de un texto viejo no se usa')
+  manifest.monsters.mosquito.lines.es.contact[2].text = 'Vieja'
+  t.is(voces.audioFor(manifest, { ...line, index: 2, text: es[2] }), null, 'ni uno en castellano')
+
+  // Con el manifiesto de verdad: el mosquito y todos los demas tienen voz en
+  // castellano en cada frase que tiene voz en ingles.
+  for (const item of voces.allLines()) {
+    if (item.lang !== 'es') continue
+    const english = {
+      ...item,
+      lang: 'en',
+      text: voces.linesOf(item.monster, item.event, 'en')[item.index]
+    }
+    const want = voces.audioFor(MANIFEST, english)
+    if (want && voces.audioFor(MANIFEST, item) === null) t.fail(`${item.file}: muda en castellano`)
+  }
+  const mosquito = voces.linesOf('mosquito', 'monster_death', 'es')[0]
+  t.is(
+    voces.audioFor(MANIFEST, {
+      monster: 'mosquito',
+      lang: 'es',
+      event: 'monster_death',
+      index: 0,
+      text: mosquito
+    }),
+    'mosquito/en/monster_death-1.mp3',
+    'el mosquito suena en castellano'
+  )
+})
+
 test('voces: las criaturas y los guardianes del Capitulo Cero hablan como los del campo', (t) => {
   const ids = Object.keys(CHAPTER_ZERO)
   t.is(ids.length, 12, 'cinco criaturas y siete guardianes')
