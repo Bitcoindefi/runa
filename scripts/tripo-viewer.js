@@ -80,6 +80,8 @@ const MODULES = {
   // pruebas lo carguen en Bare), y los modelos animados en la escena.
   'vecinos.js': path.join(__dirname, 'tripo-vecinos.mjs'),
   'gente.js': path.join(__dirname, 'tripo-gente.js'),
+  // El armario y como se ven los cosmeticos (tinte, aura, piezas de Blender).
+  'armario.js': path.join(__dirname, 'tripo-armario.js'),
   'vitrina.js': path.join(__dirname, 'tripo-vitrina.js')
 }
 // Cada archivo de terceros con su origen y su sha256: si el CDN devuelve otra
@@ -243,6 +245,11 @@ const UI_PNG = /^[a-z0-9-]+\.png$/
 const CC0 = path.join(root, 'assets/cc0')
 const CC0_PREFIX = '/assets/cc0/'
 const CC0_FILE = /^[a-z0-9-]+\/(?:[\w-]+(?:\.gltf)?\.glb|Textures\/[\w-]+\.png)$/
+// Los cosmeticos hechos en Blender (lib/cosmeticos.js): un GLB por pieza, que
+// cuelga de un hueso del heroe.
+const COSMETICOS = path.join(root, 'assets/cosmeticos')
+const COSMETICOS_PREFIX = '/assets/cosmeticos/'
+const COSMETICOS_FILE = /^[a-z0-9_]+\.glb$/
 // Static props made with Spellcast3D and brought in by
 // scripts/spellcast3d/import.js: <pack>/<model>.glb (docs/tools/spellcast3d-guide.md).
 const SPELLCAST3D = path.join(root, 'assets/spellcast3d')
@@ -736,6 +743,12 @@ function serve() {
         const type = free.endsWith('.png') ? 'image/png' : 'model/gltf-binary'
         return send(res, path.join(CC0, free), type)
       }
+      const pieza = urlPath.startsWith(COSMETICOS_PREFIX)
+        ? urlPath.slice(COSMETICOS_PREFIX.length)
+        : ''
+      if (COSMETICOS_FILE.test(pieza)) {
+        return send(res, path.join(COSMETICOS, pieza), 'model/gltf-binary')
+      }
       const cast = urlPath.startsWith(SPELLCAST3D_PREFIX)
         ? urlPath.slice(SPELLCAST3D_PREFIX.length)
         : ''
@@ -804,6 +817,8 @@ module.exports = {
   RETRATOS_NPC_FILE,
   SPELLCAST3D,
   SPELLCAST3D_FILE,
+  COSMETICOS,
+  COSMETICOS_FILE,
   listModels,
   worldMap
 }
