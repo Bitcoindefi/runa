@@ -1732,7 +1732,7 @@
         charge,
         ACTION_KEYS
       } from './combate.js'
-      import { createSound } from './sonido.js'
+      import { createSound, createStepper, stepKind, ambienceFor } from './sonido.js'
       import { createVoices } from './voces-player.js'
       import { createDialogue } from './dialogo.js'
       import { createMusic } from './musica.js'
@@ -1889,6 +1889,11 @@
         speaking: () => voices.state().playing
       })
       globalThis.runaMusic = () => music.state()
+      // El fondo de cada mapa (el viento al aire libre) y los pasos del heroe.
+      const stepper = createStepper()
+      const cheer = { name: null, level: 0, gold: 0 }
+      globalThis.runaSound = () => sound.state()
+      setInterval(() => sound.ambience(ambienceFor(world ? world.map : 'title')), 500)
       const install = createInstall(window)
       // El aviso de iOS (agregar a inicio) se ve durante esta visita al titulo;
       // la proxima ya no.
@@ -5284,6 +5289,10 @@
         if (rate > 0.2) lastStep = now
         const going = now - lastStep < 170
         stride = going ? stride + dt * 11 : 0
+        // Los pasos suenan al ritmo de lo que se camina (sonido.js), en piedra o en
+        // tierra segun el mapa.
+        if (going && stepper.advance(moved, velocity)) cue(stepKind(world ? world.map : 'city'))
+        else if (!going) stepper.reset()
         const swing = going ? Math.sin(stride) * 0.55 : 0
         if (mixer) {
           if (!going) setGait('Idle', 1)
@@ -6733,6 +6742,14 @@
         // En una pelea la ficha se achica en el celular parado (CSS .fighting):
         // queda el nombre y la vida, y el heroe se ve.
         statsBox.classList.toggle('fighting', !!st.combat)
+        // Subir de nivel y juntar oro suenan (sonido.js); al cargar otra partida no.
+        if (cheer.name === st.name) {
+          if (st.level > cheer.level) cue('levelup')
+          else if (st.gold > cheer.gold) cue('coin')
+        }
+        cheer.name = st.name
+        cheer.level = st.level
+        cheer.gold = st.gold
         const key = [
           st.name,
           st.level,

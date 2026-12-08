@@ -258,6 +258,11 @@ const VOCES_FILE = /^(?:manifest\.json|[a-z_]+\/(?:en|es)\/[a-z_]+-\d+\.mp3|sfx\
 const MUSICA = path.join(root, 'assets/musica')
 const MUSICA_PREFIX = '/assets/musica/'
 const MUSICA_FILE = /^(?:manifest.json|[a-z]+.mp3)$/
+// Los efectos de sonido (scripts/generar-sfx.mjs): el manifiesto y un mp3 por
+// efecto, <id>.mp3.
+const SFX = path.join(root, 'assets/sfx')
+const SFX_PREFIX = '/assets/sfx/'
+const SFX_FILE = /^(?:manifest\.json|[a-z0-9_]+\.mp3)$/
 // Las voces y los retratos de los NPC (scripts/generar-voces-npc.mjs, Rosebud).
 const VOCES_NPC = path.join(root, 'assets/voces-npc')
 const VOCES_NPC_PREFIX = '/assets/voces-npc/'
@@ -752,6 +757,11 @@ function serve() {
         const type = pista.endsWith('.json') ? 'application/json' : 'audio/mpeg'
         return send(res, path.join(MUSICA, pista), type)
       }
+      const efecto = urlPath.startsWith(SFX_PREFIX) ? urlPath.slice(SFX_PREFIX.length) : ''
+      if (SFX_FILE.test(efecto)) {
+        const type = efecto.endsWith('.json') ? 'application/json' : 'audio/mpeg'
+        return send(res, path.join(SFX, efecto), type)
+      }
       const dicho = urlPath.startsWith(VOCES_NPC_PREFIX)
         ? urlPath.slice(VOCES_NPC_PREFIX.length)
         : ''
@@ -796,6 +806,8 @@ module.exports = {
   VOCES_FILE,
   MUSICA,
   MUSICA_FILE,
+  SFX,
+  SFX_FILE,
   RETRATOS,
   RETRATOS_FILE,
   VOCES_NPC,
