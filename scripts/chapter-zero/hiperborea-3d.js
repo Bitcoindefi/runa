@@ -8,7 +8,10 @@
 // kingdom draws Hyperborea too, one 64 x 64 m tile at a time.
 import * as THREE from 'three'
 import { buildWorld, CX, CZ, label } from './mundo.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clipRoles } from './combate.js'
+
+const { document } = globalThis
 
 // Cells per 3D tile and how many tiles stay built around the hero.
 const TILE_W = 128
@@ -463,41 +466,483 @@ function dispose(node) {
 
 // --- The tower of Babel -----------------------------------------------------
 
+// The stone platform the tower stands on, in metres, and the stair cut into its
+// south face that climbs from the door cell to the gate.
+const PODIUM = 2.6
+const STAIR = { width: 8, steps: 10, run: 0.5 }
+// The Tripo tower is fitted to the platform, but never taller than this.
+const BABEL_HEIGHT = 80
+
+// The haze of the landmark. Its foot sits in the same fog as the snow around it,
+// so it never floats over a fogged plain; higher up only a thin air haze
+// remains (from x to y metres, at most z), reached at w metres of height, so
+// the tower still stands on the horizon from anywhere on the continent.
+const HAZE = { babelAir: { value: new THREE.Vector4(160, 1400, 0.45, 32) } }
+
+/** Give a material the tower's haze instead of the scene's plain fog. */
+function hazy(material) {
+  material.fog = true
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.babelAir = HAZE.babelAir
+    shader.vertexShader =
+      'varying float vBabelY;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        '#include <project_vertex>\n  vBabelY = ( modelMatrix * vec4( transformed, 1.0 ) ).y;'
+      )
+    shader.fragmentShader =
+      'uniform vec4 babelAir;\nvarying float vBabelY;\n' +
+      shader.fragmentShader.replace(
+        '#include <fog_fragment>',
+        [
+          '#ifdef USE_FOG',
+          '  float groundFog = smoothstep( fogNear, fogFar, vFogDepth );',
+          '  float airFog = smoothstep( babelAir.x, babelAir.y, vFogDepth ) * babelAir.z;',
+          '  float rise = smoothstep( 0.0, babelAir.w, vBabelY );',
+          '  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, mix( groundFog, airFog, rise ) );',
+          '#endif'
+        ].join('\n')
+      )
+  }
+  material.customProgramCacheKey = () => 'babel-haze'
+  material.needsUpdate = true
+  return material
+}
+
+/** A canvas texture that repeats, in sRGB. */
+function canvasTexture(size, paint) {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  paint(canvas.getContext('2d'), size)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+  texture.anisotropy = 4
+  return texture
+}
+
+// A seeded random, so the bricks look the same on every visit.
+function seeded(seed) {
+  let s = seed >>> 0
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0
+    return s / 4294967296
+  }
+}
+
+/** Sun-dried mud brick in courses, 3 m of wall per repeat. */
+function brickTexture() {
+  return canvasTexture(256, (g, size) => {
+    const rnd = seeded(7)
+    const tones = ['#9c7656', '#a37d5a', '#93704f', '#aa8560', '#8c6a4b', '#9f7a55']
+    g.fillStyle = '#6e5440'
+    g.fillRect(0, 0, size, size)
+    const course = size / 10
+    const brick = size / 5
+    for (let row = 0; row < 10; row++) {
+      const shift = row % 2 ? brick / 2 : 0
+      for (let i = -1; i < 6; i++) {
+        g.fillStyle = tones[Math.floor(rnd() * tones.length)]
+        g.fillRect(i * brick + shift + 2, row * course + 2, brick - 3, course - 3)
+      }
+    }
+    // Weathering: straw specks, dark stains and a darker damp foot (the
+    // bottom of the canvas is the foot of a wall up to 3 m high).
+    for (let i = 0; i < 1600; i++) {
+      g.fillStyle = rnd() < 0.6 ? 'rgba(50, 34, 20, 0.22)' : 'rgba(225, 196, 150, 0.14)'
+      g.fillRect(rnd() * size, rnd() * size, 2 + rnd() * 3, 1 + rnd() * 2)
+    }
+    const damp = g.createLinearGradient(0, size, 0, size * 0.55)
+    damp.addColorStop(0, 'rgba(40, 28, 18, 0.45)')
+    damp.addColorStop(1, 'rgba(40, 28, 18, 0)')
+    g.fillStyle = damp
+    g.fillRect(0, 0, size, size)
+  })
+}
+
+/** Large worn paving slabs for the top of the platform and the stair treads. */
+function pavingTexture() {
+  return canvasTexture(256, (g, size) => {
+    const rnd = seeded(11)
+    g.fillStyle = '#5e4a36'
+    g.fillRect(0, 0, size, size)
+    const slab = size / 4
+    for (let y = 0; y < 4; y++) {
+      for (let x = 0; x < 4; x++) {
+        const l = 50 + rnd() * 9
+        g.fillStyle = `hsl(30, 30%, ${l}%)`
+        g.fillRect(x * slab + 2, y * slab + 2, slab - 4, slab - 4)
+      }
+    }
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = 'rgba(60, 44, 28, 0.2)'
+      g.fillRect(rnd() * size, rnd() * size, 1 + rnd() * 3, 1 + rnd() * 2)
+    }
+  })
+}
+
+/**
+ * Boxes [w, h, d, x, y, z] as two geometries, the walls and the tops, with UVs
+ * in metres (one repeat every `tile`), so every wall shows the same bricks and
+ * the whole platform costs two draw calls.
+ */
+function slabs(boxes, tile) {
+  const walls = []
+  const tops = []
+  for (const [w, h, d, x, y, z] of boxes) {
+    const box = new THREE.BoxGeometry(w, h, d)
+    const uv = box.attributes.uv
+    // BoxGeometry's faces: +x, -x, +y, -y, +z, -z, four vertices each.
+    const spans = [
+      [d, h],
+      [d, h],
+      [w, d],
+      [w, d],
+      [w, h],
+      [w, h]
+    ]
+    for (let face = 0; face < 6; face++) {
+      for (let v = face * 4; v < face * 4 + 4; v++) {
+        uv.setXY(v, (uv.getX(v) * spans[face][0]) / tile, (uv.getY(v) * spans[face][1]) / tile)
+      }
+    }
+    box.translate(x, y, z)
+    const groups = box.groups.slice()
+    const flat = box.toNonIndexed()
+    for (const group of groups) {
+      const part = new THREE.BufferGeometry()
+      for (const name of ['position', 'normal', 'uv']) {
+        const a = flat.attributes[name]
+        const from = group.start * a.itemSize
+        const to = (group.start + group.count) * a.itemSize
+        part.setAttribute(name, new THREE.BufferAttribute(a.array.slice(from, to), a.itemSize))
+      }
+      ;(group.materialIndex === 2 ? tops : walls).push(part)
+    }
+    box.dispose()
+    flat.dispose()
+  }
+  const out = [mergeGeometries(walls), mergeGeometries(tops)]
+  for (const part of [...walls, ...tops]) part.dispose()
+  return out
+}
+
+/** Several geometries, each moved to [x, y, z], as one. */
+function merged(parts) {
+  const out = mergeGeometries(parts.map(([geometry, x, y, z]) => geometry.translate(x, y, z)))
+  for (const [geometry] of parts) geometry.dispose()
+  return out
+}
+
+/** A soft round spot, for the trampled ground. */
+function softSpot(inner, outer) {
+  return canvasTexture(128, (g, size) => {
+    const r = size / 2
+    const grad = g.createRadialGradient(r, r, 0, r, r, r)
+    grad.addColorStop(0, inner)
+    grad.addColorStop(0.55, inner)
+    grad.addColorStop(1, outer)
+    g.fillStyle = grad
+    g.fillRect(0, 0, size, size)
+  })
+}
+
+/** A lapis banner with a gold border and the eight-pointed star of Ishtar. */
+function bannerTexture() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 64
+  canvas.height = 192
+  const g = canvas.getContext('2d')
+  g.fillStyle = '#25407e'
+  g.fillRect(0, 0, 64, 192)
+  g.strokeStyle = '#d9b45a'
+  g.lineWidth = 5
+  g.strokeRect(5, 5, 54, 172)
+  g.fillStyle = '#e2bf62'
+  g.beginPath()
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8
+    const r = i % 2 ? 9 : 22
+    g.lineTo(32 + Math.sin(a) * r, 62 - Math.cos(a) * r)
+  }
+  g.fill()
+  // The swallowtail at the bottom.
+  g.clearRect(0, 182, 64, 10)
+  g.fillStyle = '#25407e'
+  g.beginPath()
+  g.moveTo(0, 176)
+  g.lineTo(64, 176)
+  g.lineTo(64, 192)
+  g.lineTo(32, 176)
+  g.lineTo(0, 192)
+  g.fill()
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return texture
+}
+
+/**
+ * What stands around the tower, whichever tower is drawn: the brick platform
+ * with its stair to the gate, braziers and lapis banners on the terrace, the
+ * trampled ground of the works and swifts around its upper levels. `update(time)` moves what moves.
+ */
+function babelGrounds(TOWER) {
+  const group = new THREE.Group()
+  const W = (TOWER.halfW * 2 - 1) * CX
+  const D = (TOWER.halfH * 2 - 1) * CZ
+  const solid = (geometry, material) => {
+    const mesh = new THREE.Mesh(geometry, material)
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    group.add(mesh)
+    return mesh
+  }
+
+  // The platform: one block behind the stair, two wings beside it, and the
+  // stair itself, one tread per step from the door cell up to the terrace.
+  const deep = STAIR.steps * STAIR.run
+  const half = STAIR.width / 2
+  const wingW = W / 2 - half
+  const boxes = [[W, PODIUM, D - deep, 0, PODIUM / 2, -deep / 2]]
+  for (const side of [-1, 1]) {
+    boxes.push([wingW, PODIUM, deep, side * (half + wingW / 2), PODIUM / 2, D / 2 - deep / 2])
+  }
+  const rise = PODIUM / STAIR.steps
+  for (let i = 0; i < STAIR.steps; i++) {
+    const h = rise * (i + 1)
+    boxes.push([STAIR.width, h, STAIR.run, 0, h / 2, D / 2 - STAIR.run / 2 - i * STAIR.run])
+  }
+  const [walls, tops] = slabs(boxes, 3)
+  solid(walls, hazy(new THREE.MeshStandardMaterial({ map: brickTexture(), roughness: 0.95 })))
+  solid(tops, hazy(new THREE.MeshStandardMaterial({ map: pavingTexture(), roughness: 0.9 })))
+
+  // A dark bitumen course along the top of the platform, broken by the stair.
+  const band = 0.32
+  const lip = 0.2
+  const y = PODIUM - band / 2 + 0.04
+  const course = [
+    [new THREE.BoxGeometry(W + lip * 2, band, lip * 2), 0, y, -D / 2],
+    [new THREE.BoxGeometry(lip * 2, band, D + lip * 2), -W / 2, y, 0],
+    [new THREE.BoxGeometry(lip * 2, band, D + lip * 2), W / 2, y, 0]
+  ]
+  for (const side of [-1, 1]) {
+    course.push([
+      new THREE.BoxGeometry(wingW + lip, band, lip * 2),
+      side * (half + wingW / 2),
+      y,
+      D / 2
+    ])
+  }
+  solid(merged(course), hazy(new THREE.MeshStandardMaterial({ color: 0x2c241d, roughness: 0.6 })))
+
+  // Two braziers on the terrace, either side of the stair head.
+  const feet = []
+  const bowls = []
+  const flames = []
+  const flameMat = new THREE.MeshBasicMaterial({
+    color: 0xff7a1e,
+    transparent: true,
+    opacity: 0.88
+  })
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffd56a })
+  for (const side of [-1, 1]) {
+    const x = side * (half + 1.4)
+    const z = D / 2 - 1.2
+    feet.push([new THREE.BoxGeometry(1.1, 1.2, 1.1), x, PODIUM + 0.6, z])
+    bowls.push([new THREE.CylinderGeometry(0.85, 0.45, 0.55, 10), x, PODIUM + 1.45, z])
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.8, 7), flameMat)
+    flame.position.set(x, PODIUM + 2.55, z)
+    const core = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1, 6), coreMat)
+    core.position.set(x, PODIUM + 2.15, z)
+    group.add(flame, core)
+    flames.push(flame, core)
+  }
+  solid(merged(feet), hazy(new THREE.MeshStandardMaterial({ color: 0x8f6f4f, roughness: 0.9 })))
+  solid(
+    merged(bowls),
+    hazy(new THREE.MeshStandardMaterial({ color: 0x9a7438, roughness: 0.45, metalness: 0.6 }))
+  )
+
+  // Lapis banners on tall poles: two by the stair, two at the front corners.
+  // One geometry for the poles, one for the cloth, which waves in update().
+  const poleH = 9
+  const bannerH = 5.2
+  const wood = []
+  const cloths = []
+  for (const [x, z] of [
+    [-(half + 3.6), D / 2 - 0.8],
+    [half + 3.6, D / 2 - 0.8],
+    [-W / 2 + 1.2, D / 2 - 1.2],
+    [W / 2 - 1.2, D / 2 - 1.2]
+  ]) {
+    wood.push([new THREE.CylinderGeometry(0.1, 0.13, poleH, 6), x, PODIUM + poleH / 2, z])
+    wood.push([new THREE.BoxGeometry(2, 0.12, 0.12), x, PODIUM + poleH - 0.4, z + 0.1])
+    cloths.push([
+      new THREE.PlaneGeometry(1.7, bannerH, 1, 8).translate(0, -bannerH / 2, 0),
+      x,
+      PODIUM + poleH - 0.45,
+      z + 0.16
+    ])
+  }
+  solid(merged(wood), hazy(new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 0.85 })))
+  const clothGeo = merged(cloths)
+  solid(
+    clothGeo,
+    hazy(
+      new THREE.MeshStandardMaterial({
+        map: bannerTexture(),
+        roughness: 0.8,
+        side: THREE.DoubleSide,
+        alphaTest: 0.5
+      })
+    )
+  )
+  const clothBase = clothGeo.attributes.position.array.slice()
+  // How far down its banner each vertex hangs (0 at the bar), and its phase.
+  const sway = []
+  const perBanner = clothBase.length / 3 / cloths.length
+  for (let v = 0; v < clothBase.length; v += 3) {
+    const top = PODIUM + poleH - 0.45
+    sway.push((top - clothBase[v + 1]) / bannerH, Math.floor(v / 3 / perBanner) * 1.9)
+  }
+
+  // The trampled, muddy ground of the works around the platform.
+  const ground = new THREE.Mesh(
+    new THREE.CircleGeometry(Math.max(W, D) * 0.95, 48).rotateX(-Math.PI / 2),
+    hazy(
+      new THREE.MeshStandardMaterial({
+        map: softSpot('rgba(112, 96, 74, 0.72)', 'rgba(112, 96, 74, 0)'),
+        transparent: true,
+        depthWrite: false,
+        roughness: 1,
+        polygonOffset: true,
+        polygonOffsetFactor: -2
+      })
+    )
+  )
+  ground.position.y = 0.05
+  ground.receiveShadow = true
+  ground.renderOrder = -1
+  group.add(ground)
+
+  const rnd = seeded(23)
+
+  // Swifts wheeling round the upper levels: two triangles each, one buffer.
+  const SWIFTS = 16
+  const wings = new Float32Array(SWIFTS * 6 * 3)
+  const birdGeo = new THREE.BufferGeometry()
+  birdGeo.setAttribute('position', new THREE.BufferAttribute(wings, 3))
+  const birdMat = hazy(new THREE.MeshBasicMaterial({ color: 0x2b2622, side: THREE.DoubleSide }))
+  const birds = new THREE.Mesh(birdGeo, birdMat)
+  birds.frustumCulled = false
+  group.add(birds)
+  const flock = Array.from({ length: SWIFTS }, () => ({
+    radius: 30 + rnd() * 18,
+    height: 40 + rnd() * 30,
+    speed: (0.18 + rnd() * 0.12) * (rnd() < 0.3 ? -1 : 1),
+    phase: rnd() * Math.PI * 2,
+    flap: 7 + rnd() * 4,
+    size: 0.7 + rnd() * 0.35
+  }))
+
+  return {
+    group,
+    update(time) {
+      for (let i = 0; i < flames.length; i++) {
+        const f = flames[i]
+        const s = 1 + Math.sin(time * 13 + i * 1.7) * 0.12 + Math.sin(time * 7.3 + i) * 0.08
+        f.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s))
+      }
+      const cloth = clothGeo.attributes.position.array
+      for (let v = 0, k = 0; v < cloth.length; v += 3, k += 2) {
+        const down = sway[k]
+        cloth[v + 2] =
+          clothBase[v + 2] + Math.sin(time * 2.2 + sway[k + 1] + down * 4.5) * 0.35 * down
+      }
+      clothGeo.attributes.position.needsUpdate = true
+      for (let i = 0; i < SWIFTS; i++) {
+        const b = flock[i]
+        const a = b.phase + time * b.speed
+        const x = Math.sin(a) * b.radius
+        const z = Math.cos(a) * b.radius
+        const y = b.height + Math.sin(time * 0.7 + b.phase) * 3
+        // Heading along the circle; the wings beat up and down.
+        const dir = Math.sign(b.speed)
+        const hx = Math.cos(a) * dir
+        const hz = -Math.sin(a) * dir
+        const lift = Math.sin(time * b.flap + b.phase) * 0.6 * b.size
+        const span = 1.1 * b.size
+        const nose = 0.45 * b.size
+        const o = i * 18
+        // Left wing: nose, tip, tail; right wing the same mirrored.
+        const sides = [
+          [hz, -hx],
+          [-hz, hx]
+        ]
+        for (let w = 0; w < 2; w++) {
+          const [sx, sz] = sides[w]
+          const k = o + w * 9
+          wings.set(
+            [
+              x + hx * nose,
+              y,
+              z + hz * nose,
+              x + sx * span - hx * 0.2,
+              y + lift,
+              z + sz * span - hz * 0.2,
+              x - hx * nose,
+              y,
+              z - hz * nose
+            ],
+            k
+          )
+        }
+      }
+      birdGeo.attributes.position.needsUpdate = true
+    }
+  }
+}
+
 /**
  * A stepped ziggurat with a spiral ramp and a shrine on top, from the same
- * TOWER numbers the ascii stamp uses. Drawn without fog so it stands on the
- * horizon from anywhere on the continent, the way a landmark should.
+ * TOWER numbers the ascii stamp uses, on its brick platform: what stands until
+ * the Tripo model arrives, or instead of it. Its haze (`hazy`) lets it rise out
+ * of the snow's fog and still stand on the horizon from anywhere on the
+ * continent, the way a landmark should.
  */
 function babelTower(TOWER, text) {
   const group = new THREE.Group()
+  const tiers = new THREE.Group()
+  group.add(tiers)
   const tierHeight = 6.5
   const colors = [0xb89a6a, 0xa88a5c, 0xc4a676, 0x9c7f55, 0xb9996b, 0xa58658, 0xd1b483]
-  const ramp = new THREE.MeshStandardMaterial({ color: 0x8a6d48, roughness: 0.9, fog: false })
-  const dark = new THREE.MeshBasicMaterial({ color: 0x2b2118, fog: false })
+  const ramp = hazy(new THREE.MeshStandardMaterial({ color: 0x8a6d48, roughness: 0.9 }))
+  const dark = hazy(new THREE.MeshBasicMaterial({ color: 0x2b2118 }))
   for (let tier = 0; tier < TOWER.tiers; tier++) {
-    // One cell short of the stamp on every side: the door cell stays in the open.
-    const w = (TOWER.halfW * 2 - 1 - tier * TOWER.stepW * 2) * CX
-    const d = (TOWER.halfH * 2 - 1 - tier * TOWER.stepH * 2) * CZ
-    const mat = new THREE.MeshStandardMaterial({
-      color: colors[tier % colors.length],
-      roughness: 0.95,
-      flatShading: true,
-      fog: false
-    })
+    // Inside the platform's edge, behind the stair.
+    const w = (TOWER.halfW * 2 - 1 - tier * TOWER.stepW * 2) * CX - STAIR.steps * STAIR.run * 2
+    const d = (TOWER.halfH * 2 - 1 - tier * TOWER.stepH * 2) * CZ - STAIR.steps * STAIR.run * 2
+    const mat = hazy(
+      new THREE.MeshStandardMaterial({
+        color: colors[tier % colors.length],
+        roughness: 0.95,
+        flatShading: true
+      })
+    )
     const block = new THREE.Mesh(new THREE.BoxGeometry(w, tierHeight, d), mat)
-    block.position.y = tier * tierHeight + tierHeight / 2
+    block.position.y = PODIUM + tier * tierHeight + tierHeight / 2
     block.castShadow = true
     block.receiveShadow = true
-    group.add(block)
+    tiers.add(block)
     // A row of dark arches around each terrace gives the tower its scale.
     const arches = Math.max(4, Math.floor(w / 5))
     for (let i = 0; i < arches; i++) {
       const x = -w / 2 + (i + 0.5) * (w / arches)
       for (const z of [d / 2 + 0.02, -d / 2 - 0.02]) {
         const arch = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.6), dark)
-        arch.position.set(x, tier * tierHeight + 1.6, z)
+        arch.position.set(x, PODIUM + tier * tierHeight + 1.6, z)
         if (z < 0) arch.rotation.y = Math.PI
-        group.add(arch)
+        tiers.add(arch)
       }
     }
     // The ramp climbs one face per terrace, turning around the tower.
@@ -506,33 +951,38 @@ function babelTower(TOWER, text) {
       const long = face % 2 === 0 ? w : d
       const slope = new THREE.Mesh(new THREE.BoxGeometry(long * 0.8, 0.6, 2.4), ramp)
       const half = face % 2 === 0 ? d / 2 : w / 2
-      slope.position.y = tier * tierHeight + tierHeight / 2
+      slope.position.y = PODIUM + tier * tierHeight + tierHeight / 2
       slope.rotation.z = Math.atan2(tierHeight, long * 0.8)
       const pivot = new THREE.Group()
       pivot.add(slope)
       slope.position.z = half + 1.2
       pivot.rotation.y = (-face * Math.PI) / 2
-      group.add(pivot)
+      tiers.add(pivot)
     }
   }
-  const top = TOWER.tiers * tierHeight
+  const top = PODIUM + TOWER.tiers * tierHeight
   const shrine = new THREE.Mesh(
     new THREE.BoxGeometry(6, 5, 6),
-    new THREE.MeshStandardMaterial({ color: 0x3a5fa0, roughness: 0.5, fog: false })
+    hazy(new THREE.MeshStandardMaterial({ color: 0x3a5fa0, roughness: 0.5 }))
   )
   shrine.position.y = top + 2.5
-  group.add(shrine)
+  tiers.add(shrine)
   const beacon = new THREE.Mesh(
     new THREE.OctahedronGeometry(1.6, 0),
     new THREE.MeshBasicMaterial({ color: 0xffd36a, fog: false })
   )
   beacon.position.y = top + 7
-  group.add(beacon)
+  tiers.add(beacon)
   const tag = label(text('torre de babel'), '#ffd36a')
   tag.position.y = top + 11
   tag.material.fog = false
   group.add(tag)
+  const grounds = babelGrounds(TOWER)
+  group.add(grounds.group)
   group.userData.beacon = beacon
+  group.userData.tiers = tiers
+  group.userData.tag = tag
+  group.userData.grounds = grounds
   group.userData.top = top
   return group
 }
@@ -691,31 +1141,37 @@ export function buildHyperborea(juego, opts = {}) {
   const centre = toWorld(TOWER.x, TOWER.y)
   tower.position.set(centre.x, 0, centre.z)
   group.add(tower)
-  // When the Tripo model of the tower exists, it replaces the procedural one.
+  // When the Tripo model of the tower exists, it replaces the procedural one:
+  // as broad as the platform allows, on top of it, its gate at the stair head.
   if (extras.glb) {
     extras
       .glb('babel.glb')
       .then((object) => {
         if (!object) return
         object.updateMatrixWorld(true)
-        const box = new THREE.Box3().setFromObject(object)
-        object.scale.multiplyScalar((tower.userData.top + 8) / box.getSize(new THREE.Vector3()).y)
+        const size = new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3())
+        const W = (TOWER.halfW * 2 - 1) * CX
+        const D = (TOWER.halfH * 2 - 1) * CZ
+        const ledge = STAIR.steps * STAIR.run * 2
+        object.scale.multiplyScalar(
+          Math.min((W - ledge) / size.x, (D - ledge) / size.z, BABEL_HEIGHT / size.y)
+        )
         object.updateMatrixWorld(true)
         const placed = new THREE.Box3().setFromObject(object)
         const mid = placed.getCenter(new THREE.Vector3())
         object.position.x -= mid.x
-        object.position.z -= mid.z
-        object.position.y -= placed.min.y
+        object.position.z += D / 2 - ledge / 2 - placed.max.z
+        object.position.y += PODIUM - placed.min.y
         object.traverse((child) => {
           if (child.isMesh) {
             child.castShadow = true
-            for (const m of [child.material].flat()) m.fog = false
+            child.receiveShadow = true
+            for (const m of [child.material].flat()) hazy(m)
           }
         })
         object.userData.shared = true
-        for (const child of [...tower.children]) {
-          if (!child.isSprite) child.visible = false
-        }
+        tower.userData.tiers.visible = false
+        tower.userData.tag.position.y = PODIUM + placed.max.y - placed.min.y + 6
         tower.add(object)
       })
       .catch(() => {})
@@ -859,6 +1315,7 @@ export function buildHyperborea(juego, opts = {}) {
       if (queue.length) buildTile(...queue.shift().split(',').map(Number))
       for (const built of tiles.values()) if (built.update) built.update(time)
       tower.userData.beacon.rotation.y = time * 0.6
+      tower.userData.grounds.update(time)
       portal.material.color.setHSL(0.53, 0.9, 0.62 + Math.sin(time * 2) * 0.1)
       const h = toWorld(hero.x, hero.y)
       snow.position.set(h.x, 0, h.z)
