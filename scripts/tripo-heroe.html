@@ -7842,9 +7842,12 @@
         !!(screen === 'play' && session && session.chat && room && room.id && !room.error)
       const worldOn = () =>
         !!(screen === 'play' && session && session.world && session.world.online())
-      // Steam (runa://) y la version sin wallet no tienen Mundo: ni se entra.
+      // Steam (runa://) y el paquete sin Mundo no lo tienen: ni se entra.
       const worldAllowed = () =>
-        location.protocol !== 'runa:' && !!juego && juego.wallet !== false && !!juego.chatTools
+        location.protocol !== 'runa:' &&
+        !!juego &&
+        (juego.mundo === undefined ? juego.wallet !== false : juego.mundo !== false) &&
+        !!juego.chatTools
       function chatApi(channel) {
         if (!session) return null
         if (channel === 'world') return session.world || null
