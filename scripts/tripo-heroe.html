@@ -1740,6 +1740,7 @@
       import { createAtlas } from './atlas.js'
       import { createWaystones } from './piedras.js'
       import { createTrack, placeOf as peerPlace, nearest, RIGS, CLIPS } from './jugadores.js'
+      import { armarioPage, createLooks } from './armario.js'
 
       // Runa en 2.5D. Desde el menu de titulo se elige como estar en el mundo:
       //  - Jugar: el juego de la terminal corre entero en esta pagina (juego.js es
@@ -1973,6 +1974,13 @@
         head: () => avatarHead.getWorldPosition(new THREE.Vector3()).project(camera),
         // Para calibrar las armas: equipa solo la figura, sin tocar la partida.
         wear: (slot, id) => wear(slot, id ? { id } : null),
+        // Para las capturas: viste al heroe con un look (ids de cosmeticos.js),
+        // solo en esta pagina; null vuelve a lo equipado en el armario.
+        look(value) {
+          lookOverride = value && typeof value === 'object' ? { ...value } : null
+          lookFrame(null)
+          return true
+        },
         swing: () => swingSword(),
         // Para las capturas: lleva al heroe (solo la figura) a la celda (x, y) del
         // mapa 3D y pone la camara a `dist` metros, a `height` de alto y girada
@@ -2667,6 +2675,23 @@
           object: SkeletonUtils.clone(gltf.scene),
           clips: gltf.animations
         }))
+      }
+      // Los cosmeticos (armario.js): el tinte, el aura y las piezas de Blender de
+      // assets/cosmeticos/, que se bajan recien cuando alguien las lleva.
+      const looks = createLooks({
+        THREE,
+        items: () => (juego && juego.cosmeticos ? juego.cosmeticos.ITEMS : {}),
+        load: (url) => retry(() => loader.loadAsync(url))
+      })
+      // Lo que lleva el heroe propio: lo que dice el juego (st.look) o, para las
+      // capturas, lo que pida runaView.look.
+      const heroLook = looks.portador()
+      let myLook = {}
+      let lookOverride = null
+      function lookFrame(st) {
+        if (st && st.look) myLook = st.look
+        const rig = AVATAR.rigged ? avatarBody : null
+        looks.vestir(heroLook, lookOverride || myLook, { rig, root: hero.root, clone: true })
       }
       // Cada copia de loadRig trae esqueletos propios, con su textura de huesos
       // en la GPU: al soltar la copia se liberan (la geometria y los materiales
@@ -4793,10 +4818,12 @@
           rig: null,
           materials: [],
           // Con teclado, la etiqueta recuerda como desafiarlo (solo en la ciudad).
-          tag: label(
-            who.name + (duel || touchPad || !who.challenge ? '' : ' [E]'),
-            duel ? '#e07a6a' : '#6fd3e0'
-          ),
+          tagText: who.name + (duel || touchPad || !who.challenge ? '' : ' [E]'),
+          tagColor: duel ? '#e07a6a' : '#6fd3e0',
+          tagStyle: '',
+          tag: null,
+          // Sus cosmeticos (armario.js): tinte, aura y piezas 3D.
+          look: looks.portador(),
           bar: duel ? hpSprite() : null,
           hp: null,
           swinging: 0,
@@ -4811,6 +4838,7 @@
           figure: null
         }
         holder.add(entry.body)
+        entry.tag = label(entry.tagText, entry.tagColor)
         entry.tag.position.y = duel ? 2.95 : 2.4
         root.add(entry.tag)
         if (!duel) {
@@ -4867,6 +4895,8 @@
               if (child.isSkinnedMesh) child.userData.unbound = true
               const own = [child.material].flat().map((material) => {
                 const copy = material.clone()
+                // El color sin tenir, para cambiarlo por el tinte de su look.
+                if (copy.color) copy.userData.base = copy.color.clone()
                 if (copy.color) copy.color.multiply(tint)
                 if (glow && copy.emissive) copy.emissive.copy(glow)
                 entry.materials.push(copy)
@@ -4935,6 +4965,9 @@
       }
 
       function dropPeer(entry) {
+        looks.soltar(entry.look)
+        peerLooks.delete(entry.id)
+        labels.delete(entry.tag)
         scene.remove(entry.root)
         entry.tag.material.map.dispose()
         entry.tag.material.dispose()
@@ -5049,6 +5082,33 @@
         entry.holder.position.z = Math.sin(entry.lunge * Math.PI) * 0.4
       }
 
+      // El look de cada jugador de la sala, por id: el chat lo usa para el color
+      // del nombre.
+      const peerLooks = new Map()
+      // Viste a un jugador con su look (solo ids del catalogo) y, si cambio el
+      // marco o el titulo, le rehace la etiqueta.
+      function lookPeer(entry, who) {
+        const look = who.look && typeof who.look === 'object' ? who.look : {}
+        peerLooks.set(entry.id, look)
+        looks.vestir(entry.look, look, {
+          rig: entry.rig,
+          root: entry.root,
+          fallback: entry.duel ? rivalTint : peerTint
+        })
+        const style = looks.etiqueta(look, settings.lang)
+        const key = JSON.stringify(style)
+        if (key === entry.tagStyle) return
+        entry.tagStyle = key
+        const old = entry.tag
+        entry.tag = label(entry.tagText, entry.tagColor, style)
+        entry.tag.position.y = old.position.y
+        entry.root.remove(old)
+        labels.delete(old)
+        old.material.map.dispose()
+        old.material.dispose()
+        entry.root.add(entry.tag)
+      }
+
       // Los RIGS jugadores mas cerca del heroe llevan el heroe animado y el
       // resto la figura; se decide dos veces por segundo.
       function dressPeers() {
@@ -5123,8 +5183,11 @@
           const who = want.get(entry.id)
           if (!who || who.duel !== entry.duel) dropPeer(entry)
         }
-        for (const who of want.values())
-          movePeer(peers.get(who.id) || addPeer(who, who.duel), who, dt)
+        for (const who of want.values()) {
+          const entry = peers.get(who.id) || addPeer(who, who.duel)
+          movePeer(entry, who, dt)
+          lookPeer(entry, who)
+        }
         dressPeers()
 
         const rival = arena && peers.get(arena.rival.id)
@@ -6593,6 +6656,7 @@
         dodgeFrame(st.boss, time)
         fightFrame(dt, time, st)
         othersFrame(dt, st)
+        lookFrame(st)
         sendPose(st)
         tickBits(dt)
         if (wantNet && !st.title && !st.naming) {
@@ -7983,6 +8047,9 @@
         // El separador va afuera: el boton recorta el espacio del final.
         who.textContent = armed ? L('Mute ', 'Silenciar a ') + entry.name + '?' : entry.name
         who.title = L('Tap twice to mute ', 'Dos toques para silenciar a ') + entry.name
+        // El marco de su look (armario.js) pinta su nombre.
+        const frame = looks.etiqueta(peerLooks.get(entry.from), settings.lang).borde
+        if (frame && !armed) who.style.color = frame
         who.addEventListener('click', () => {
           who.blur()
           const api = chatApi(channel)
@@ -8168,6 +8235,15 @@
             strategyPage
           )
         )
+        if (session && session.armario) {
+          pauseSheet.append(
+            button(
+              L('Wardrobe', 'Armario'),
+              L('Cosmetics: how other players see you', 'Cosmeticos: como te ven los demas'),
+              wardrobePage
+            )
+          )
+        }
         if (touchPad && canFullscreen(document)) {
           pauseSheet.append(
             button(
@@ -8201,6 +8277,23 @@
         pauseSheet.querySelector('button').focus()
         // Aca "volver" es seguir jugando: la hoja principal no lleva el boton.
         void done
+      }
+
+      // El armario (armario.js): lo gratis y lo propio se pone y se saca. Lo pago
+      // no se vende todavia, y sin tienda (Steam, patch.gg) ni se muestra.
+      function wardrobePage() {
+        pausePage = 'wardrobe'
+        armarioPage({
+          box: pauseSheet,
+          back: pauseMain,
+          L,
+          lang: settings.lang,
+          sheet,
+          button,
+          line,
+          armario: session.armario,
+          tienda: !!(juego && juego.tienda) && location.protocol !== 'runa:'
+        })
       }
 
       // La estrategia es script.txt, el mismo archivo que en la terminal: el juego

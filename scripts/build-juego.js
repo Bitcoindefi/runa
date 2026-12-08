@@ -41,6 +41,27 @@ if (process.env.RUNA_SIN_WALLET) LIB['./stellar.js'] = path.join(SHIMS, 'sin-wal
 // La firma con Freighter (navegador/firma-freighter.js) y el enlace SEP-7 de
 // Cosmos (navegador/firma-sep7.js) tampoco entran sin wallet.
 const FIRMA = process.env.RUNA_SIN_WALLET ? path.join(SHIMS, 'sin-firma.js') : null
+// Ni la tienda de cosmeticos (navegador/tienda.js): Steam y patch.gg no venden
+// nada. El armario con lo gratis y los looks ajenos siguen.
+const TIENDA = process.env.RUNA_SIN_WALLET ? path.join(SHIMS, 'sin-tienda.js') : null
+
+// Las redes de Stellar que conoce este build: testnet hasta el PR de mainnet.
+const REDES = ['testnet']
+
+// Lo que el paquete sabe de la tienda, como constantes: si la trae, en que red
+// de Stellar cobra y con que clave publica se firman los recibos (una G de
+// Stellar; sin ella ningun recibo vale).
+function shopDefines(env = process.env) {
+  const red = env.RUNA_RED || 'testnet'
+  if (!REDES.includes(red)) throw new Error(`RUNA_RED desconocida: ${red}`)
+  const pub = env.RUNA_RECIBO_PUB || ''
+  if (pub && !/^G[A-Z2-7]{55}$/.test(pub)) throw new Error('RUNA_RECIBO_PUB no es una G de Stellar')
+  return {
+    'globalThis.__RUNA_TIENDA__': String(!env.RUNA_SIN_WALLET),
+    'globalThis.__RUNA_RED__': JSON.stringify(red),
+    'globalThis.__RUNA_RECIBO_PUB__': JSON.stringify(env.RUNA_SIN_WALLET ? '' : pub)
+  }
+}
 
 const platform = {
   name: 'runa-navegador',
@@ -51,6 +72,9 @@ const platform = {
     }))
     build.onResolve({ filter: /^\.\/navegador\/firma-(freighter|sep7)\.js$/ }, () =>
       FIRMA ? { path: FIRMA } : undefined
+    )
+    build.onResolve({ filter: /^\.\/navegador\/tienda\.js$/ }, () =>
+      TIENDA ? { path: TIENDA } : undefined
     )
     build.onResolve({ filter: /^\.\/(net|stellar)\.js$/ }, (args) =>
       LIB[args.path] && path.relative(path.join(root, 'lib'), args.resolveDir) === ''
@@ -78,7 +102,9 @@ async function buildGame(outfile = GAME_JS) {
     define: {
       'globalThis.__RUNA_MUNDO__': String(
         !process.env.RUNA_SIN_WALLET || !!process.env.RUNA_CON_MUNDO
-      )
+      ),
+      // La tienda de cosmeticos: sin wallet no hay (Steam, patch.gg).
+      ...shopDefines()
     },
     metafile: true,
     logLevel: 'silent'
@@ -86,7 +112,7 @@ async function buildGame(outfile = GAME_JS) {
   return { outfile, bytes: Object.values(result.metafile.outputs)[0].bytes }
 }
 
-module.exports = { buildGame, GAME_JS }
+module.exports = { buildGame, shopDefines, GAME_JS }
 
 if (require.main === module) {
   buildGame(process.argv[2] ? path.resolve(process.argv[2]) : GAME_JS).then(

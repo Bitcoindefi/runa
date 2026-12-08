@@ -150,6 +150,14 @@ async function main() {
     }
   }
   write('assets/cc0/README.md', fs.readFileSync(path.join(free, 'README.md')))
+  // Los cosmeticos de Blender (lib/cosmeticos.js): la pagina baja cada uno recien
+  // cuando alguien lo lleva puesto.
+  let lookCount = 0
+  for (const name of fs.readdirSync(viewer.COSMETICOS)) {
+    if (!viewer.COSMETICOS_FILE.test(name)) continue
+    write(`assets/cosmeticos/${name}`, fs.readFileSync(path.join(viewer.COSMETICOS, name)))
+    lookCount++
+  }
   // Static props made with Spellcast3D (scripts/spellcast3d/import.js), if any.
   let castCount = 0
   if (fs.existsSync(viewer.SPELLCAST3D)) {
@@ -215,7 +223,7 @@ async function main() {
   write('.nojekyll', '')
   const kb = Math.round(game.bytes / 1024)
   console.log(
-    `${out}: el juego (${kb} KB), ${models.length} modelos de Tripo (mas ${Math.round(lightBytes / 1024)} KB de copias livianas), ${freeCount} libres (CC0), ${castCount} de Spellcast3D, ${voiceCount} voces, ${faceCount} retratos y ${ids.length} mapas`
+    `${out}: el juego (${kb} KB), ${models.length} modelos de Tripo (mas ${Math.round(lightBytes / 1024)} KB de copias livianas), ${freeCount} libres (CC0), ${lookCount} cosmeticos, ${castCount} de Spellcast3D, ${voiceCount} voces, ${faceCount} retratos y ${ids.length} mapas`
   )
 }
 
