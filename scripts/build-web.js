@@ -188,6 +188,16 @@ async function main() {
       }
     }
   }
+  // Los efectos de sonido (scripts/generar-sfx.mjs), si ya se generaron: el
+  // manifiesto y un mp3 por efecto. Sin ellos suenan las recetas de sonido.js.
+  let sfxCount = 0
+  if (fs.existsSync(viewer.SFX)) {
+    for (const name of fs.readdirSync(viewer.SFX)) {
+      if (!viewer.SFX_FILE.test(name)) continue
+      write(`assets/sfx/${name}`, fs.readFileSync(path.join(viewer.SFX, name)))
+      if (name.endsWith('.mp3')) sfxCount++
+    }
+  }
   // Las voces y los retratos de los NPC para la caja de dialogo, si existen.
   const copyNpc = (dir, rel, test, dest) => {
     if (!fs.existsSync(dir)) return
@@ -215,7 +225,7 @@ async function main() {
   write('.nojekyll', '')
   const kb = Math.round(game.bytes / 1024)
   console.log(
-    `${out}: el juego (${kb} KB), ${models.length} modelos de Tripo (mas ${Math.round(lightBytes / 1024)} KB de copias livianas), ${freeCount} libres (CC0), ${castCount} de Spellcast3D, ${voiceCount} voces, ${faceCount} retratos y ${ids.length} mapas`
+    `${out}: el juego (${kb} KB), ${models.length} modelos de Tripo (mas ${Math.round(lightBytes / 1024)} KB de copias livianas), ${freeCount} libres (CC0), ${castCount} de Spellcast3D, ${voiceCount} voces, ${sfxCount} efectos, ${faceCount} retratos y ${ids.length} mapas`
   )
 }
 

@@ -108,7 +108,8 @@ pasan siempre y reemplazan el globo. Los golpes llevan frase solo a veces
      viejo, que la pagina no usa. El manifiesto se escribe despues de cada
      monstruo.
    - `--sfx` agrega unos efectos de combate con `POST /v1/sound-generation` en
-     `assets/voces/sfx/` (todavia no suenan en la pagina).
+     `assets/voces/sfx/` (no suenan en la pagina: los que suenan son los de
+     `scripts/generar-sfx.mjs`, mas abajo).
    - Otras opciones: `--model`, `--design-model`, `--format` (los mp3 de hoy son
      `mp3_22050_32`), `--env <archivo>` y, si hay frases con efecto,
      `--crudas <carpeta>` (ver mas abajo).
@@ -226,3 +227,63 @@ more".
   globo no espera.
 - `runaVoices()` en la consola dice el estado: manifiesto, frases dichas, audios
   oidos y el globo.
+
+## Efectos de sonido (Sound Effects)
+
+Los golpes, la guardia, los pasos, el viento y dos sonidos de la interfaz son
+mp3 de ElevenLabs (`POST /v1/sound-generation`, modelo
+`eleven_text_to_sound_v3`, `prompt_influence` 0,5, `mp3_44100_128`). Los
+pedidos estan en `SFX` de `scripts/tripo-sonido.mjs`; los genera
+`scripts/generar-sfx.mjs` y quedan en `assets/sfx/` con su `manifest.json`.
+
+```sh
+node scripts/generar-sfx.mjs                      # cuenta y estima, no gasta
+node scripts/generar-sfx.mjs --yes --budget 900   # genera lo que falta, con tope
+```
+
+El script dice los creditos antes y despues, no reintenta un pedido que falla
+(cada intento se cobra) y no vuelve a pedir un mp3 que ya existe. Los cuatro
+pasos se normalizaron despues con ffmpeg a un pico de -4 dB (llegaron entre
+-8 y -18 dB); los demas quedaron como salieron.
+
+Generados el 2026-12-08: 14 efectos, 19,2 s en total. La cuenta paso de 7051 a
+6946 creditos: 105 en total (unos 5,5 por segundo; la documentacion dice hasta
+40 por segundo, que es lo que estima el script). Lo de cada uno es la parte
+proporcional a sus segundos.
+
+| id             | Reemplaza    | Pedido                                                                                                 | Segundos | Creditos (aprox.) |
+| -------------- | ------------ | ------------------------------------------------------------------------------------------------------ | -------- | ----------------- |
+| `swing`        | `whiff`      | Fast sword swoosh cutting through the air, short clean whoosh, fantasy game                            | 0,6      | 3                 |
+| `hit_blade`    | `hit`        | Sword striking a monster, short punchy thud with a light slash, stylized fantasy game impact, not gory | 0,6      | 3                 |
+| `hit_blunt`    | `hit`        | Heavy weapon smacking a creature, short dull punch impact, stylized fantasy game                       | 0,6      | 3                 |
+| `block`        | `block`      | Sword hitting a wooden shield with an iron rim, short solid clank                                      | 0,6      | 3                 |
+| `growl`        | `growl`      | Short angry growl of a fantasy monster before it attacks, stylized creature snarl                      | 1        | 5                 |
+| `hurt`         | `hurt`       | Young male warrior short pained grunt when struck, no words                                            | 0,6      | 3                 |
+| `kill`         | `kill`       | Monster defeated, short dying groan fading into a soft magical poof                                    | 1,2      | 7                 |
+| `step_stone_1` | `step_stone` | One single footstep of a leather boot on stone pavement, dry and close                                 | 0,5      | 3                 |
+| `step_stone_2` | `step_stone` | One single soft footstep of a leather boot on cobblestone, slight scuff                                | 0,5      | 3                 |
+| `step_earth_1` | `step_earth` | One single footstep of a leather boot on a dry dirt path, soft crunch                                  | 0,5      | 3                 |
+| `step_earth_2` | `step_earth` | One single footstep of a boot on grassy earth, muffled soft thud                                       | 0,5      | 3                 |
+| `wind`         | (fondo)      | Gentle wind blowing over an open plain, soft steady breeze with occasional light gusts, calm ambience  | 10, loop | 55                |
+| `levelup`      | `levelup`    | Fantasy level up chime, bright magical shimmer rising, short and rewarding                             | 1,5      | 8                 |
+| `coin`         | `coin`       | A few gold coins picked up, short bright jingle                                                        | 0,5      | 3                 |
+
+En la pagina (`sonido.js`):
+
+- El manifiesto y los mp3 cortos se bajan despues del primer toque o tecla (unos
+  10 KB cada uno); el viento, recien en el primer mapa al aire libre
+  (`ambienceFor`: todo menos el titulo, las criptas y el castillo).
+- Cada sonido toca su mp3 si ya cargo; si no esta, no cargo o no decodifica,
+  suena la receta sintetizada de siempre. Con Opciones > Sonido apagado no suena
+  nada, tampoco el viento.
+- Cada vez el tono se corre al azar hasta un 6 % (`PITCH_JITTER`) y, con dos mp3
+  para el mismo sonido, no repite el anterior. Los golpes fuertes suenan un poco
+  mas graves.
+- Los pasos siguen lo caminado (`createStepper`): uno por zancada, y la zancada
+  crece con la velocidad (unos 2 pasos por segundo al caminar, 3,5 al correr).
+  Tierra en la pradera y los campamentos, piedra en el resto.
+- La guardia que para un golpe suena a escudo (`block`); el monstruo que ataca
+  grune (`growl`, uno cada 0,9 s como mucho); subir de nivel y juntar oro tienen
+  su sonido.
+- `runaSound()` en la consola dice el estado: si cargaron los mp3, cuantos
+  sonaron y el fondo que suena.
