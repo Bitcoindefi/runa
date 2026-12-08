@@ -74,6 +74,12 @@ async function buildGame(outfile = GAME_JS) {
     outfile,
     inject: [path.join(SHIMS, 'buffer.mjs')],
     plugins: [platform],
+    // El chat de Mundo: con la wallet, o sin ella si RUNA_CON_MUNDO=1.
+    define: {
+      'globalThis.__RUNA_MUNDO__': String(
+        !process.env.RUNA_SIN_WALLET || !!process.env.RUNA_CON_MUNDO
+      )
+    },
     metafile: true,
     logLevel: 'silent'
   })

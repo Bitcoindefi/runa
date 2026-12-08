@@ -16,6 +16,10 @@
 
 const { Program, KeyMsg } = require('bare-tui')
 const { Runa, TICK_MS, WALLET } = require('../lib/game.js')
+// El chat de Mundo va con la wallet salvo que el paquete diga otra cosa:
+// build-juego.js define __RUNA_MUNDO__ (RUNA_CON_MUNDO=1 lo deja en una
+// version sin wallet, como la de patch.gg). Steam sigue sin Mundo.
+const MUNDO = typeof globalThis.__RUNA_MUNDO__ === 'boolean' ? globalThis.__RUNA_MUNDO__ : WALLET
 const { SaveStore, backupPath } = require('../lib/saves.js')
 const { MAPS } = require('../lib/map.js')
 const { t, withLanguage, mapLabels } = require('../lib/locale.js')
@@ -522,8 +526,8 @@ function start(opts = {}) {
        * @returns {boolean} si quedo adentro
        */
       join(opts = {}) {
-        // La version sin wallet (Steam) no tiene Mundo: queda inerte.
-        if (!WALLET || !running || runa.title || runa.naming) return false
+        // Sin Mundo (Steam) queda inerte.
+        if (!MUNDO || !running || runa.title || runa.naming) return false
         if (worldChat && worldChat.online) return true
         leaveWorld()
         const next = new red.WorldChat({ name: runa.name, world: opts.world, joinRoom })
@@ -642,6 +646,8 @@ module.exports = {
   },
   // false en la version sin wallet (Steam).
   wallet: WALLET,
+  // false si el paquete no trae el chat de Mundo (Steam).
+  mundo: MUNDO,
   // Los canales del chat (Mundo y Sala) y sus no leidos, para la pagina.
   chatTools: {
     Unread: chat.Unread,
