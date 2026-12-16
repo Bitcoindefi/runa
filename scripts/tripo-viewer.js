@@ -47,6 +47,10 @@ const MODULES = {
   // Los campamentos barbaros en 3D: otro lugar de adentro de la pradera.
   'campamento.js': path.join(__dirname, 'tripo-campamento.js'),
   'inventario.js': path.join(__dirname, 'tripo-inventario.js'),
+  // Las tiendas del pueblo por dentro, en 3D: la sala y, sin three.js (.mjs
+  // para que las pruebas lo carguen en Bare), como se ve y que botones tiene.
+  'tiendas.js': path.join(__dirname, 'tripo-tiendas.js'),
+  'tiendas-datos.js': path.join(__dirname, 'tripo-tiendas.mjs'),
   // Las habilidades (L8): el panel de la tecla C y las activas en la pelea.
   'habilidades.js': path.join(__dirname, 'tripo-habilidades.js'),
   // La red de seguridad para telefonos (atras, guardar al ocultar, WebGL
