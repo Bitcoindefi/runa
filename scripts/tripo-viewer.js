@@ -58,6 +58,9 @@ const MODULES = {
   // El minimapa y el mapa de la region: .mjs para que las pruebas lo carguen
   // en Bare.
   'atlas.js': path.join(__dirname, 'tripo-atlas.mjs'),
+  // La camara de tercera persona que sigue sola desde atras: .mjs para que
+  // las pruebas lo carguen en Bare.
+  'camara.js': path.join(__dirname, 'tripo-camara.mjs'),
   // Las piedras de viaje en 3D: el circulo de runas y la piedra que flota.
   'piedras.js': path.join(__dirname, 'tripo-piedras.js'),
   // Los otros jugadores entre una pose y la siguiente: .mjs para que las

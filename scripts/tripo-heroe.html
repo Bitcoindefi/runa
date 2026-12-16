@@ -504,6 +504,12 @@
       .sheet dd {
         margin: 0;
       }
+      /* Los grupos de Controles: el titulo de cada grupo de teclas. */
+      .sheet p.keys-head {
+        margin-top: 8px;
+        color: var(--fg);
+        letter-spacing: 0.06em;
+      }
       .credits {
         margin: 26px 0 0;
         color: var(--dim);
@@ -1738,6 +1744,7 @@
       import { createMusic } from './musica.js'
       import { BOSS, BOSS_WINDUP, LOW } from './voces.js'
       import { createAtlas } from './atlas.js'
+      import { FOLLOW, followKind, followStep, steerReference } from './camara.js'
       import { createWaystones } from './piedras.js'
       import { createTrack, placeOf as peerPlace, nearest, RIGS, CLIPS } from './jugadores.js'
 
@@ -1794,6 +1801,9 @@
         lang: 'en',
         run: true,
         camera: 'third',
+        // En tercera persona la camara se pone sola detras del heroe al caminar
+        // (camara.js); false la deja libre, solo con el mouse o el dedo.
+        follow: true,
         shadows: true,
         effects: matchMedia('(pointer: coarse)').matches ? 'low' : 'high',
         // En linea al empezar: 'public' (la sala publica) u 'off'. En Steam
@@ -3265,6 +3275,8 @@
         // Sin el arrastre ni el giro que quedaban del mapa anterior.
         lead.set(0, 0, 0)
         walkingFor = 0
+        followFor = 0
+        followSpin = 0
         armLen = -1
         if (controls._sphericalDelta) controls._sphericalDelta.set(0, 0, 0)
         if ('_scale' in controls) controls._scale = 1
@@ -3578,6 +3590,29 @@
         behind.z = Math.cos(turn) * flat
         camera.position.copy(controls.target).add(behind)
       }
+      // La camara que sigue sola (settings.follow, la de siempre): gira alrededor
+      // del heroe hasta quedar detras de `facing` con un resorte sin rebote
+      // (followStep, camara.js); con facing null frena lo que le quedaba de
+      // giro. No toca el alto ni la distancia: esos los elige quien juega.
+      let followSpin = 0
+      function followBehind(dt, facing, rate) {
+        behind.subVectors(camera.position, controls.target)
+        const flat = Math.hypot(behind.x, behind.z)
+        if (flat < 0.01) return
+        const now = Math.atan2(behind.x, behind.z)
+        const next = followStep(
+          now,
+          followSpin,
+          facing === null ? null : facing + Math.PI,
+          dt,
+          rate
+        )
+        followSpin = next.spin
+        if (next.yaw === now) return
+        behind.x = Math.sin(next.yaw) * flat
+        behind.z = Math.cos(next.yaw) * flat
+        camera.position.copy(controls.target).add(behind)
+      }
 
       // La camara en tercera persona flota detras del heroe en vez de ir pegada:
       // - el punto que mira persigue al heroe con un retraso que no depende de
@@ -3585,8 +3620,12 @@
       //   resorte; a la carrera queda un metro y algo atras y lo alcanza al frenar;
       // - una zona muerta chica: los pasitos no la mueven;
       // - mira un poco adelante de hacia donde se camina, suavizado;
-      // - se acomoda detras recien despues de medio segundo caminando, despacio,
-      //   y no lo hace por unos segundos si se la giro a mano;
+      // - libre (settings.follow false): se acomoda detras recien despues de
+      //   medio segundo caminando derecho, despacio, y no lo hace por unos
+      //   segundos si se la giro a mano;
+      // - automatica (la de siempre): gira detras del rumbo de la marcha
+      //   tambien al doblar o ir de costado, y vuelve a hacerlo FOLLOW.wait
+      //   segundos despues de soltarla (camara.js);
       // - un salto grande (otro mapa, un portal) la lleva de golpe, sin arrastre.
       const CAM = {
         lag: 3.2,
@@ -3610,6 +3649,16 @@
       let rawForward = false
       // El rumbo del piso de esa entrada, solo con rawForward; si no, null.
       let steerYaw = null
+      // El rumbo del piso de cualquier entrada (null sin caminar) y cuanto la
+      // sigue la camara automatica: 'forward', 'side' o null (hacia atras).
+      let moveYaw = null
+      let moveKind = null
+      // El rumbo de la camara con que se giran las teclas mientras la camara
+      // automatica gira sola, y la entrada a la que pertenece (steerReference).
+      let steerLatch = null
+      let steerKey = null
+      // Cuanto lleva caminando con una entrada que la camara automatica sigue.
+      let followFor = 0
       // El ultimo sector del joystick, para que no titile en el borde.
       let lastSector = null
       // En un duelo o contra el Coloso, el rumbo hacia el rival (o null).
@@ -3620,13 +3669,16 @@
       controls.addEventListener('start', () => {
         dragging = true
         handsUntil = Infinity
+        followSpin = 0
       })
       controls.addEventListener('end', () => {
         dragging = false
-        handsUntil = performance.now() + CAM.hands * 1000
+        const wait = settings.follow !== false ? FOLLOW.wait : CAM.hands
+        handsUntil = performance.now() + wait * 1000
       })
       function floatCamera(dt, going, speed = 0) {
         walkingFor = going && rawForward ? walkingFor + dt : 0
+        followFor = going && moveKind ? followFor + dt : 0
         // Adelante de la marcha: hacia donde mira el heroe, solo caminando.
         if (going) {
           const facing = hero.root.rotation.y
@@ -3655,16 +3707,25 @@
         // detras del rumbo pedido, no del cuerpo (una pared o una puerta que
         // corre al heroe de costado no la tuercen).
         const t = performance.now()
-        // Con adelante sostenido la espera despues de soltar es de un segundo.
-        const early = going && rawForward ? (CAM.hands - 1) * 1000 : 0
+        const auto = settings.follow !== false
+        // Libre, con adelante sostenido la espera despues de soltar es de un
+        // segundo; la automatica ya espera poco (FOLLOW.wait).
+        const early = !auto && going && rawForward ? (CAM.hands - 1) * 1000 : 0
         const free = !dragging && t > handsUntil - early
         const src = screen === 'tour' ? demo : mover
         const blocked =
           t < (src.blockedX || 0) || t < (src.blockedY || 0) || t < (src.nudgedUntil || 0)
         if (duelAim !== null) {
+          followSpin = 0
           if (free) alignTo(duelAim, dt, Math.PI, 2.5)
         } else if (bossAim !== null) {
+          followSpin = 0
           if (free) alignTo(bossAim, dt, Math.PI, 1.5)
+        } else if (auto) {
+          // Detras del rumbo pedido, no del cuerpo (una pared o una puerta que
+          // corre al heroe de costado no la tuercen); hacia atras no gira.
+          const on = going && free && !blocked && moveYaw !== null && followFor > FOLLOW.walk
+          followBehind(dt, on ? moveYaw : null, on ? FOLLOW[moveKind] : 0)
         } else if (going && free && !blocked && steerYaw !== null && walkingFor > CAM.wait)
           alignTo(steerYaw, dt, Math.PI / 8 + 0.02)
       }
@@ -5210,6 +5271,8 @@
         // Lo que heading anota para la camara vale solo para este cuadro.
         rawForward = false
         steerYaw = null
+        moveYaw = null
+        moveKind = null
         let source = null
         if (screen === 'play') {
           if (!session || !exploring(live) || peek || !live.world) return null
@@ -6186,6 +6249,23 @@
             again()
           }
         )
+        // Solo cuenta en tercera persona: la 2.5D mira siempre desde el sur.
+        if (settings.camera === 'third') {
+          line(box, L('Third person camera', 'Camara de tercera persona'))
+          choice(
+            box,
+            [
+              [true, L('Auto follow (from behind)', 'Automatica (te sigue desde atras)')],
+              [false, L('Free (you turn it)', 'Libre (la giras vos)')]
+            ],
+            settings.follow !== false,
+            (value) => {
+              settings.follow = value
+              applySettings('follow')
+              again()
+            }
+          )
+        }
         line(box, L('Shadows', 'Sombras'))
         choice(
           box,
@@ -6310,17 +6390,111 @@
         if (what === 'effects') effects.setQuality(settings.effects)
       }
 
+      // Controles: todas las teclas de la pagina y del juego, por grupo. Salen de
+      // los manejadores de verdad: playKey y la barra tactil (esta pagina),
+      // atlas.js (M), habilidades.js (C, 1, 2, 3) y onKey de lib/game.js (lo
+      // que la pagina le pasa al juego). Si cambia una tecla, cambia aca.
       function controlsPage(box, back) {
         const done = sheet(box, L('Controls', 'Controles'), back)
-        const list = document.createElement('dl')
-        const rows = [
-          ['WASD', L('move (arrows too)', 'moverse (tambien las flechas)')],
-          ['Shift', settings.run ? L('sprint', 'esprintar') : L('run', 'correr')],
+        const group = (title, rows) => {
+          line(box, title, 'keys-head')
+          const list = document.createElement('dl')
+          for (const [key, what] of rows) {
+            const dt = document.createElement('dt')
+            dt.textContent = key
+            const dd = document.createElement('dd')
+            dd.textContent = what
+            list.append(dt, dd)
+          }
+          box.append(list)
+        }
+        const third = settings.camera === 'third'
+        const follow = settings.follow !== false
+        group(L('Moving and camera', 'Moverse y camara'), [
           [
-            'E',
-            L('talk, use, enter, challenge a player', 'hablar, usar, entrar, desafiar a un jugador')
+            'W A S D',
+            third
+              ? L(
+                  'move (the arrows too); forward is where the camera looks',
+                  'moverse (tambien las flechas); adelante es hacia donde mira la camara'
+                )
+              : L('move (the arrows too)', 'moverse (tambien las flechas)')
           ],
-          ['I', L('inventory and gear', 'inventario y equipo')],
+          [
+            'Shift',
+            settings.run
+              ? L('hold to sprint (you run by default)', 'mantener para esprintar (si no, corres)')
+              : L('hold to run (you walk by default)', 'mantener para correr (si no, caminas)')
+          ],
+          [
+            L('Mouse drag', 'Arrastrar el mouse'),
+            third && follow
+              ? L(
+                  'turn the camera by hand; half a second after you let go, walking puts it back behind you',
+                  'girar la camara a mano; medio segundo despues de soltarla, al caminar vuelve detras tuyo'
+                )
+              : L('turn the camera', 'girar la camara')
+          ],
+          [L('Mouse wheel', 'Rueda del mouse'), L('zoom in or out', 'acercar o alejar')],
+          ['M', L('map of the region and waystones', 'mapa de la region y piedras de viaje')],
+          ['T', L('back to town', 'volver a la ciudad')],
+          ['Tab', L('show the text screen of the game', 'ver la pantalla de texto del juego')]
+        ])
+        if (third) {
+          line(
+            box,
+            follow
+              ? L(
+                  'The camera follows you from behind when you walk forward, turn or go sideways (not when you back up). Settings > Third person camera > Free turns it only by hand.',
+                  'La camara te sigue sola desde atras al caminar hacia adelante, doblar o ir de costado (no al retroceder). Opciones > Camara de tercera persona > Libre la deja solo a mano.'
+                )
+              : L(
+                  'Free camera: it only turns when you drag it. Settings > Third person camera > Auto follow puts it behind you on its own.',
+                  'Camara libre: solo gira cuando la arrastras. Opciones > Camara de tercera persona > Automatica la pone sola detras tuyo.'
+                ),
+            'note'
+          )
+        }
+        group(L('Talking and using', 'Hablar y usar'), [
+          [
+            L('E or Space', 'E o Espacio'),
+            L(
+              'talk, use, enter a door, open a shop or the forge, challenge a player next to you',
+              'hablar, usar, entrar por una puerta, abrir una tienda o la herreria, desafiar a un jugador al lado'
+            )
+          ],
+          [
+            'Enter',
+            L(
+              'write in the chat (online, with nobody to talk to next to you); also talks, like E',
+              'escribir en el chat (en linea, sin nadie para hablar al lado); si no, habla como E'
+            )
+          ],
+          [
+            L('Enter / N', 'Enter / N'),
+            L('accept or decline a challenge', 'aceptar o rechazar un desafio')
+          ],
+          [
+            'I',
+            L(
+              'inventory and gear: Enter equips, X takes off; to switch weapons equip another one',
+              'inventario y equipo: Enter equipa, X saca; para cambiar de arma equipa otra'
+            )
+          ],
+          [
+            'C',
+            L(
+              'skills: Enter learns, X reassigns them (with Sira or Theryn next to you)',
+              'habilidades: Enter aprende, X las reasigna (con Sira o Theryn al lado)'
+            )
+          ],
+          [
+            L('Forge', 'Herreria'),
+            L(
+              'E next to the smith; A D change tab (upgrade, temper, salvage), W S pick the item, Enter does it, T changes the temper, X salvages',
+              'E al lado del herrero; A D cambian de pestana (mejorar, templar, desguazar), W S eligen el item, Enter lo hace, T cambia el temple, X desguaza'
+            )
+          ],
           [
             'O',
             L(
@@ -6329,17 +6503,33 @@
             )
           ],
           [
-            'F',
+            'V',
+            juego && juego.wallet === false
+              ? L('PvP screen', 'pantalla de PvP')
+              : L('wallet and PvP screen', 'pantalla de wallet y PvP')
+          ],
+          [
+            'R',
             L(
-              'attack: a monster, the Colossus or your rival',
-              'atacar: a un monstruo, al Coloso o a tu rival'
+              'reload your combat strategy (outside a duel)',
+              'recargar tu estrategia de combate (fuera de un duelo)'
+            )
+          ],
+          ['?', L("the game's own help", 'la ayuda del juego')]
+        ])
+        group(L('Fighting', 'Pelear'), [
+          [
+            L('F, Space or Enter', 'F, Espacio o Enter'),
+            L(
+              'attack: a monster, the Colossus or your rival; hold it to keep attacking. Walking into the monster attacks too',
+              'atacar: a un monstruo, al Coloso o a tu rival; mantenelo para seguir atacando. Caminar hacia el monstruo tambien ataca'
             )
           ],
           [
-            'P',
+            '1 2 3',
             L(
-              'drink a potion in a fight (uses your turn)',
-              'tomar una pocion en una pelea (usa tu turno)'
+              'active skills: weapon technique, shield bash, second wind (learn them with C)',
+              'habilidades activas: tecnica del arma, golpe de escudo, segundo aliento (se aprenden con C)'
             )
           ],
           [
@@ -6349,36 +6539,70 @@
               'guardia: el proximo golpe entra a la mitad, ese turno no atacas'
             )
           ],
+          ['P', L('drink a potion (uses your turn)', 'tomar una pocion (usa tu turno)')],
           ['B', L('back off from a fight', 'retirarse de una pelea')],
-          ['T', L('back to town', 'volver a la ciudad')],
-          ['V', juego && juego.wallet === false ? 'PvP' : L('wallet and PvP', 'wallet y PvP')],
+          ['R', L('surrender a duel', 'rendirte en un duelo')]
+        ])
+        group(L('Menus', 'Menus'), [
           [
-            'R',
+            'Esc',
             L(
-              'surrender a duel; otherwise reload your combat strategy',
-              'rendirte en un duelo; si no, recargar tu estrategia de combate'
+              'menu: settings, controls, save and quit; in a screen, close it or go back',
+              'menu: opciones, controles, guardar y salir; en una pantalla, cerrarla o volver'
             )
           ],
-          ['Enter / N', L('accept or decline a challenge', 'aceptar o rechazar un desafio')],
-          ['?', L("the game's own help", 'la ayuda del juego')],
-          ['Tab', L('show the text screen', 'ver la pantalla de texto')],
-          ['Esc', L('menu, or back', 'menu, o volver')]
-        ]
-        for (const [key, what] of rows) {
-          const dt = document.createElement('dt')
-          dt.textContent = key
-          const dd = document.createElement('dd')
-          dd.textContent = what
-          list.append(dt, dd)
-        }
-        box.append(list)
-        line(
-          box,
-          L(
-            'On a phone: the pad moves you and the buttons on the left do the rest.',
-            'En el celular: la cruceta te mueve y los botones de la izquierda hacen el resto.'
-          )
-        )
+          [
+            L('W S / arrows', 'W S / flechas'),
+            L('move through a list or a shop', 'moverse por una lista o una tienda')
+          ]
+        ])
+        group(L('On a phone', 'En el celular'), [
+          [
+            L('Joystick', 'Joystick'),
+            L(
+              'bottom left: the hero goes where you push it',
+              'abajo a la izquierda: el heroe va hacia donde lo empujas'
+            )
+          ],
+          [
+            L('Drag', 'Arrastrar'),
+            third && follow
+              ? L(
+                  'one finger on the screen turns the camera; walking puts it back behind you',
+                  'un dedo sobre la pantalla gira la camara; al caminar vuelve detras tuyo'
+                )
+              : L(
+                  'one finger on the screen turns the camera',
+                  'un dedo sobre la pantalla gira la camara'
+                )
+          ],
+          [L('Pinch', 'Pellizcar'), L('two fingers zoom in or out', 'dos dedos acercan o alejan')],
+          [
+            L('Big button', 'Boton grande'),
+            L(
+              'bottom right: Use (talk, enter, challenge) walking; Attack in a fight',
+              'abajo a la derecha: Usar (hablar, entrar, desafiar) caminando; Atacar en una pelea'
+            )
+          ],
+          [
+            L('Other buttons', 'Otros botones'),
+            L(
+              'Bag, Run, Text, Town and Menu; in a fight Guard, Potion, Back off and Skill (1 2 3)',
+              'Mochila, Correr, Texto, Ciudad y Menu; en una pelea Guardia, Pocion, Retirada y Hab (1 2 3)'
+            )
+          ],
+          [
+            L('Minimap', 'Minimapa'),
+            L('tap it to open the map of the region', 'tocalo para abrir el mapa de la region')
+          ],
+          [
+            'Chat',
+            L(
+              'online, the Chat button opens the written chat',
+              'en linea, el boton Chat abre el chat escrito'
+            )
+          ]
+        ])
         done()
       }
 
@@ -6980,7 +7204,7 @@
         ) {
           // Angulo de pantalla: 0 a la derecha, y hacia abajo; arriba es -PI/2.
           rawForward = Math.abs(wrap(stickAngle + Math.PI / 2)) < Math.PI / 8
-          return turnToCamera(Math.cos(stickAngle), Math.sin(stickAngle), true)
+          return turnToCamera(Math.cos(stickAngle), Math.sin(stickAngle), true, 'stick:' + stickDir)
         }
         let dx = 0
         let dy = 0
@@ -6992,16 +7216,19 @@
         const sx = Math.sign(dx)
         const sy = Math.sign(dy)
         rawForward = sx === 0 && sy < 0
-        return turnToCamera(sx, sy, false)
+        return turnToCamera(sx, sy, false, sx + ',' + sy)
       }
       // Adelante (W, la flecha o el joystick hacia arriba) es hacia donde mira la
       // camara: la direccion se gira con ella y vuelve a una de las 8 del juego.
       // Con la camara mirando al norte (la vista 2.5D de siempre) no cambia nada.
       // sticky: el sector anterior se queda cerca de su borde (el joystick).
-      function turnToCamera(dx, dy, sticky) {
+      // key: la entrada cruda (teclas o sector del joystick), para saber si cambio.
+      function turnToCamera(dx, dy, sticky, key) {
         if (!dx && !dy) {
           steerYaw = null
           lastSector = null
+          steerLatch = null
+          steerKey = null
           return [0, 0]
         }
         // Solo en tercera persona y con un mapa 3D: en la cripta, los campamentos
@@ -7010,10 +7237,21 @@
           steerYaw = null
           return [Math.sign(dx), Math.sign(dy)]
         }
-        const yaw = Math.atan2(
+        const live = Math.atan2(
           controls.target.x - camera.position.x,
           camera.position.z - controls.target.z
         )
+        // Con la camara automatica, una entrada que no va derecho adelante se gira
+        // con el rumbo que tenia la camara al apretarla: si no, la camara girando
+        // detras del heroe giraria tambien la tecla y el heroe daria vueltas.
+        const yaw = steerReference(steerLatch, live, {
+          auto: settings.follow !== false,
+          forward: rawForward,
+          hands: dragging,
+          changed: key !== steerKey
+        })
+        steerLatch = yaw
+        steerKey = key
         const wx = dx * Math.cos(yaw) - dy * Math.sin(yaw)
         const wy = dx * Math.sin(yaw) + dy * Math.cos(yaw)
         const angle = Math.atan2(wy, wx)
@@ -7027,6 +7265,8 @@
         lastSector = sticky ? sector : null
         const out = [Math.round(Math.cos(sector)), Math.round(Math.sin(sector))]
         steerYaw = rawForward ? Math.atan2(out[0], out[1]) : null
+        moveYaw = Math.atan2(out[0], out[1])
+        moveKind = followKind(dx, dy)
         return out
       }
       const placeOfCell = (st) => (st.location ? st.location.mapId || st.field : '')
