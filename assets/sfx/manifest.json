@@ -1,0 +1,90 @@
+{
+  "model": "eleven_text_to_sound_v3",
+  "sfx": {
+    "swing": {
+      "file": "swing.mp3",
+      "kind": "whiff",
+      "prompt": "Fast sword swoosh cutting through the air, short clean whoosh, fantasy game",
+      "seconds": 0.6
+    },
+    "hit_blade": {
+      "file": "hit_blade.mp3",
+      "kind": "hit",
+      "prompt": "Sword striking a monster, short punchy thud with a light slash, stylized fantasy game impact, not gory",
+      "seconds": 0.6
+    },
+    "hit_blunt": {
+      "file": "hit_blunt.mp3",
+      "kind": "hit",
+      "prompt": "Heavy weapon smacking a creature, short dull punch impact, stylized fantasy game",
+      "seconds": 0.6
+    },
+    "block": {
+      "file": "block.mp3",
+      "kind": "block",
+      "prompt": "Sword hitting a wooden shield with an iron rim, short solid clank",
+      "seconds": 0.6
+    },
+    "growl": {
+      "file": "growl.mp3",
+      "kind": "growl",
+      "prompt": "Short angry growl of a fantasy monster before it attacks, stylized creature snarl",
+      "seconds": 1
+    },
+    "hurt": {
+      "file": "hurt.mp3",
+      "kind": "hurt",
+      "prompt": "Young male warrior short pained grunt when struck, no words",
+      "seconds": 0.6
+    },
+    "kill": {
+      "file": "kill.mp3",
+      "kind": "kill",
+      "prompt": "Monster defeated, short dying groan fading into a soft magical poof",
+      "seconds": 1.2
+    },
+    "step_stone_1": {
+      "file": "step_stone_1.mp3",
+      "kind": "step_stone",
+      "prompt": "One single footstep of a leather boot on stone pavement, dry and close",
+      "seconds": 0.5
+    },
+    "step_stone_2": {
+      "file": "step_stone_2.mp3",
+      "kind": "step_stone",
+      "prompt": "One single soft footstep of a leather boot on cobblestone, slight scuff",
+      "seconds": 0.5
+    },
+    "step_earth_1": {
+      "file": "step_earth_1.mp3",
+      "kind": "step_earth",
+      "prompt": "One single footstep of a leather boot on a dry dirt path, soft crunch",
+      "seconds": 0.5
+    },
+    "step_earth_2": {
+      "file": "step_earth_2.mp3",
+      "kind": "step_earth",
+      "prompt": "One single footstep of a boot on grassy earth, muffled soft thud",
+      "seconds": 0.5
+    },
+    "wind": {
+      "file": "wind.mp3",
+      "kind": "ambience",
+      "prompt": "Gentle wind blowing over an open plain, soft steady breeze with occasional light gusts, calm ambience",
+      "seconds": 10,
+      "loop": true
+    },
+    "levelup": {
+      "file": "levelup.mp3",
+      "kind": "levelup",
+      "prompt": "Fantasy level up chime, bright magical shimmer rising, short and rewarding",
+      "seconds": 1.5
+    },
+    "coin": {
+      "file": "coin.mp3",
+      "kind": "coin",
+      "prompt": "A few gold coins picked up, short bright jingle",
+      "seconds": 0.5
+    }
+  }
+}
