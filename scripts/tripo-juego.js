@@ -34,6 +34,21 @@ const { createFreighterSigner } = require('./navegador/firma-freighter.js')
 // La segunda opcion: Cosmos Wallet por un enlace SEP-7 (firma y envia ella misma).
 const { createSep7Signer } = require('./navegador/firma-sep7.js')
 const chat = require('../lib/chat.js')
+// Los cosmeticos: el catalogo (datos puros) y los derechos de quien juega, en
+// una caché aparte de las partidas (lib/derechos.js).
+const cosmeticos = require('../lib/cosmeticos.js')
+const derechos = require('../lib/derechos.js')
+// La tienda de cosmeticos. La version sin wallet (Steam, patch.gg) la cambia
+// por navegador/sin-tienda.js al empaquetar: ahi no hay nada que vender.
+const tienda = require('./navegador/tienda.js')
+const TIENDA =
+  (typeof globalThis.__RUNA_TIENDA__ === 'boolean' ? globalThis.__RUNA_TIENDA__ : WALLET) &&
+  !tienda.disabled
+// La red de Stellar de los pagos y la clave publica de los recibos firmados
+// (build-juego.js las define; sin clave ningun recibo vale).
+const RED = typeof globalThis.__RUNA_RED__ === 'string' ? globalThis.__RUNA_RED__ : 'testnet'
+const RECIBO_PUB =
+  typeof globalThis.__RUNA_RECIBO_PUB__ === 'string' ? globalThis.__RUNA_RECIBO_PUB__ : ''
 // Capitulo Cero: el continente y los pisos de babel, para la vista 3D.
 const continent = require('../lib/chapter-zero/continent.js')
 const chapterZeroGame = require('../lib/chapter-zero/index.js')
@@ -207,6 +222,33 @@ function start(opts = {}) {
 
   const tr = (text) => withLanguage(runa.language, () => t(String(text)))
 
+  // Los derechos sobre los cosmeticos, aparte de cada ranura: en la pagina
+  // /runa/entitlements.json, al lado de las partidas; con otra carpeta (las
+  // pruebas), dentro de ella.
+  const derechosPath =
+    folder === SAVES ? derechos.ARCHIVO : `${folder.replace(/\/+$/, '')}/entitlements.json`
+  const owned = derechos.cargar(fs, { archivo: derechosPath })
+  // Con que se decide que es propio: el reino de la partida (las crestas), la
+  // red de los pagos y la clave de los recibos. Sin compras en esta version:
+  // no hay verificador de firmas todavia, asi que ningun recibo vale.
+  const ownCtx = () => ({
+    reino: runa.title ? null : runa.realm,
+    red: RED,
+    net: 'stripe_test',
+    clave: RECIBO_PUB,
+    verificar: null
+  })
+  // El look que ve la red: lo equipado que sigue siendo propio. Se recalcula
+  // cuando cambia el reino (otra partida) o lo equipado.
+  let lookKey = null
+  function syncLook(force = false) {
+    const key = (runa.title ? '' : runa.realm) + '|' + JSON.stringify(owned.equipado)
+    if (!force && key === lookKey) return
+    lookKey = key
+    runa.setLook(derechos.lookDe(owned, ownCtx()))
+  }
+  syncLook(true)
+
   // La sala del Coliseo en linea, si se entro a una: su codigo y su presencia.
   let arena = null
   const joined = () => (arena && arena.presence && runa.presence === arena.presence ? arena : null)
@@ -240,7 +282,56 @@ function start(opts = {}) {
     done,
     running: () => running,
     frame: () => frame,
-    state: () => estado.live(runa),
+    state: () => {
+      syncLook()
+      return estado.live(runa)
+    },
+
+    // El armario de la pagina (tripo-armario.js): que hay, que es propio y que
+    // esta puesto. Sin tienda (Steam, patch.gg) solo va lo gratis.
+    armario: {
+      modelo() {
+        const ctx = ownCtx()
+        const look = derechos.lookDe(owned, ctx)
+        const today = new Date()
+        return {
+          tienda: TIENDA,
+          reino: ctx.reino,
+          slots: cosmeticos.LOOK_SLOTS.map((slot) => ({
+            slot,
+            nombre: cosmeticos.SLOT_NAMES[slot],
+            items: cosmeticos.CATALOGO.filter(
+              (entry) => entry.slot === slot && (TIENDA || entry.gratis)
+            ).map((entry) => {
+              const price = cosmeticos.precioVigente(entry, today)
+              return {
+                id: entry.id,
+                nombre: entry.nombre,
+                color: entry.color || null,
+                tinte: entry.tinte || null,
+                gratis: !!entry.gratis,
+                reino: entry.reino || null,
+                propio: derechos.posee(owned, entry.id, ctx),
+                equipado: look[slot] === entry.id,
+                precio: price ? cosmeticos.usd(price.usdCents) : null
+              }
+            })
+          }))
+        }
+      },
+      equipar(id) {
+        if (!derechos.equipar(owned, id, ownCtx())) return false
+        derechos.guardar(fs, owned, derechosPath)
+        syncLook(true)
+        return true
+      },
+      quitar(slot) {
+        if (!derechos.quitar(owned, slot)) return false
+        derechos.guardar(fs, owned, derechosPath)
+        syncLook(true)
+        return true
+      }
+    },
     tr,
     // Un cartel del mapa traducido sin cambiar su largo, como en la terminal.
     sign: (line) => withLanguage(runa.language, () => mapLabels(line)),
@@ -648,6 +739,16 @@ module.exports = {
   wallet: WALLET,
   // false si el paquete no trae el chat de Mundo (Steam).
   mundo: MUNDO,
+  // La tienda de cosmeticos (navegador/tienda.js), o null si este paquete no
+  // vende nada (Steam, patch.gg). En esta version todavia no hay compras.
+  tienda: TIENDA ? tienda : null,
+  // El catalogo de cosmeticos, para dibujar el look de cada uno.
+  cosmeticos: {
+    CATALOGO: cosmeticos.CATALOGO,
+    ITEMS: cosmeticos.ITEMS,
+    LOOK_SLOTS: cosmeticos.LOOK_SLOTS,
+    validarLook: cosmeticos.validarLook
+  },
   // Los canales del chat (Mundo y Sala) y sus no leidos, para la pagina.
   chatTools: {
     Unread: chat.Unread,

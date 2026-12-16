@@ -86,6 +86,10 @@ require('./guardado.test.js')
 require('./forja.test.js')
 require('./tiendas.test.js')
 require('./chapter-zero.test.js')
+require('./cosmeticos.test.js')
+require('./net-look.test.js')
+require('./derechos.test.js')
+require('./build-tienda.test.js')
 
 function press(game, name) {
   return game.onKey({ type: 'key', is: (...keys) => keys.includes(name) })

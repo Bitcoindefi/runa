@@ -197,6 +197,8 @@ function arenaOf(runa) {
     winding: f.winding || 0
   })
   const network = runa.duelNetwork
+  const rival = fighter(snap.rival)
+  rival.look = lookOf(runa, rival.id)
   return {
     tick: snap.tick,
     distance: snap.distance,
@@ -206,7 +208,7 @@ function arenaOf(runa) {
     // L7: los ticks de carga de cada golpe que acordaron los dos (0 = al toque).
     windup: runa.duelCombat.windup || 0,
     self: fighter(snap.self),
-    rival: fighter(snap.rival),
+    rival,
     online: !!network,
     host: !!(network && runa.presence && network.hostId === runa.presence.id)
   }
@@ -227,7 +229,7 @@ function playersOf(runa, arena) {
     : runa.others(runa.walker.mapId)
   return list
     .filter((peer) => peer.id && peer.id !== rival)
-    .map(({ id, name, x, y, level, pose }) => ({
+    .map(({ id, name, x, y, level, pose, look }) => ({
       id,
       name,
       x,
@@ -235,8 +237,18 @@ function playersOf(runa, arena) {
       level,
       map,
       challenge: !runa.field,
-      pose: pose && typeof pose === 'object' ? { ...pose } : {}
+      pose: pose && typeof pose === 'object' ? { ...pose } : {},
+      // Los cosmeticos que lleva (ids de lib/cosmeticos.js, ya saneados).
+      look: look && typeof look === 'object' ? { ...look } : {}
     }))
+}
+
+// El look de un jugador de la sala por su id (el rival del duelo sale de la
+// arena, no de playersOf, pero su look es el de la presencia). {} si no esta.
+function lookOf(runa, id) {
+  if (!id || !runa.presence) return {}
+  const peer = runa.others().find((one) => one.id === id)
+  return peer && peer.look ? { ...peer.look } : {}
 }
 
 // El desafio que llega trae el arma del rival con lo forjado (docs/forja.md):
@@ -908,6 +920,8 @@ function live(runa) {
     atlas: runa.title ? null : atlasOf(runa, story),
     arena,
     players: playersOf(runa, arena),
+    // Lo que se puso el heroe propio (lib/cosmeticos.js), para dibujarlo.
+    look: { ...(runa.look || {}) },
     invite: inviteOf(runa),
     pvp: { ...sheet.pvp },
     // L8: los puntos libres y las tres activas de la pelea en curso (o contra el
@@ -938,6 +952,7 @@ module.exports = {
   guideNear,
   arenaOf,
   playersOf,
+  lookOf,
   inviteOf,
   smithyOf,
   smithyButtons,

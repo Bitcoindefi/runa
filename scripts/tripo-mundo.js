@@ -268,20 +268,41 @@ function seeThroughMaterial(m) {
 // va en tercera persona (estan pensadas para la vista 2.5D, a 44 m).
 export const labels = new Set()
 
-// Una etiqueta que siempre mira a la camara.
-export function label(text, color = '#e0c060') {
+// Una etiqueta que siempre mira a la camara. `estilo` es lo que pone el look de
+// un jugador (tripo-armario.js etiqueta): `borde`, el color del marco, y
+// `titulo`, una linea chica arriba del nombre.
+export function label(text, color = '#e0c060', estilo = null) {
   const canvas = document.createElement('canvas')
   const g = canvas.getContext('2d')
   const font = '28px ui-monospace, Consolas, monospace'
+  const small = '20px ui-monospace, Consolas, monospace'
+  const title = estilo && estilo.titulo ? String(estilo.titulo) : ''
+  const border = estilo && estilo.borde ? String(estilo.borde) : ''
   g.font = font
-  canvas.width = Math.ceil(g.measureText(text).width) + 24
-  canvas.height = 44
-  g.font = font
+  let width = g.measureText(text).width
+  if (title) {
+    g.font = small
+    width = Math.max(width, g.measureText(title).width)
+  }
+  const top = title ? 24 : 0
+  canvas.width = Math.ceil(width) + 24
+  canvas.height = 44 + top
   g.fillStyle = 'rgba(11, 11, 12, 0.72)'
   g.fillRect(0, 0, canvas.width, canvas.height)
-  g.fillStyle = color
+  if (border) {
+    g.strokeStyle = border
+    g.lineWidth = 4
+    g.strokeRect(2, 2, canvas.width - 4, canvas.height - 4)
+  }
   g.textBaseline = 'middle'
-  g.fillText(text, 12, 23)
+  if (title) {
+    g.font = small
+    g.fillStyle = border || '#d8c8a0'
+    g.fillText(title, 12, 16)
+  }
+  g.font = font
+  g.fillStyle = color
+  g.fillText(text, 12, 23 + top)
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
   const sprite = new THREE.Sprite(
