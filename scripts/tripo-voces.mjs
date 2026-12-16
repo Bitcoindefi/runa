@@ -1853,16 +1853,33 @@ export function validateManifest(manifest) {
   return errors
 }
 
+// La entrada del manifiesto de una frase, o null.
+function clipOf(entry, lang, event, index) {
+  const list = entry && entry.lines && entry.lines[lang] && entry.lines[lang][event]
+  return (Array.isArray(list) && list[index]) || null
+}
+
 /**
  * El mp3 de una frase segun el manifiesto, o null: si no esta, o si el texto
- * cambio desde que se genero (entonces solo va el globo).
+ * cambio desde que se genero (entonces solo va el globo). Si el idioma elegido
+ * no tiene ese mp3 (el castellano todavia no se grabo), va el de ingles del
+ * mismo evento y numero, que dice lo mismo: el globo queda en castellano.
  */
 export function audioFor(manifest, line) {
   if (!manifest || !manifest.monsters || !line) return null
   const entry = manifest.monsters[line.monster]
-  const list = entry && entry.lines && entry.lines[line.lang] && entry.lines[line.lang][line.event]
-  const item = Array.isArray(list) ? list[line.index] : null
-  return item && item.text === line.text ? item.file : null
+  const item = clipOf(entry, line.lang, line.event, line.index)
+  if (item && item.text === line.text) return item.file
+  // Solo si la frase es la de ahora en su idioma: asi el par es el mismo.
+  if (
+    line.lang === 'en' ||
+    linesOf(line.monster, line.event, line.lang)[line.index] !== line.text
+  ) {
+    return null
+  }
+  const english = linesOf(line.monster, line.event, 'en')[line.index]
+  const other = clipOf(entry, 'en', line.event, line.index)
+  return other && english !== undefined && other.text === english ? other.file : null
 }
 
 /** Cuanto se lee en el globo, en segundos: mas palabras, mas tiempo. */

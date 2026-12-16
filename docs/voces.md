@@ -224,5 +224,8 @@ more".
 - Mientras habla, los golpes bajan a 45 % (`sound.duck`).
 - Un mp3 que tarda mas de 0,9 s (1,6 s para contacto y muerte) ya no suena: el
   globo no espera.
+- Si el idioma elegido no tiene el mp3 de una frase (hoy no hay ninguno en
+  castellano), suena el de ingles del mismo evento y numero, que dice lo mismo;
+  el globo queda en castellano (`audioFor`).
 - `runaVoices()` en la consola dice el estado: manifiesto, frases dichas, audios
   oidos y el globo.
