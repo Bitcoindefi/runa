@@ -47,6 +47,10 @@ const MODULES = {
   // Los campamentos barbaros en 3D: otro lugar de adentro de la pradera.
   'campamento.js': path.join(__dirname, 'tripo-campamento.js'),
   'inventario.js': path.join(__dirname, 'tripo-inventario.js'),
+  // Las tiendas del pueblo por dentro, en 3D: la sala y, sin three.js (.mjs
+  // para que las pruebas lo carguen en Bare), como se ve y que botones tiene.
+  'tiendas.js': path.join(__dirname, 'tripo-tiendas.js'),
+  'tiendas-datos.js': path.join(__dirname, 'tripo-tiendas.mjs'),
   // Las habilidades (L8): el panel de la tecla C y las activas en la pelea.
   'habilidades.js': path.join(__dirname, 'tripo-habilidades.js'),
   // La red de seguridad para telefonos (atras, guardar al ocultar, WebGL
@@ -58,6 +62,9 @@ const MODULES = {
   // El minimapa y el mapa de la region: .mjs para que las pruebas lo carguen
   // en Bare.
   'atlas.js': path.join(__dirname, 'tripo-atlas.mjs'),
+  // La camara de tercera persona que sigue sola desde atras: .mjs para que
+  // las pruebas lo carguen en Bare.
+  'camara.js': path.join(__dirname, 'tripo-camara.mjs'),
   // Las piedras de viaje en 3D: el circulo de runas y la piedra que flota.
   'piedras.js': path.join(__dirname, 'tripo-piedras.js'),
   // Los otros jugadores entre una pose y la siguiente: .mjs para que las
@@ -265,6 +272,11 @@ const VOCES_FILE = /^(?:manifest\.json|[a-z_]+\/(?:en|es)\/[a-z_]+-\d+\.mp3|sfx\
 const MUSICA = path.join(root, 'assets/musica')
 const MUSICA_PREFIX = '/assets/musica/'
 const MUSICA_FILE = /^(?:manifest.json|[a-z]+.mp3)$/
+// Los efectos de sonido (scripts/generar-sfx.mjs): el manifiesto y un mp3 por
+// efecto, <id>.mp3.
+const SFX = path.join(root, 'assets/sfx')
+const SFX_PREFIX = '/assets/sfx/'
+const SFX_FILE = /^(?:manifest\.json|[a-z0-9_]+\.mp3)$/
 // Las voces y los retratos de los NPC (scripts/generar-voces-npc.mjs, Rosebud).
 const VOCES_NPC = path.join(root, 'assets/voces-npc')
 const VOCES_NPC_PREFIX = '/assets/voces-npc/'
@@ -765,6 +777,11 @@ function serve() {
         const type = pista.endsWith('.json') ? 'application/json' : 'audio/mpeg'
         return send(res, path.join(MUSICA, pista), type)
       }
+      const efecto = urlPath.startsWith(SFX_PREFIX) ? urlPath.slice(SFX_PREFIX.length) : ''
+      if (SFX_FILE.test(efecto)) {
+        const type = efecto.endsWith('.json') ? 'application/json' : 'audio/mpeg'
+        return send(res, path.join(SFX, efecto), type)
+      }
       const dicho = urlPath.startsWith(VOCES_NPC_PREFIX)
         ? urlPath.slice(VOCES_NPC_PREFIX.length)
         : ''
@@ -809,6 +826,8 @@ module.exports = {
   VOCES_FILE,
   MUSICA,
   MUSICA_FILE,
+  SFX,
+  SFX_FILE,
   RETRATOS,
   RETRATOS_FILE,
   VOCES_NPC,

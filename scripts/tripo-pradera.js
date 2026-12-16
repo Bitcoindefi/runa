@@ -3505,6 +3505,7 @@ class Effects {
       } else this.say('monster_hurt')
     } else if (item.kind === 'foe-swing') {
       this.crowd.strike(item.id, time)
+      this.cue('growl')
       const shot = spot ? FOE_SHOT[spot.kind] : undefined
       if (shot !== undefined) {
         this.boltFrom.set(spot.x, Math.max(0.9, spot.top * 0.6), spot.z)
@@ -3532,7 +3533,9 @@ class Effects {
         numberScale(item.share)
       )
       this.impact(item.share, 1)
-      this.cue('hurt', item.share)
+      // Lo que paro la guardia suena a escudo; el resto, al golpe que entra.
+      if (item.blocked > 0) this.cue('block')
+      if (item.amount > 0 || !(item.blocked > 0)) this.cue('hurt', item.share)
       const talker = this.talker
       if (talker && !talker.heroLow && item.hp > 0 && item.hp / talker.heroMax < LOW_HP) {
         talker.heroLow = !!this.say('player_low')

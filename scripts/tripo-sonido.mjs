@@ -9,12 +9,215 @@
 //  - La vibracion solo en Android: iOS no tiene navigator.vibrate y en la PC no
 //    vibra nada.
 //  - Los dos se apagan en Opciones (settings.sound, settings.vibrate).
+//  - Si estan los mp3 de ElevenLabs (assets/sfx/, scripts/generar-sfx.mjs),
+//    suenan ellos en vez de la receta: se bajan despues del primer gesto, cada
+//    vez con el tono un poco corrido. Si un mp3 no carga, sigue la receta.
+//  - Un fondo que se repite (el viento) en los mapas al aire libre.
 //
 // Sin three.js ni el juego: .mjs para que las pruebas lo carguen en Bare.
 
 // Lo que suena. strength (0 a 1) es la parte de la vida que se llevo el golpe:
 // un golpe grande suena mas grave y mas fuerte.
-export const KINDS = ['hit', 'hurt', 'whiff', 'kill', 'telegraph']
+export const KINDS = [
+  'hit',
+  'hurt',
+  'whiff',
+  'kill',
+  'telegraph',
+  'block',
+  'growl',
+  'step_stone',
+  'step_earth',
+  'levelup',
+  'coin'
+]
+
+// Los efectos de ElevenLabs (POST /v1/sound-generation): id del mp3, el sonido
+// que reemplaza (kind) o 'ambience' si es un fondo que se repite, el pedido y
+// los segundos. En orden de prioridad: si se corta la generacion, los primeros
+// ya estan. scripts/generar-sfx.mjs los pide; docs/voces.md anota lo gastado.
+export const SFX = [
+  {
+    id: 'swing',
+    kind: 'whiff',
+    prompt: 'Fast sword swoosh cutting through the air, short clean whoosh, fantasy game',
+    seconds: 0.6
+  },
+  {
+    id: 'hit_blade',
+    kind: 'hit',
+    prompt:
+      'Sword striking a monster, short punchy thud with a light slash, stylized fantasy game impact, not gory',
+    seconds: 0.6
+  },
+  {
+    id: 'hit_blunt',
+    kind: 'hit',
+    prompt: 'Heavy weapon smacking a creature, short dull punch impact, stylized fantasy game',
+    seconds: 0.6
+  },
+  {
+    id: 'block',
+    kind: 'block',
+    prompt: 'Sword hitting a wooden shield with an iron rim, short solid clank',
+    seconds: 0.6
+  },
+  {
+    id: 'growl',
+    kind: 'growl',
+    prompt: 'Short angry growl of a fantasy monster before it attacks, stylized creature snarl',
+    seconds: 1
+  },
+  {
+    id: 'hurt',
+    kind: 'hurt',
+    prompt: 'Young male warrior short pained grunt when struck, no words',
+    seconds: 0.6
+  },
+  {
+    id: 'kill',
+    kind: 'kill',
+    prompt: 'Monster defeated, short dying groan fading into a soft magical poof',
+    seconds: 1.2
+  },
+  {
+    id: 'step_stone_1',
+    kind: 'step_stone',
+    prompt: 'One single footstep of a leather boot on stone pavement, dry and close',
+    seconds: 0.5
+  },
+  {
+    id: 'step_stone_2',
+    kind: 'step_stone',
+    prompt: 'One single soft footstep of a leather boot on cobblestone, slight scuff',
+    seconds: 0.5
+  },
+  {
+    id: 'step_earth_1',
+    kind: 'step_earth',
+    prompt: 'One single footstep of a leather boot on a dry dirt path, soft crunch',
+    seconds: 0.5
+  },
+  {
+    id: 'step_earth_2',
+    kind: 'step_earth',
+    prompt: 'One single footstep of a boot on grassy earth, muffled soft thud',
+    seconds: 0.5
+  },
+  {
+    id: 'wind',
+    kind: 'ambience',
+    prompt:
+      'Gentle wind blowing over an open plain, soft steady breeze with occasional light gusts, calm ambience',
+    seconds: 10,
+    loop: true
+  },
+  {
+    id: 'levelup',
+    kind: 'levelup',
+    prompt: 'Fantasy level up chime, bright magical shimmer rising, short and rewarding',
+    seconds: 1.5
+  },
+  {
+    id: 'coin',
+    kind: 'coin',
+    prompt: 'A few gold coins picked up, short bright jingle',
+    seconds: 0.5
+  }
+]
+
+// Lo que cuesta un segundo de efecto con la duracion fija, en creditos, segun la
+// documentacion de ElevenLabs: el tope para estimar. Con eleven_text_to_sound_v3
+// la cuenta cobro menos (105 creditos por los 19,2 s de SFX, en 2026-12).
+export const SFX_CREDITS_PER_SECOND = 40
+
+// El volumen de cada mp3 frente a las recetas (los de ElevenLabs llegan mas
+// fuertes), y cuanto se corre el tono al azar en cada vez (0,06 = 6 %).
+export const SAMPLE_GAIN = {
+  whiff: 0.55,
+  hit: 0.8,
+  block: 0.75,
+  growl: 0.6,
+  hurt: 0.7,
+  kill: 0.7,
+  step_stone: 0.32,
+  step_earth: 0.32,
+  levelup: 0.6,
+  coin: 0.55
+}
+export const PITCH_JITTER = 0.06
+// El fondo: el mp3 del viento llega muy bajo (unos -48 dB de media), asi que se
+// sube; igual queda bien por debajo de los golpes y de la musica.
+export const AMBIENCE_GAIN = 4
+
+/** Los mp3 de cada sonido segun el manifiesto ({ id: { file, kind } }). */
+export function samplesByKind(manifest) {
+  const out = {}
+  const list = (manifest && manifest.sfx) || {}
+  for (const [id, entry] of Object.entries(list)) {
+    if (!entry || typeof entry.file !== 'string' || !entry.kind) continue
+    if (entry.kind !== 'ambience' && !KINDS.includes(entry.kind)) continue
+    ;(out[entry.kind] ||= []).push({ id, file: entry.file })
+  }
+  return out
+}
+
+/**
+ * La velocidad de un mp3: el tono corrido al azar (rand de 0 a 1) y, en los
+ * golpes, mas grave cuanto mas fuerte.
+ */
+export function sampleRate(kind, strength = 0, rand = Math.random()) {
+  const jitter = 1 + (rand * 2 - 1) * PITCH_JITTER
+  const k = Math.min(1, clamp01(strength) * 4)
+  const heavy = kind === 'hit' || kind === 'hurt' ? 1.04 - 0.1 * k : 1
+  return jitter * heavy
+}
+
+/** El paso segun el piso del mapa: tierra en la pradera y los campamentos. */
+export function stepKind(mapId) {
+  const id = String(mapId || '').toLowerCase()
+  if (id === 'field' || id === 'meadow' || id === 'pradera' || id.startsWith('camp')) {
+    return 'step_earth'
+  }
+  return 'step_stone'
+}
+
+/** El fondo de un mapa: viento al aire libre; nada en el titulo ni bajo techo. */
+export function ambienceFor(mapId) {
+  const id = String(mapId || '').toLowerCase()
+  if (!id || id === 'title' || id === 'menu' || id.startsWith('crypt') || id === 'castle') {
+    return null
+  }
+  return 'wind'
+}
+
+/**
+ * Los pasos siguen lo que se camina: uno cada tanto de distancia, y la
+ * zancada crece con la velocidad (al correr pisa mas seguido, pero no el doble).
+ * advance(moved, speed) devuelve true cuando toca un paso.
+ */
+export function strideLength(speed) {
+  return 0.5 + 0.22 * Math.max(0, Number(speed) || 0)
+}
+// El primer paso al arrancar suena enseguida; reset() al quedarse quieto.
+export function createStepper() {
+  const FIRST = 1e9
+  let walked = FIRST
+  return {
+    advance(moved, speed) {
+      if (!(moved > 0)) return false
+      walked += moved
+      const stride = strideLength(speed)
+      if (walked < stride) return false
+      walked = walked >= FIRST ? 0 : walked - stride
+      if (walked > stride) walked = 0
+      return true
+    },
+    reset() {
+      walked = FIRST
+    }
+  }
+}
 
 // Cada capa: 'tone' (un oscilador que va de f0 a f1) o 'noise' (ruido blanco por
 // un filtro que barre de f0 a f1). dur y delay en segundos, gain de 0 a 1.
@@ -42,6 +245,31 @@ export const RECIPES = {
   telegraph: [
     { type: 'tone', wave: 'sawtooth', f0: 62, f1: 98, dur: 0.6, gain: 0.3, lowpass: 420 },
     { type: 'tone', wave: 'sine', f0: 124, f1: 196, dur: 0.6, gain: 0.18, attack: 0.25 }
+  ],
+  // La guardia que para el golpe: un clanc metalico corto.
+  block: [
+    { type: 'tone', wave: 'square', f0: 1320, f1: 1180, dur: 0.12, gain: 0.14, lowpass: 3200 },
+    { type: 'noise', filter: 'highpass', f0: 3000, f1: 2000, q: 0.8, dur: 0.06, gain: 0.35 }
+  ],
+  // El monstruo que va a pegar: un grunido grave y aspero.
+  growl: [{ type: 'tone', wave: 'sawtooth', f0: 95, f1: 70, dur: 0.35, gain: 0.22, lowpass: 600 }],
+  // Los pasos: un golpecito sordo, en piedra un poco mas seco.
+  step_stone: [
+    { type: 'noise', filter: 'bandpass', f0: 1300, f1: 700, q: 1.4, dur: 0.06, gain: 0.12 }
+  ],
+  step_earth: [
+    { type: 'noise', filter: 'lowpass', f0: 700, f1: 300, q: 0.7, dur: 0.07, gain: 0.14 }
+  ],
+  // Subir de nivel: tres notas que suben.
+  levelup: [
+    { type: 'tone', wave: 'triangle', f0: 523, f1: 523, dur: 0.14, gain: 0.3 },
+    { type: 'tone', wave: 'triangle', f0: 659, f1: 659, dur: 0.14, gain: 0.3, delay: 0.1 },
+    { type: 'tone', wave: 'triangle', f0: 1047, f1: 1047, dur: 0.4, gain: 0.3, delay: 0.2 }
+  ],
+  // Oro: dos tintineos.
+  coin: [
+    { type: 'tone', wave: 'sine', f0: 1976, f1: 1976, dur: 0.08, gain: 0.16 },
+    { type: 'tone', wave: 'sine', f0: 2637, f1: 2637, dur: 0.16, gain: 0.16, delay: 0.06 }
   ]
 }
 
@@ -52,12 +280,20 @@ export const PATTERNS = {
   hurt: [45],
   whiff: null,
   kill: [30, 50, 70],
-  telegraph: [20, 80, 20]
+  telegraph: [20, 80, 20],
+  block: [20],
+  growl: null,
+  step_stone: null,
+  step_earth: null,
+  levelup: [30, 40, 30],
+  coin: null
 }
 
 // Lo minimo entre dos sonidos iguales, en segundos: una rafaga de golpes en el
 // mismo cuadro suena una vez.
 export const MIN_GAP = 0.05
+// Algunos piden mas aire: el grunido de cada monstruo que ataca no se encima.
+export const MIN_GAPS = { growl: 0.9, levelup: 0.5, coin: 0.12 }
 
 // El volumen de todos los sonidos juntos.
 const MASTER = 0.55
@@ -100,10 +336,20 @@ export function canVibrate(nav) {
  * El sonido de la pagina. Recibe:
  *  - win: la ventana (AudioContext, navigator, document);
  *  - sound(): si el sonido esta prendido (Opciones);
- *  - vibrate(): si la vibracion esta prendida (Opciones).
- * Devuelve cue(kind, strength) (suena y vibra), play, buzz, unlock() y state().
+ *  - vibrate(): si la vibracion esta prendida (Opciones);
+ *  - base: donde estan los mp3 de ElevenLabs (assets/sfx/, relativo a la
+ *    pagina), o null para usar solo las recetas;
+ *  - random(): el azar del tono (las pruebas lo fijan).
+ * Devuelve cue(kind, strength) (suena y vibra), play, buzz, unlock(),
+ * ambience(id) (el fondo que se repite, o null) y state().
  */
-export function createSound({ win = globalThis.window, sound = () => true, vibrate = () => true }) {
+export function createSound({
+  win = globalThis.window,
+  sound = () => true,
+  vibrate = () => true,
+  base = 'assets/sfx/',
+  random = Math.random
+}) {
   const Context = win.AudioContext || win.webkitAudioContext || null
   const nav = win.navigator
   const doc = win.document
@@ -114,6 +360,16 @@ export function createSound({ win = globalThis.window, sound = () => true, vibra
   const last = new Map()
   const counts = {}
   let unlocked = false
+  // Los mp3: el manifiesto se pide despues del primer gesto; cada sonido guarda
+  // sus buffers ya decodificados. Lo que no carga queda con su receta.
+  let samplesStatus = base ? 'idle' : 'off'
+  let byKind = {}
+  const buffers = {}
+  const lastPick = {}
+  let samplesPlayed = 0
+  // El fondo: el que se quiere, el que suena y su volumen.
+  let ambienceWanted = null
+  let ambienceNow = null
 
   // El primer gesto crea el contexto (o lo reanuda) y toca un silencio: asi
   // Safari deja sonar lo que venga despues, fuera de un gesto.
@@ -140,6 +396,7 @@ export function createSound({ win = globalThis.window, sound = () => true, vibra
       quiet.connect(ctx.destination)
       quiet.start(0)
       unlocked = true
+      loadSamples()
     } catch {
       // Sin audio la pagina sigue igual, en silencio.
       return false
@@ -177,6 +434,146 @@ export function createSound({ win = globalThis.window, sound = () => true, vibra
         // Igual vuelve con el proximo gesto.
       }
     })
+  }
+
+  // Un mp3 bajado y decodificado, o null si falla (queda la receta).
+  function fetchBuffer(file) {
+    const url = new URL(file, new URL(base, doc.baseURI)).href
+    return win
+      .fetch(url)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((bytes) => {
+        if (!bytes || !ctx) return null
+        // decodeAudioData con promesa (o con callbacks, en Safari viejo).
+        return new Promise((resolve) => {
+          try {
+            const done = ctx.decodeAudioData(bytes, resolve, () => resolve(null))
+            if (done && done.then) done.then(resolve, () => resolve(null))
+          } catch {
+            resolve(null)
+          }
+        })
+      })
+      .catch(() => null)
+  }
+
+  // El manifiesto y, enseguida, los mp3 cortos (pocos KB cada uno). El fondo se
+  // baja recien cuando un mapa lo pide.
+  function loadSamples() {
+    if (samplesStatus !== 'idle' || !win.fetch || !doc) return
+    samplesStatus = 'loading'
+    let root
+    try {
+      root = new URL(base, doc.baseURI)
+    } catch {
+      samplesStatus = 'missing'
+      return
+    }
+    win
+      .fetch(new URL('manifest.json', root).href)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        byKind = samplesByKind(data)
+        samplesStatus = Object.keys(byKind).length ? 'ready' : 'missing'
+        for (const kind of Object.keys(byKind)) if (kind !== 'ambience') loadKind(kind)
+        refreshAmbience()
+      })
+      .catch(() => {
+        samplesStatus = 'missing'
+      })
+  }
+
+  function loadKind(kind) {
+    if (buffers[kind]) return
+    buffers[kind] = []
+    for (const { file } of byKind[kind] || []) {
+      fetchBuffer(file).then((buffer) => {
+        if (buffer) buffers[kind].push(buffer)
+      })
+    }
+  }
+
+  // Uno de los mp3 del sonido, sin repetir el anterior si hay mas de uno.
+  function pickBuffer(kind) {
+    const list = buffers[kind]
+    if (!list || !list.length) return null
+    let at = Math.floor(random() * list.length) % list.length
+    if (list.length > 1 && at === lastPick[kind]) at = (at + 1) % list.length
+    lastPick[kind] = at
+    return list[at]
+  }
+
+  function playSample(kind, strength, now) {
+    const buffer = pickBuffer(kind)
+    if (!buffer) return false
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    source.playbackRate.value = sampleRate(kind, strength, random())
+    const gain = ctx.createGain()
+    const k = Math.min(1, clamp01(strength) * 4)
+    const loud = kind === 'hit' || kind === 'hurt' ? 0.75 + 0.25 * k : 1
+    gain.gain.value = (SAMPLE_GAIN[kind] ?? 0.6) * loud
+    source.connect(gain)
+    gain.connect(master)
+    source.start(now)
+    samplesPlayed++
+    return true
+  }
+
+  // El fondo que se repite: sube despacio al llegar, baja al irse o al apagar
+  // el sonido. Un mp3 que no carga deja el mapa sin fondo.
+  function refreshAmbience() {
+    if (!ctx || !master) return
+    const want = sound() ? ambienceWanted : null
+    const file = want && (byKind.ambience || []).find((entry) => entry.id === want)
+    if (ambienceNow && (!file || ambienceNow.id !== want)) {
+      const old = ambienceNow
+      ambienceNow = null
+      try {
+        const now = ctx.currentTime
+        old.gain.gain.cancelScheduledValues && old.gain.gain.cancelScheduledValues(now)
+        old.gain.gain.setValueAtTime(old.gain.gain.value, now)
+        old.gain.gain.linearRampToValueAtTime(0.0001, now + 1)
+        if (old.source) old.source.stop(now + 1.05)
+      } catch {
+        // Se corta de una.
+      }
+    }
+    if (!file || ambienceNow || ctx.state !== 'running') return
+    const gain = ctx.createGain()
+    gain.gain.value = 0.0001
+    gain.connect(master)
+    const track = { id: want, gain, source: null }
+    ambienceNow = track
+    fetchBuffer(file.file).then((buffer) => {
+      if (!buffer || ambienceNow !== track) return
+      try {
+        const source = ctx.createBufferSource()
+        source.buffer = buffer
+        source.loop = true
+        // Sin el relleno del mp3 en las puntas: la costura no hace clic.
+        const trim = Math.min(0.05, (buffer.duration || 0) / 20)
+        if (buffer.duration) {
+          source.loopStart = trim
+          source.loopEnd = buffer.duration - trim
+        }
+        source.connect(gain)
+        source.start(ctx.currentTime, trim)
+        const now = ctx.currentTime
+        gain.gain.setValueAtTime(0.0001, now)
+        gain.gain.linearRampToValueAtTime(AMBIENCE_GAIN, now + 2)
+        track.source = source
+      } catch {
+        ambienceNow = null
+      }
+    })
+  }
+
+  /** El fondo del mapa (ambienceFor), o null para ninguno. */
+  function ambience(id) {
+    ambienceWanted = id || null
+    refreshAmbience()
+    return ambienceNow ? ambienceNow.id : null
   }
 
   function noiseBuffer() {
@@ -230,12 +627,19 @@ export function createSound({ win = globalThis.window, sound = () => true, vibra
   function play(kind, strength = 0) {
     if (!sound() || !ctx || ctx.state !== 'running') return false
     const now = ctx.currentTime
-    if (now - (last.get(kind) ?? -Infinity) < MIN_GAP) return false
+    if (now - (last.get(kind) ?? -Infinity) < (MIN_GAPS[kind] ?? MIN_GAP)) return false
     const list = layers(kind, strength)
     if (!list.length) return false
     last.set(kind, now)
     try {
-      for (const layer of list) voice(layer, now)
+      // El mp3 de ElevenLabs si ya esta; si no (o si falla), la receta.
+      let sampled = false
+      try {
+        sampled = playSample(kind, strength, now)
+      } catch {
+        sampled = false
+      }
+      if (!sampled) for (const layer of list) voice(layer, now)
     } catch {
       return false
     }
@@ -284,9 +688,15 @@ export function createSound({ win = globalThis.window, sound = () => true, vibra
       unlocked,
       context: ctx ? ctx.state : 'none',
       vibrates,
-      counts: { ...counts }
+      counts: { ...counts },
+      samples: {
+        status: samplesStatus,
+        loaded: Object.values(buffers).reduce((sum, list) => sum + list.length, 0),
+        played: samplesPlayed
+      },
+      ambience: ambienceNow ? ambienceNow.id : null
     }
   }
 
-  return { cue, play, buzz, unlock, state, vibrates, duck, context }
+  return { cue, play, buzz, unlock, state, vibrates, duck, context, ambience }
 }

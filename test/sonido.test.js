@@ -55,7 +55,19 @@ function fakeAudio(log) {
     }
 
     createBufferSource() {
-      return node({ buffer: null, start: () => log.started++, stop() {} })
+      return node({
+        buffer: null,
+        loop: false,
+        playbackRate: param(),
+        start: () => log.started++,
+        stop() {}
+      })
+    }
+
+    decodeAudioData(bytes) {
+      log.decoded = (log.decoded || 0) + 1
+      if (!bytes || !bytes.ok) return Promise.reject(new Error('bad mp3'))
+      return Promise.resolve({ duration: bytes.seconds, file: bytes.file })
     }
 
     createOscillator() {
@@ -177,6 +189,140 @@ test('sonido: no vibration on iPhone, background suspends the audio', async (t) 
   win.document.fire('visibilitychange')
   await tick()
   t.is(s.state().context, 'running', 'visible again: running')
+})
+
+test('sonido: the ElevenLabs list is short, valid and cheap', (t) => {
+  const ids = new Set()
+  let seconds = 0
+  for (const item of sonido.SFX) {
+    t.absent(ids.has(item.id), item.id + ' is unique')
+    ids.add(item.id)
+    t.ok(/^[a-z0-9_]+$/.test(item.id), item.id + ' is a plain file name')
+    t.ok(
+      item.kind === 'ambience' || sonido.KINDS.includes(item.kind),
+      item.id + ' has a known kind'
+    )
+    t.ok(item.seconds >= 0.5 && item.seconds <= 30, item.id + ' lasts what the API accepts')
+    t.ok(/^[\x20-\x7e]+$/.test(item.prompt), item.id + ' prompt is plain ASCII')
+    if (item.kind === 'ambience') t.ok(item.loop, item.id + ' loops')
+    else t.ok(item.seconds <= 2, item.id + ' is a short one-shot')
+    seconds += item.seconds
+  }
+  t.ok(seconds * sonido.SFX_CREDITS_PER_SECOND < 1000, 'the whole list fits a small budget')
+  for (const kind of ['whiff', 'hit', 'block', 'growl', 'hurt', 'step_stone', 'step_earth']) {
+    t.ok(
+      sonido.SFX.some((item) => item.kind === kind),
+      kind + ' has an ElevenLabs sample'
+    )
+  }
+})
+
+test('sonido: steps follow the walk, the floor and the map', (t) => {
+  t.is(sonido.stepKind('field'), 'step_earth')
+  t.is(sonido.stepKind('camp:norte'), 'step_earth')
+  t.is(sonido.stepKind('city'), 'step_stone')
+  t.is(sonido.stepKind('crypt-2'), 'step_stone')
+  t.is(sonido.ambienceFor('field'), 'wind')
+  t.is(sonido.ambienceFor('boss'), 'wind')
+  t.is(sonido.ambienceFor('title'), null, 'no wind on the title')
+  t.is(sonido.ambienceFor('crypt-1'), null, 'no wind underground')
+
+  // Diez segundos a 60 cuadros por segundo, a la velocidad de cada paso.
+  const cadence = (speed) => {
+    const stepper = sonido.createStepper()
+    let steps = 0
+    for (let i = 0; i < 600; i++) if (stepper.advance(speed / 60, speed)) steps++
+    return steps / 10
+  }
+  const walk = cadence(1.6)
+  const run = cadence(7)
+  t.ok(walk > 1.5 && walk < 2.5, 'walking: about two steps a second')
+  t.ok(run > walk && run < 4.5, 'running: more often, but not frantic')
+  const stepper = sonido.createStepper()
+  t.ok(stepper.advance(0.01, 1.6), 'the first step sounds right away')
+  t.absent(stepper.advance(0.01, 1.6))
+  t.absent(stepper.advance(0, 1.6), 'standing still: no step')
+  stepper.reset()
+  t.ok(stepper.advance(0.01, 1.6), 'after a stop, the next start steps at once')
+})
+
+test('sonido: the pitch moves a little each time', (t) => {
+  const low = sonido.sampleRate('whiff', 0, 0)
+  const high = sonido.sampleRate('whiff', 0, 1)
+  t.ok(low < 1 && high > 1, 'it goes both ways')
+  t.ok(high - low <= sonido.PITCH_JITTER * 2 + 1e-9, 'but only a little')
+  t.ok(sonido.sampleRate('hit', 0.5, 0.5) < sonido.sampleRate('hit', 0, 0.5), 'big hits lower')
+  const byKind = sonido.samplesByKind({
+    sfx: {
+      a: { file: 'a.mp3', kind: 'hit' },
+      b: { file: 'b.mp3', kind: 'hit' },
+      w: { file: 'w.mp3', kind: 'ambience' },
+      x: { file: 'x.mp3', kind: 'nope' },
+      y: { kind: 'hit' }
+    }
+  })
+  t.alike(Object.keys(byKind).sort(), ['ambience', 'hit'])
+  t.is(byKind.hit.length, 2)
+  t.alike(sonido.samplesByKind(null), {})
+})
+
+test('sonido: the mp3s play when they load, the recipe when they do not', async (t) => {
+  const { win, log } = fakeWindow(DESKTOP)
+  win.document.baseURI = 'http://runa.test/'
+  const manifest = {
+    sfx: {
+      swing: { file: 'swing.mp3', kind: 'whiff' },
+      hit_blade: { file: 'hit_blade.mp3', kind: 'hit' },
+      hit_blunt: { file: 'hit_blunt.mp3', kind: 'hit' },
+      block: { file: 'missing.mp3', kind: 'block' },
+      wind: { file: 'wind.mp3', kind: 'ambience' }
+    }
+  }
+  const asked = []
+  win.fetch = (url) => {
+    asked.push(String(url))
+    const name = String(url).split('/').pop()
+    if (name === 'manifest.json') {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(manifest) })
+    }
+    if (name === 'missing.mp3') return Promise.resolve({ ok: false })
+    const bytes = { ok: true, file: name, seconds: name === 'wind.mp3' ? 10 : 0.6 }
+    return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(bytes) })
+  }
+  const settings = { sound: true }
+  const s = sonido.createSound({ win, sound: () => settings.sound, random: () => 0.3 })
+  t.is(asked.length, 0, 'nothing is downloaded before the first gesture')
+  win.fire('keydown')
+  for (let i = 0; i < 6; i++) await tick()
+  t.ok(asked[0].startsWith('http://runa.test/assets/sfx/manifest.json'), 'then the manifest')
+  t.absent(
+    asked.some((url) => url.endsWith('wind.mp3')),
+    'the ambience waits until a map asks'
+  )
+  t.is(s.state().samples.status, 'ready')
+  t.is(s.state().samples.loaded, 3, 'the short ones are decoded')
+
+  t.ok(s.play('whiff'))
+  t.is(s.state().samples.played, 1, 'a loaded sound plays its mp3')
+  t.ok(s.play('block'))
+  t.is(s.state().samples.played, 1, 'one that failed to load falls back to the recipe')
+  t.ok(s.play('kill'))
+  t.is(s.state().samples.played, 1, 'one without an mp3 keeps its recipe')
+
+  s.ambience('wind')
+  for (let i = 0; i < 6; i++) await tick()
+  t.ok(
+    asked.some((url) => url.endsWith('wind.mp3')),
+    'a map with wind downloads it'
+  )
+  t.is(s.state().ambience, 'wind', 'and it loops')
+  s.ambience(null)
+  t.is(s.state().ambience, null, 'a map without wind fades it out')
+  s.ambience('wind')
+  settings.sound = false
+  s.ambience('wind')
+  t.is(s.state().ambience, null, 'sound off: no ambience')
+  t.ok(log.decoded >= 4)
 })
 
 test('sonido: a browser without WebAudio stays silent', (t) => {
