@@ -78,11 +78,13 @@ require('./voces-npc.test.js')
 require('./vecinos.test.js')
 require('./balance.test.js')
 require('./reglas.test.js')
+require('./camara.test.js')
 require('./viaje.test.js')
 require('./skills.test.js')
 require('./progression.test.js')
 require('./guardado.test.js')
 require('./forja.test.js')
+require('./tiendas.test.js')
 require('./chapter-zero.test.js')
 
 function press(game, name) {
