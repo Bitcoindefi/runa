@@ -4,8 +4,8 @@ Fuente: la charla "Tripo で踏み出した 3D MMORPG 開発" de kokushin (Maker
 en el meetup de apertura de TripoAI Tokio, el 17 de diciembre de 2026 (29
 slides en Speaker Deck). Se leyó el texto de todas las slides; no las imágenes
 ni el video teaser. El deck no trae el desglose del costo del servidor: el de
-abajo sale de los precios oficiales de Cloudflare, leídos el 18 de diciembre de
-2026.
+abajo sale de los precios oficiales de Cloudflare, leídos el 18 de diciembre
+de 2026.
 
 Este documento es una propuesta. No cambia nada del juego ni decide nada del
 plan de `multijugador.md`.
