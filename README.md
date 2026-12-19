@@ -481,6 +481,21 @@ Los diseños compactos fueron adaptados a la escala del mapa a partir de referen
 El interior de la cripta parte de fuentes arquitectónicas y criterios de
 exploración documentados en [docs/dungeon-design.md](docs/dungeon-design.md).
 
+## Recursos de gamedev y pipeline 3D
+
+La guía [docs/recursos-gamedev-y-pipeline-3d.md](docs/recursos-gamedev-y-pipeline-3d.md)
+reúne 20 sitios gratuitos de desarrollo de juegos y 13 repositorios open source
+para la tubería 3D (Tripo → GLB/glTF → ASCII, Blender, audio, UI y
+accesibilidad), con una explicación de cómo aplicar cada uno en RUNA y una
+**checklist al crear contenido nuevo**. De ahí salieron dos módulos reutilizables:
+
+- [lib/easing.js](lib/easing.js): curvas de animación e interpolación sin
+  dependencias (basado en [easings.net](https://easings.net)) para suavizar
+  cámara, barras de carga y avisos.
+- [lib/preferences.js](lib/preferences.js): preferencias de accesibilidad desde
+  el entorno (`NO_COLOR`, `RUNA_REDUCED_MOTION`), siguiendo
+  [gameaccessibilityguidelines.com](https://gameaccessibilityguidelines.com).
+
 ## Licencia
 
 Apache-2.0.
