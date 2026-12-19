@@ -73,6 +73,15 @@ El estado publicado por Codex parte de 103 pruebas y 745 aserciones verdes. Si
 una integración cambia ese número, documentá por qué y probá el recorrido
 completo: aceptar desafío, entrar al Coliseo, combatir, finalizar y regresar.
 
+## Recursos para crear contenido
+
+Al agregar features, assets 3D, audio, UI o animaciones, consultá
+`docs/recursos-gamedev-y-pipeline-3d.md`: lista los recursos gratuitos y repos
+del pipeline 3D y cómo aplicarlos en RUNA, con una checklist de licencias,
+accesibilidad y verificación. Para transiciones usá `lib/easing.js` (puro, sin
+dependencias) y respetá las preferencias de `lib/preferences.js` (`NO_COLOR`,
+`RUNA_REDUCED_MOTION`) en vez de reimplementar esa lógica.
+
 ## Estado actual del PvP
 
 - `lib/duel.js` ya contiene `Duel` y `DuelCombat`: lados deterministas, retorno,
