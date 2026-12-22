@@ -3452,11 +3452,14 @@ class Effects {
 
   // La camara se acerca durante la pelea y vuelve despues, sin perder el angulo
   // ni la distancia que eligio quien juega: solo cambia el largo de su brazo.
+  // Es para la vista 2.5D, que mira de lejos. En tercera persona cortaba los
+  // numeros por arriba: ahi encuadra la pagina (ctx.framed, el plano de
+  // camara.js). ctx.camera es la que se dibujo; la que se mueve es ctx.eye.
   dolly(dt) {
     const zoom = this.zoom
-    const want = this.engaged !== null
+    const want = this.engaged !== null && !(this.ctx.framed && this.ctx.framed())
     if (!want && zoom.k <= 0) return
-    const camera = this.ctx.camera
+    const camera = this.ctx.eye || this.ctx.camera
     const hero = this.ctx.hero.root.position
     const target = V3.set(hero.x, 1, hero.z)
     const arm = camera.position.clone().sub(target)
@@ -4197,6 +4200,14 @@ export function createMeadow(ctx) {
     stats.foes = crowd.count()
   }
 
+  // El monstruo de la pelea en 3D, donde se lo ve y su alto, para que la pagina
+  // encuadre a los dos; null sin pelea.
+  function rival() {
+    if (!fx || fx.engaged === null || !crowd) return null
+    const spot = crowd.spot(fx.engaged)
+    return spot ? { id: fx.engaged, x: spot.x, z: spot.z, top: spot.top } : null
+  }
+
   function leave(mapId) {
     if (!shown || shown.map !== mapId) return
     // Si el juego saco al heroe del campo en medio de una pelea, cayo: ya lo
@@ -4240,6 +4251,7 @@ export function createMeadow(ctx) {
     attack,
     order,
     charge: chargeNow,
+    rival,
     heroHp,
     timeScale,
     update,

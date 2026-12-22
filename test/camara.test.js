@@ -2,6 +2,7 @@ const { test } = require('brittle')
 const camara = require('../scripts/tripo-camara.mjs')
 
 const { FOLLOW, wrapAngle, followKind, followStep, steerReference } = camara
+const { SHOT, freeBand, talkShot, fightTurn, fightShot, drawnStep } = camara
 
 const near = (a, b, eps = 1e-6) => Math.abs(wrapAngle(a - b)) < eps
 // Una de las 8 direcciones del juego, como turnToCamera en la pagina.
@@ -142,4 +143,97 @@ test('camara: de costado la camara queda detras y el heroe no da vueltas', (t) =
   const loose = holdRight(false)
   t.ok(Math.abs(loose.turned) > Math.PI, 'sin el rumbo guardado da vueltas: ' + loose.turned)
   t.ok(loose.headings > 2, 'y el heroe cambia de rumbo una y otra vez')
+})
+
+// A que altura de la pantalla (0 arriba, 1 abajo) cae un punto a `y` metros del
+// piso, parado donde mira la camara.
+function screenAt(y, { height, dist, rise, fov }) {
+  const up = (y - height) * Math.cos(rise)
+  const deep = dist - (y - height) * Math.sin(rise)
+  return 0.5 - up / deep / Math.tan((fov * Math.PI) / 360) / 2
+}
+
+test('plano: la franja libre es la mas alta de las dos que deja la caja', (t) => {
+  t.alike(freeBand(0.72, 0.9), [0.05, 0.72], 'caja abajo (PC)')
+  t.alike(freeBand(0.16, 0.42), [0.42, 0.97], 'caja arriba (celular)')
+  t.alike(freeBand(0.1, 0.3, 0.7), [0.3, 0.7], 'celular parado: abajo estan los botones')
+})
+
+test('plano: en la charla se ven los dos, de costado y dentro de la franja', (t) => {
+  for (const [name, fov, aspect, band] of [
+    ['PC', 52, 16 / 9, freeBand(0.72, 0.9)],
+    ['celular', 52, 844 / 390, freeBand(0.16, 0.42)]
+  ]) {
+    for (let i = 0; i < 16; i++) {
+      const face = wrapAngle((i * Math.PI) / 8)
+      const plan = talkShot({ face, azimuth: face + Math.PI, band, fov, aspect })
+      // Entre la espalda del heroe y el costado: de ahi se le ve la cara al NPC.
+      const side = Math.abs(wrapAngle(plan.azimuth - face - Math.PI))
+      t.ok(side > 0.5 && side < 1.6, `${name}: a ${side.toFixed(2)} de la espalda`)
+      const head = screenAt(2.4, { ...plan, rise: SHOT.rise, fov })
+      const feet = screenAt(0, { ...plan, rise: SHOT.rise, fov })
+      t.ok(head > band[0] - 0.02, `${name}: la cabeza entra: ${head.toFixed(2)}`)
+      t.ok(feet < band[1] + 0.04, `${name}: los pies entran: ${feet.toFixed(2)}`)
+    }
+  }
+})
+
+test('plano: la charla elige el lado libre y, si da igual, el mas cercano', (t) => {
+  const base = { face: 0, azimuth: Math.PI, fov: 52, aspect: 1.78 }
+  const right = talkShot({ ...base, solid: (a) => (wrapAngle(a - Math.PI) > 0 ? 3 : 0) })
+  t.ok(wrapAngle(right.azimuth - Math.PI) < 0, 'con una pared de un lado va al otro')
+  const left = talkShot({ ...base, solid: (a) => (wrapAngle(a - Math.PI) < 0 ? 3 : 0) })
+  t.ok(wrapAngle(left.azimuth - Math.PI) > 0, 'y al reves')
+  const usual = talkShot(base)
+  t.ok(wrapAngle(usual.azimuth - Math.PI) < 0, 'libre: el lado en que se ve la cara del NPC')
+  const near = talkShot({ ...base, azimuth: Math.PI + 1.2 })
+  t.ok(wrapAngle(near.azimuth - Math.PI) > 0, 'salvo que el otro quede mucho mas a mano')
+})
+
+test('plano: en la pelea el monstruo no queda tapado ni tapa', (t) => {
+  for (let i = 0; i < 72; i++) {
+    const foe = wrapAngle((i * Math.PI) / 36)
+    const turn = fightTurn({ foe, azimuth: Math.PI })
+    const off = Math.abs(wrapAngle(foe - (Math.PI + turn) - Math.PI))
+    if (off < SHOT.least - 1e-6 || off > SHOT.most + 1e-6) t.fail(`rumbo ${foe}: ${off}`)
+    if (Math.abs(turn) > Math.PI / 2) t.fail(`rumbo ${foe}: gira de mas ${turn}`)
+  }
+  t.is(fightTurn({ foe: Math.PI / 2, azimuth: Math.PI }), 0, 'de costado ya se ven: no gira')
+  t.is(fightTurn({ foe: 0, azimuth: Math.PI, blocked: () => true }), 0, 'sin lugar no gira')
+  const free = fightTurn({ foe: 0, azimuth: Math.PI })
+  const other = fightTurn({
+    foe: 0,
+    azimuth: Math.PI,
+    blocked: (a) => Math.sign(wrapAngle(a - Math.PI)) === Math.sign(free)
+  })
+  t.ok(near(other, -free), 'con una pared de un lado usa el otro')
+})
+
+test('plano: en la pelea entran el monstruo y sus numeros, y nunca se acerca', (t) => {
+  for (const top of [1.2, 2, 2.6, 3.4]) {
+    for (const rise of [0.2, 0.4, 0.8]) {
+      const plan = fightShot({ top, dist: 6.7, rise, fov: 52 })
+      const tip = screenAt(Math.max(2.3, top) + SHOT.numbers, { ...plan, rise, fov: 52 })
+      const feet = screenAt(0, { ...plan, rise, fov: 52 })
+      t.ok(tip > 0.08, `alto ${top}: el numero entra: ${tip.toFixed(2)}`)
+      t.ok(feet < 0.9, `alto ${top}: los pies entran: ${feet.toFixed(2)}`)
+      t.ok(plan.dist >= 6.7, 'no se acerca')
+    }
+  }
+  t.is(fightShot({ top: 2, dist: 15, rise: 0.4, fov: 52 }).dist, 15, 'de lejos queda igual')
+})
+
+test('plano: apretar hacia donde se ve el monstruo va hacia el', (t) => {
+  // Rumbos del piso: x = sen, y (sur) = cos, como las celdas del mapa.
+  const azimuth = 0
+  for (let i = 0; i < 72; i++) {
+    const foe = wrapAngle((i * Math.PI) / 36 + 0.01)
+    const turn = fightTurn({ foe, azimuth })
+    // El monstruo como se ve, y la tecla mas cercana a eso con la camara de siempre.
+    const seen = snap(foe - turn)
+    const [dx, dy] = drawnStep(Math.sin(seen), Math.cos(seen), turn)
+    const off = Math.abs(wrapAngle(Math.atan2(dx, dy) - foe))
+    if (off > Math.PI / 8 + 1e-6) t.fail(`rumbo ${foe}: ${off}`)
+  }
+  t.alike(drawnStep(1, 1, 0), [1, 1], 'sin correrse queda igual')
 })

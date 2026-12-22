@@ -20,6 +20,7 @@ import {
   walkScale,
   wanderSpots
 } from './vecinos.js'
+import { seeThrough } from './murallas.js'
 
 const RIG = 'heroe-anim.glb'
 // Los huesos que no cambian de color: la cara, el cuello y las manos.
@@ -143,8 +144,11 @@ function dyed(base, tint, mix, cap) {
             '  float k = mix(npcMix, 0.88, vNpcDye.y) * (1.0 - vNpcDye.x);\n' +
             '  diffuseColor.rgb = mix(diffuseColor.rgb, dye, k); }'
         )
+      // El que queda entre la camara y el heroe se cala, como una pared; si esta
+      // apenas al lado queda entero.
+      seeThrough(shader, { from: '0.45', to: '0.8' })
     }
-    material.customProgramCacheKey = () => 'runa-npc-dye'
+    material.customProgramCacheKey = () => 'runa-npc-dye|see'
     dyes.set(key, material)
   }
   return dyes.get(key)
