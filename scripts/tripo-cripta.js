@@ -1479,6 +1479,7 @@ function buildCrypt(data, ctx, parts) {
         opacity: 0.16,
         depthWrite: false,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         blending: THREE.AdditiveBlending
       })
     )

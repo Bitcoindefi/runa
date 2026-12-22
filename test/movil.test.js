@@ -436,3 +436,27 @@ test('movil: the install prompt is kept for our own button', async (t) => {
   win.fire('appinstalled', {})
   t.ok(install.installed())
 })
+
+test('movil: el registro nombra botones, no teclas, y sigue los textos del juego', (t) => {
+  t.is(
+    movil.touchText('en', 'welcome, Ada of RUNA. use wasd or arrows; the border lies west.'),
+    'welcome, Ada of RUNA. use the joystick; the border lies west.'
+  )
+  t.is(
+    movil.touchText('es', 'mosquito te corta el paso: ataca con f o espacio'),
+    'mosquito te corta el paso: toca Atacar'
+  )
+  t.is(movil.touchText('en', 'you hit for 3 with dagger'), 'you hit for 3 with dagger')
+  // Si alguien cambia una linea del juego, el reemplazo dejaria de calzar callado:
+  // cada texto que se busca tiene que seguir en lib/ y en su traduccion.
+  const lib = path.join(__dirname, '..', 'lib')
+  const read = (file) => fs.readFileSync(path.join(lib, file), 'utf8')
+  const source = fs
+    .readdirSync(lib)
+    .filter((file) => file.endsWith('.js'))
+    .map(read)
+    .join('\n')
+  const english = read('locales/en.json')
+  for (const [keys] of movil.TOUCH.es) t.ok(source.includes(keys), 'lib/ dice: ' + keys)
+  for (const [keys] of movil.TOUCH.en) t.ok(english.includes(keys), 'en.json dice: ' + keys)
+})

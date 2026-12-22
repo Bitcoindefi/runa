@@ -2861,7 +2861,7 @@ function nameOf(rows, box) {
   return best.length >= 3 ? best : ''
 }
 
-// NPC pintados: un PNG por tipo en assets/npcs, recortado de una hoja hecha con
+// NPC pintados: un WebP por tipo en assets/npcs, recortado de una hoja hecha con
 // Higgsfield en el estilo del heroe de Tripo. Los tipos salen de NPC_SPRITES
 // (lib/map.js); uno sin dibujo usa la figura de la pagina.
 const NPC_ART = new Set([
@@ -2879,13 +2879,13 @@ const NPC_ART = new Set([
 // mirar desde arriba: asi se ve de la altura del heroe con la camara 2.5D.
 const NPC_PX = 1.8 / 256
 
-// Una textura y un material por tipo, compartidos por todos los mapas. Si el PNG
+// Una textura y un material por tipo, compartidos por todos los mapas. Si el dibujo
 // no llega, se olvida para volver a pedirlo en el proximo mapa.
 const npcLooks = new Map()
 function npcLook(kind) {
   if (!npcLooks.has(kind)) {
     const look = new THREE.TextureLoader()
-      .loadAsync('assets/npcs/' + kind + '.png')
+      .loadAsync('assets/npcs/' + kind + '.webp')
       .then((texture) => {
         texture.colorSpace = THREE.SRGBColorSpace
         const material = new THREE.SpriteMaterial({ map: texture, alphaTest: 0.05 })
@@ -3287,7 +3287,8 @@ export function buildWorld(data, extras = {}) {
           transparent: true,
           opacity: 0.35,
           depthWrite: false,
-          side: THREE.DoubleSide
+          side: THREE.DoubleSide,
+          forceSinglePass: true
         })
       )
       beam.position.set(p.x, 1.7, p.z)
@@ -3842,8 +3843,8 @@ export function buildWorld(data, extras = {}) {
       t.anisotropy = 8
       return t
     }
-    const logo = texture('tripothon-logo.png')
-    const poster = texture('tripothon-sp.png')
+    const logo = texture('tripothon-logo.webp')
+    const poster = texture('tripothon-sp.webp')
     const eleven = elevenLabsTexture()
     const rosebud = rosebudTexture()
     const rosebudPoster = rosebudTexture(true)

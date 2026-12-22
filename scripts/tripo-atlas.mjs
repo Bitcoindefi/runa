@@ -1041,8 +1041,19 @@ export function createAtlas(ctx) {
 
   // --- El minimapa ---------------------------------------------------------
 
+  // El ancho del minimapa lo pone el CSS y casi nunca cambia. Preguntarlo en cada
+  // cuadro obliga al navegador a acomodar la pagina en medio del dibujo: lo avisa
+  // el observador cuando cambia (al aparecer, al girar el telefono).
+  let miniWide = 0
+  if (globalThis.ResizeObserver) {
+    new globalThis.ResizeObserver(() => {
+      miniWide = mini.clientWidth
+    }).observe(mini)
+  }
+
   function paintMini(now) {
-    const size = mini.clientWidth || 132
+    if (now - miniAt < MINI_MS) return
+    const size = miniWide || (miniWide = mini.clientWidth) || 132
     const view = ctx.view()
     const g0 = grid()
     const hero = view.heroAt || {
@@ -1070,7 +1081,6 @@ export function createAtlas(ctx) {
       data.id
     ].join('|')
     if (key === miniKey) return
-    if (now - miniAt < MINI_MS) return
     miniKey = key
     miniAt = now
     const g = fit(miniCanvas, size, size)

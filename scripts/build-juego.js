@@ -45,6 +45,10 @@ const FIRMA = process.env.RUNA_SIN_WALLET ? path.join(SHIMS, 'sin-firma.js') : n
 // nada. El armario con lo gratis y los looks ajenos siguen.
 const TIENDA = process.env.RUNA_SIN_WALLET ? path.join(SHIMS, 'sin-tienda.js') : null
 
+// La pagina solo valida direcciones: en vez de stellar-base entera (un tercio del
+// paquete) va el validador solo.
+const STRKEY = path.join(SHIMS, 'strkey.js')
+
 // Las redes de Stellar que conoce este build: testnet hasta el PR de mainnet.
 const REDES = ['testnet']
 
@@ -73,6 +77,7 @@ const platform = {
     build.onResolve({ filter: /^\.\/navegador\/firma-(freighter|sep7)\.js$/ }, () =>
       FIRMA ? { path: FIRMA } : undefined
     )
+    build.onResolve({ filter: /\/stellar-base\.bundle\.js$/ }, () => ({ path: STRKEY }))
     build.onResolve({ filter: /^\.\/navegador\/tienda\.js$/ }, () =>
       TIENDA ? { path: TIENDA } : undefined
     )

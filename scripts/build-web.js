@@ -117,14 +117,15 @@ async function main() {
       lightBytes += bytes.length
     }
   }
-  // Los NPC pintados de la vista 2.5D, un PNG por tipo.
+  // Los NPC pintados de la vista 2.5D, un WebP por tipo.
   const npcArt = path.join(__dirname, '..', 'assets', 'npcs')
-  for (const name of fs.readdirSync(npcArt).filter((file) => /^[a-z]+\.png$/.test(file))) {
+  for (const name of fs.readdirSync(npcArt).filter((file) => /^[a-z]+\.webp$/.test(file))) {
     write(`assets/npcs/${name}`, fs.readFileSync(path.join(npcArt, name)))
   }
-  // El arte de la interfaz: el logo y el marco del menu, hechos con Higgsfield.
+  // El arte de la interfaz: el logo y el marco del menu, hechos con Higgsfield, y
+  // los iconos de la app (esos en PNG, que es lo que lee iOS).
   const ui = path.join(__dirname, '..', 'assets', 'ui')
-  for (const name of fs.readdirSync(ui).filter((file) => /^[a-z0-9-]+\.png$/.test(file))) {
+  for (const name of fs.readdirSync(ui).filter((file) => /^[a-z0-9-]+\.(?:png|webp)$/.test(file))) {
     write(`assets/ui/${name}`, fs.readFileSync(path.join(ui, name)))
   }
   // Los modelos libres (CC0) de la escenografia: cada pack con sus GLB, la
