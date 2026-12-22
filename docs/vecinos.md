@@ -33,6 +33,26 @@ pradera, el teléfono bloqueado), nadie quedó esperando: cada uno está donde l
 - El recorrido 3D sin partida mantiene el paseo corto de antes
   (`scripts/tripo-vecinos.mjs`).
 
+## Cómo se ven
+
+Todos comparten el cuerpo y el esqueleto del héroe (`heroe-anim.glb`), y ninguno se
+le parece. La tabla está en `lookOf()` (`scripts/tripo-vecinos.mjs`) y los moldes en
+`scripts/tripo-ropa.js`:
+
+- **Pintado por zonas:** piel, túnica, mangas, hombreras, cinto, pantalón y botas,
+  cada una de su color, sobre las sombras de la textura original.
+- **Cosido encima:** pelo, barba, cejas, capucha, yelmo, sombrero, capa, túnica
+  larga, delantal, placas, morral, carcaj. Va todo en una sola malla de 260 a 1600
+  triángulos con el mismo esqueleto: un dibujo más por persona, lleve lo que lleve.
+- Quien tiene retrato en el diálogo se viste como en él. Quien no tiene nada propio
+  saca la cara de su nombre, siempre la misma.
+- Los aventureros (`kind: 'adventurer'`) traen `craft`, uno de los cinco oficios de
+  `CLASSES`: espada, lanza, arco, báculo o martillo.
+
+Para sumar una prenda: un molde nuevo en `HAIR`, `BEARD`, `HAT` o `WEAR`, con las
+medidas del héroe parado (2,1 m), y su nombre en la tabla. `test/vecinos.test.js`
+revisa que todo lo que lleva cada uno exista y que no haya dos iguales.
+
 ## Sumar una charla
 
 En `lib/charlas.js`. Cada renglón es `[quién habla, inglés, castellano]`: hasta 60

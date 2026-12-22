@@ -86,7 +86,9 @@ const MODULES = {
   'musica-pistas.js': path.join(__dirname, 'tripo-musica-pistas.mjs'),
   'musica.js': path.join(__dirname, 'tripo-musica.js'),
   // Los NPC en 3D: como se ve cada uno y por donde pasea (.mjs para que las
-  // pruebas lo carguen en Bare), y los modelos animados en la escena.
+  // pruebas lo carguen en Bare), los moldes de su ropa y su pelo, y los modelos
+  // animados en la escena.
+  'ropa.js': path.join(__dirname, 'tripo-ropa.js'),
   'vecinos.js': path.join(__dirname, 'tripo-vecinos.mjs'),
   'gente.js': path.join(__dirname, 'tripo-gente.js'),
   // El armario y como se ven los cosmeticos (tinte, aura, piezas de Blender).

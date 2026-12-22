@@ -1,4 +1,6 @@
 const { test } = require('brittle')
+const fs = require('bare-fs')
+const path = require('bare-path')
 const vecinos = require('../scripts/tripo-vecinos.mjs')
 const { MAPS, NPC_SPRITES, tileAt } = require('../lib/map.js')
 const { FIELD_GUIDES } = require('../lib/field.js')
@@ -24,6 +26,36 @@ function walkableOf(map) {
   return (x, y) => x >= 0 && y >= 0 && x < map.width && y < map.height && !tileAt(map, x, y).solid
 }
 
+// Los moldes que sabe coser ropa.js, leidos de su codigo: usa three.js y aca no
+// se puede cargar.
+const PATTERNS = (() => {
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/tripo-ropa.js'), 'utf8')
+  const list = {}
+  for (const name of ['HAIR', 'BEARD', 'HAT', 'WEAR']) {
+    const from = source.indexOf(`const ${name} = {`)
+    const body = source.slice(from, source.indexOf('\n}\n', from))
+    list[name] = new Set([...body.matchAll(/^ {2}(\w+)\(s/gm)].map((found) => found[1]))
+  }
+  return list
+})()
+
+// Todo lo que lleva existe y tiene color.
+function dressed(t, id, look) {
+  const wrong = []
+  for (const part of ['skin', 'tunic', 'sleeve', 'pad', 'legs', 'boots', 'belt', 'brow']) {
+    if (!Number.isInteger(look[part])) wrong.push(part)
+  }
+  if (!PATTERNS.HAIR.has(look.hair.cut) || !Number.isInteger(look.hair.color)) wrong.push('hair')
+  if (look.beard && !PATTERNS.BEARD.has(look.beard)) wrong.push(look.beard)
+  if (look.hat && !PATTERNS.HAT.has(look.hat.kind)) wrong.push(look.hat.kind)
+  for (const piece of [look.hat, ...look.wear].filter(Boolean)) {
+    if (piece.kind !== look.hat?.kind && !PATTERNS.WEAR.has(piece.kind)) wrong.push(piece.kind)
+    if (!Number.isInteger(piece.color)) wrong.push(piece.kind + ' colour')
+    if ('cloth' in piece) wrong.push(piece.kind + ' cloth')
+  }
+  t.alike(wrong, [], `${id} is dressed`)
+}
+
 // La celda donde esta un NPC que se corrio (x, z) metros de su celda.
 const cellAt = (home, w) => ({ x: home.x + Math.round(w.x / CX), y: home.y + Math.round(w.z / CZ) })
 
@@ -40,9 +72,7 @@ test('vecinos: every NPC of the city, NOX, the castle and the meadow gets its ow
   for (const [mapId, npc] of all) {
     const look = vecinos.lookOf(mapId, npc)
     looks.set(npc.id, look)
-    t.ok(Number.isInteger(look.tint), `${npc.id} has a clothing colour`)
-    t.ok(Number.isInteger(look.cap), `${npc.id} has a headwear colour`)
-    t.ok(look.mix > 0.5 && look.mix <= 1, `${npc.id} reads as its own colour, not the hero's`)
+    dressed(t, npc.id, look)
     t.ok(look.height >= 1.7 && look.height <= 2.4, `${npc.id} has a human height`)
     t.ok(look.roam > 0 && look.roam <= vecinos.RADIUS, `${npc.id} strolls within the radius`)
     t.alike(vecinos.lookOf(mapId, npc), look, `${npc.id} looks the same every time`)
@@ -54,7 +84,8 @@ test('vecinos: every NPC of the city, NOX, the castle and the meadow gets its ow
     [...looks.values()].every((look) => look === king || look.height < king.height),
     'the king is the tallest'
   )
-  t.is(king.tint, 0xe2b84a, 'the king dresses in gold')
+  t.is(king.hat.kind, 'crown')
+  t.is(king.tunic, 0xe0b34a, 'the king dresses in gold')
   t.is(looks.get('roan').weapon, 'spear', 'the guard carries a spear')
   t.is(looks.get('roan').hold, 'up', 'and holds it upright')
   t.is(looks.get('brom').weapon, 'warhammer', 'the smith carries a hammer')
@@ -67,13 +98,62 @@ test('vecinos: every NPC of the city, NOX, the castle and the meadow gets its ow
   t.ok(looks.get('nox-mycologist').staff, 'the NOX druid has a staff')
   for (const npc of npcsOf('nox')) {
     t.is(looks.get(npc.id).slim, 0.9, `${npc.id} is a slender elf`)
+    t.ok(looks.get(npc.id).ears, `${npc.id} has pointed ears`)
   }
   t.not(
-    looks.get('nox-sentinel').tint,
-    looks.get('roan').tint,
+    looks.get('nox-sentinel').tunic,
+    looks.get('roan').tunic,
     'the two kingdoms dress differently'
   )
-  t.not(looks.get('nora').tint, looks.get('elian').tint, 'villagers keep their terminal colour')
+
+  // Nadie se confunde con otro: ninguna pareja comparte cabeza y ropa.
+  const seen = new Map()
+  for (const [id, look] of looks) {
+    const face = JSON.stringify([look.skin, look.hair, look.beard, look.hat])
+    const clothes = JSON.stringify([look.tunic, look.sleeve, look.legs, look.wear])
+    t.absent(seen.get(face + clothes), `${id} is not dressed as ${seen.get(face + clothes)}`)
+    seen.set(face + clothes, id)
+  }
+  t.ok(new Set([...looks.values()].map((look) => look.skin)).size >= 7, 'all kinds of skin')
+  // Como en su retrato del dialogo.
+  t.is(looks.get('brom').beard, 'full')
+  t.is(looks.get('bruno').beard, 'moustache')
+  t.is(looks.get('vera').hair.cut, 'braids')
+  t.is(looks.get('elian').hat.kind, 'tricorne')
+  t.is(looks.get('alma').hat.kind, 'hood')
+})
+
+test('vecinos: adventurers dress for their craft and no two are the same', (t) => {
+  const crafts = Object.keys(vecinos.CLASSES)
+  t.is(crafts.length, 5)
+  const seen = new Set()
+  for (const craft of crafts) {
+    for (const id of ['ada', 'bo', 'cy', 'dan', 'eli', 'fay']) {
+      const npc = { id, name: id, kind: 'adventurer', craft }
+      const look = vecinos.lookOf('field', npc)
+      dressed(t, craft + ' ' + id, look)
+      t.ok(look.weapon || look.staff, `${craft} ${id} is armed`)
+      t.alike(vecinos.lookOf('city', npc), look, `${craft} ${id} is the same on any map`)
+      seen.add(JSON.stringify([look.skin, look.hair, look.beard, look.wear, look.hat]))
+    }
+  }
+  t.is(seen.size, 30, 'thirty different people')
+  const mine = vecinos.lookOf('field', {
+    id: 'ada',
+    kind: 'adventurer',
+    craft: 'spear',
+    cloth: 0x123456
+  })
+  t.is(mine.tunic, 0x123456, 'and can wear a given colour')
+  t.absent('cloth' in mine)
+})
+
+test('vecinos: a stranger is always somebody', (t) => {
+  for (const mapId of ['city', 'nox', 'castle', 'field', 'nowhere']) {
+    for (const kind of ['guard', 'smith', 'armorer', 'priest', 'alchemist', 'tavern', 'x']) {
+      for (let i = 0; i < 6; i++) dressed(t, kind + i, vecinos.lookOf(mapId, { id: 'n' + i, kind }))
+    }
+  }
 })
 
 test('vecinos: wander spots stay within the radius, on walkable cells, with a clear path', (t) => {
