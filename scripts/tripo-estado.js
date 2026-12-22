@@ -130,8 +130,8 @@ function overlayOf(runa) {
 
 // Lo que hay al lado para la tecla E, como lo decide enter() en game.js: una
 // salida, un NPC, el ranking, una piedra de viaje y, si no, otro jugador para
-// desafiar. En la pradera solo la piedra de viaje (sin una guia al lado: E le
-// habla a ella).
+// desafiar. En la pradera solo la piedra de viaje (sin una guia ni un aventurero
+// parado al lado: E le habla a esa persona).
 function nearOf(runa) {
   if (runa.title || (runa.duel && runa.duel.active)) return null
   const waystone = () => {
@@ -143,9 +143,10 @@ function nearOf(runa) {
     // Hiperborea habla y viaja como la pradera (lib/chapter-zero, `interactive`).
     const open = field.mode === 'field' || field.mode === 'hyperborea'
     if (!open || field.combat || !field.player) return null
-    const guide =
-      typeof field.guideAt === 'function' && field.guideAt(field.player.x, field.player.y, 2)
-    return guide ? null : waystone()
+    const { x, y } = field.player
+    const near = typeof field.personNear === 'function' && field.personNear(x, y)
+    // Un aventurero que pasa no le gana a la piedra (game.js, la tecla E).
+    return near && !near.passing ? null : waystone()
   }
   const action = runa.walker.action()
   if (action) return { kind: action.kind, to: action.to || null, shop: action.shop || null }
@@ -166,12 +167,19 @@ function nearOf(runa) {
   return null
 }
 
-// Donde anda cada vecino del pueblo en este momento (lib/paseos.js): la celda con
-// decimales, hacia donde mira, que hace y lo que dice. Los que atienden van en su
-// puesto (`strolls` false): ahi la pagina los mueve un poco sola.
+// Donde anda cada vecino del pueblo en este momento (lib/paseos.js), o cada uno de
+// los que andan por la pradera (lib/patrullas.js): la celda con decimales, hacia
+// donde mira, que hace y lo que dice. Los que atienden van en su puesto (`strolls`
+// false): ahi la pagina los mueve un poco sola.
 function folkOf(runa) {
-  if (runa.title || runa.field || typeof runa.residents !== 'function') return null
-  return runa.residents().map((npc) => ({
+  if (runa.title) return null
+  if (runa.field) return meadowFolk(runa.field)
+  if (typeof runa.residents !== 'function') return null
+  return runa.residents().map(folkEntry)
+}
+
+function folkEntry(npc) {
+  return {
     id: npc.id,
     name: npc.name,
     x: npc.at ? npc.at.x : npc.x,
@@ -183,17 +191,28 @@ function folkOf(runa) {
     held: !!npc.held,
     with: npc.with || null,
     say: npc.say ? { key: npc.say.key, text: [npc.say.en, npc.say.es] } : null
+  }
+}
+
+// La gente de la pradera, o null en un campo sin aventureros. Se mueven con el
+// reloj del campo (`stepped`: 15 pasos por segundo, la pagina los suaviza) y
+// `fight` cuenta su pelea: el monstruo, si pega de lejos y cuantos golpes van.
+// La usa tambien el recorrido, que tiene un campo sin partida.
+function meadowFolk(field) {
+  if (!field || !field.patrols) return null
+  return field.patrols.people().map((one) => ({
+    ...folkEntry(one),
+    stepped: !!one.at,
+    craft: one.craft || null,
+    fight: one.fight || null
   }))
 }
 
-// Si E (o Enter) le habla a una guia de la pradera o de Hiperborea: nearOf no
-// la cuenta (la ayuda la nombra aparte), pero Enter tiene uso y el chat no lo
-// toma (tripo-heroe.html chatCanOpen).
-function guideNear(runa) {
-  const field = runa.field
-  if (!field || !field.player || field.combat || typeof field.guideAt !== 'function') return false
-  if (field.mode !== 'field' && !field.interactive) return false
-  return !!field.guideAt(field.player.x, field.player.y, 2)
+// Con quien habla E (o Enter) en la pradera o en Hiperborea: { id, name, kind },
+// una guia o un aventurero, o null. nearOf no la cuenta: la ayuda la nombra aparte.
+function personOf(runa) {
+  const one = typeof runa.fieldPerson === 'function' ? runa.fieldPerson() : null
+  return one ? { id: one.id, name: one.name, kind: one.kind || 'guide' } : null
 }
 
 // El duelo en curso como lo cuenta DuelCombat: los dos combatientes en celdas
@@ -367,7 +386,10 @@ function foesOf(field) {
   for (const foe of field.foes) {
     if (foe.dead) continue
     const def = foes[foe.kind] || {}
-    list.push({ id: foe.id, kind: foe.kind, name: def.name || foe.kind, x: foe.x, y: foe.y })
+    const one = { id: foe.id, kind: foe.kind, name: def.name || foe.kind, x: foe.x, y: foe.y }
+    // El aventurero que lo esta peleando (lib/patrullas.js): no es del heroe.
+    if (foe.taken) one.taken = foe.taken
+    list.push(one)
   }
   return list
 }
@@ -902,7 +924,7 @@ function live(runa) {
     duel: !!(runa.duel && runa.duel.active),
     overlay: overlayOf(runa),
     near: nearOf(runa),
-    guide: guideNear(runa),
+    person: personOf(runa),
     folk: folkOf(runa),
     boss: boss
       ? {
@@ -970,7 +992,9 @@ module.exports = {
   locationOf,
   overlayOf,
   nearOf,
-  guideNear,
+  folkOf,
+  meadowFolk,
+  personOf,
   arenaOf,
   playersOf,
   lookOf,

@@ -3333,7 +3333,8 @@ export function buildWorld(data, extras = {}) {
   const folks = []
   for (const npc of npcs) {
     const p = toWorld(npc.x, npc.y)
-    const tag = label(text(npc.name), '#d8d8d0')
+    // Un aventurero lleva el nombre en verde, para distinguirlo de un vecino.
+    const tag = label(text(npc.name), npc.kind === 'adventurer' ? '#a9e8a0' : '#d8d8d0')
     tag.position.set(p.x, over(NPC_PX * 256), p.z)
     group.add(tag)
     const entry = { npc, home: p, tag, sprite: null, body: null, rig: null, talk: 0 }
@@ -3381,13 +3382,27 @@ export function buildWorld(data, extras = {}) {
   // que pasean les mueve el dibujo, el nombre y la sombra; el modelo 3D lo mueve
   // gente.js con lo mismo.
   let lives = null
-  function moveFolk(folk) {
+  // Los de la pradera avanzan con el reloj del campo, 15 veces por segundo: cada
+  // paso se reparte en los cuadros que dura (GLIDE, en segundos). Un salto grande
+  // (el mapa recien llega) va de una.
+  const GLIDE = 0.075
+  function glide(entry, to, time) {
+    const g = entry.glide || (entry.glide = { from: to.clone(), to, at: time, now: to.clone() })
+    if (g.to.x !== to.x || g.to.z !== to.z) {
+      g.from.copy(g.now.distanceTo(to) > 1.5 ? to : g.now)
+      g.to = to
+      g.at = time
+    }
+    return g.now.lerpVectors(g.from, g.to, Math.min(1, Math.max(0, (time - g.at) / GLIDE)))
+  }
+  function moveFolk(folk, time) {
     if (!folk) return (lives = null)
     lives = new Map()
     folks.forEach((entry, i) => {
       const one = folk.find((now) => now.id === entry.npc.id)
       if (!one) return
-      const at = one.strolls ? toWorld(one.x, one.y) : entry.home
+      let at = one.strolls ? toWorld(one.x, one.y) : entry.home
+      if (one.stepped) at = glide(entry, at, time)
       lives.set(one.id, { ...one, at })
       if (!one.strolls || (entry.tag.position.x === at.x && entry.tag.position.z === at.z)) return
       for (const part of [entry.tag, entry.sprite, entry.body]) {
@@ -3995,7 +4010,7 @@ export function buildWorld(data, extras = {}) {
         if (n.entry.talk > 0) n.entry.talk -= dt
         n.sprite.scale.set(n.w * (1 - k * 0.012), n.h * (1 + k * 0.025 + Math.abs(hop) * 0.06), 1)
       }
-      moveFolk(view.folk)
+      moveFolk(view.folk, time)
       if (folk) folk.update(time, view.hero || null, lives)
       if (ramparts && ramparts.update) ramparts.update(time)
       if (terrain && terrain.update) terrain.update(time)

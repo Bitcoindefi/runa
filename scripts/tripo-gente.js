@@ -11,6 +11,7 @@ import * as THREE from 'three'
 import {
   BUDGET,
   FACE,
+  SWING,
   TALK,
   createWander,
   gesture,
@@ -19,6 +20,8 @@ import {
   pickActive,
   seeded,
   stepWander,
+  strideOf,
+  strikePose,
   turnToward,
   walkScale,
   wanderSpots,
@@ -285,10 +288,11 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     const holders = { left_hand: new THREE.Group(), right_hand: new THREE.Group() }
     root.add(holders.left_hand, holders.right_hand)
     hangHands(object, root, holders)
-    // Idle con su fase y su ritmo; Walk para pasear.
+    // Idle con su fase y su ritmo; Walk para pasear y Run para el que se le va
+    // encima a un monstruo.
     const mixer = new THREE.AnimationMixer(object)
     const actions = {}
-    for (const name of ['Idle', 'Walk']) {
+    for (const name of npc.kind === 'adventurer' ? ['Idle', 'Walk', 'Run'] : ['Idle', 'Walk']) {
       const clip = THREE.AnimationClip.findByName(clips, name)
       if (clip) actions[name] = mixer.clipAction(clip)
     }
@@ -364,6 +368,10 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
       palm: holders.left_hand,
       stands,
       head: object.getObjectByName('Head'),
+      // El brazo del arma y el soporte de la mano, para la pelea.
+      arm: object.getObjectByName('LeftArm'),
+      craft: npc.kind === 'adventurer' ? npc.craft || 'sword' : null,
+      blow: null,
       spine: object.getObjectByName('Spine01') || object.getObjectByName('Spine'),
       active: false,
       // Ya lo movio la partida; los segundos que se le deben al que va de a saltos.
@@ -374,14 +382,20 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     rigs.push(entry.rig)
   }
 
-  // Lo que va parado sigue a la palma por el piso (x, z), siempre vertical.
+  // Lo que va parado sigue a la palma por el piso (x, z), siempre vertical. En la
+  // pelea tambien a su altura, y con la pose del golpe: la lanza baja la punta y
+  // se adelanta.
   const at = new THREE.Vector3()
-  function holdUp(rig) {
+  function holdUp(rig, pose = null, share = 0) {
     if (!rig.stands.length) return
     rig.root.worldToLocal(rig.palm.getWorldPosition(at))
     for (const holder of rig.stands) {
+      if (holder.userData.rest === undefined) holder.userData.rest = holder.position.y
+      const { rest } = holder.userData
       holder.position.x = at.x
-      holder.position.z = at.z
+      holder.position.y = rest + (at.y - rest) * share
+      holder.position.z = at.z + (pose ? pose.push * share : 0)
+      holder.rotation.x = pose ? pose.tip * share : 0
     }
   }
 
@@ -414,12 +428,12 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
   function play(rig, name, scale) {
     const next = rig.actions[name] || rig.actions.Idle
     if (rig.gait === name) {
-      if (name === 'Walk') next.timeScale += (scale - next.timeScale) * 0.2
+      if (name !== 'Idle') next.timeScale += (scale - next.timeScale) * 0.2
       return
     }
     const last = rig.actions[rig.gait]
     next.reset()
-    next.timeScale = name === 'Walk' ? scale : rig.idleRate
+    next.timeScale = name === 'Idle' ? rig.idleRate : scale
     next.fadeIn(0.25).play()
     if (last && last !== next) last.fadeOut(0.25)
     rig.gait = name
@@ -453,6 +467,46 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     lean(rig.spine, forward, g.sway * share)
   }
 
+  // La pelea de un aventurero: la guardia, y encima el golpe que lanza o el que
+  // recibe. `fight` cuenta los dos desde que empezo (lib/patrullas.js). Devuelve
+  // la pose del arma, o null si no hay nada que mostrar.
+  const up = new THREE.Vector3(0, 1, 0)
+  const twist = new THREE.Quaternion()
+  const pitch = new THREE.Vector3(1, 0, 0)
+  function spar(rig, dt, fight) {
+    const blow = rig.blow || (rig.blow = { foe: null, swings: 0, hurts: 0, t: 9, hurt: 9, on: 0 })
+    if (fight) {
+      if (blow.foe !== fight.foe) Object.assign(blow, { foe: fight.foe, swings: 0, hurts: 0 })
+      if (fight.swings > blow.swings) blow.t = 0
+      if (fight.hurts > blow.hurts) blow.hurt = 0
+      blow.swings = fight.swings
+      blow.hurts = fight.hurts
+    } else blow.foe = null
+    blow.t += dt
+    blow.hurt += dt
+    // El ultimo golpe termina aunque la pelea ya haya terminado.
+    const want = fight || blow.t < SWING.lasts ? 1 : 0
+    blow.on += (want - blow.on) * Math.min(1, dt * 9)
+    const hold = rig.palm.userData.base
+    if (blow.on < 0.01) {
+      if (hold && rig.palm.userData.turned) rig.palm.quaternion.copy(hold)
+      rig.palm.userData.turned = false
+      return null
+    }
+    const pose = strikePose(rig.craft, blow.t)
+    const yaw = rig.root.rotation.y
+    right.set(Math.cos(yaw), 0, -Math.sin(yaw))
+    const back = blow.hurt < 0.3 ? Math.sin((blow.hurt / 0.3) * Math.PI) * 0.28 : 0
+    lean(rig.spine, right, (pose.lean - back) * blow.on)
+    lean(rig.spine, up, pose.twist * blow.on)
+    lean(rig.arm, right, -pose.arm * blow.on)
+    if (!rig.stands.length && hold) {
+      rig.palm.quaternion.copy(hold).multiply(twist.setFromAxisAngle(pitch, pose.tip * blow.on))
+      rig.palm.userData.turned = true
+    }
+    return pose
+  }
+
   // Uno que pasea por el pueblo: va donde dice la partida, mira hacia donde
   // camina o al que le habla, y al heroe si se le para al lado.
   function follow(rig, dt, hero, now) {
@@ -465,12 +519,16 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     const far = hero ? Math.hypot(hero.x - now.at.x, hero.z - now.at.z) : Infinity
     const walking = now.act === 'walk'
     // Si el heroe se fue y el ya sigue su camino, no camina de espaldas.
-    const greets = now.held || (!walking && (wander.talk > 0 || (!now.with && far < FACE)))
+    // Y el que pelea no le saca los ojos a su monstruo.
+    const free = !walking && now.act !== 'fight' && !now.fight
+    const greets = now.held || (free && (wander.talk > 0 || (!now.with && far < FACE)))
     const yaw = greets && hero ? yawTo(now.at.x, now.at.z, hero.x, hero.z) : now.yaw
     root.rotation.y = fresh ? yaw : turnToward(root.rotation.y, yaw, TURN * dt)
-    play(rig, walking ? 'Walk' : 'Idle', walkScale(now.speed, rig.look.height))
+    const stride = walking ? strideOf(now.speed, rig.look.height) : null
+    play(rig, stride ? stride.clip : 'Idle', stride ? stride.scale : 1)
     rig.mixer.update(dt)
-    holdUp(rig)
+    const pose = rig.craft ? spar(rig, dt, now.fight || null) : null
+    holdUp(rig, pose, pose ? rig.blow.on : 0)
     // Mientras dice su frase va asintiendo, mas suave que al saludar.
     rig.said = now.say ? (rig.said || 0) + dt : 0
     if (wander.talk > 0 && !walking) nod(rig, wander.talk)

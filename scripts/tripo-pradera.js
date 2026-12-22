@@ -97,6 +97,7 @@ import {
   figureAction,
   figureCap
 } from './combate.js'
+import { SWING } from './vecinos.js'
 
 // Este modulo corre en el navegador; el lint del repo lo revisa como codigo de Node.
 const { document, performance } = globalThis
@@ -376,18 +377,34 @@ function meadowMap(kit, field, names) {
     height,
     rows: rows.map((line) => line.join('')),
     tiles: meadowTiles(names),
-    npcs: field.guides.map((guide) => ({
-      id: guide.id,
-      name: guide.name,
-      role: guide.role,
-      line: guide.line,
-      // El dibujo de tunica verde y morral: el de una guardabosques.
-      kind: 'resident',
-      action: null,
-      x: guide.x,
-      y: guide.y,
-      color: 'green'
-    })),
+    npcs: [
+      ...field.guides.map((guide) => ({
+        id: guide.id,
+        name: guide.name,
+        role: guide.role,
+        line: guide.line,
+        // El dibujo de tunica verde y morral: el de una guardabosques.
+        kind: 'resident',
+        action: null,
+        x: guide.x,
+        y: guide.y,
+        color: 'green'
+      })),
+      // Los aventureros, en su campamento hasta que la partida diga donde andan.
+      ...(field.patrols ? field.patrols.band : []).map(({ who }) => ({
+        id: who.id,
+        name: who.name,
+        role: who.role,
+        line: who.tips[0],
+        kind: 'adventurer',
+        craft: who.craft,
+        elf: !!who.elf,
+        action: null,
+        x: who.camp[0],
+        y: who.camp[1],
+        color: 'green'
+      }))
+    ],
     landmarks: [],
     // Donde arranca el recorrido: al lado del porton de RUNA, como en la partida.
     start: [gate.x + 1, gate.y],
@@ -2136,6 +2153,12 @@ function playFigure(figure, act) {
   figure.current = next
 }
 
+// Lo que tira un aventurero que pelea de lejos: la flecha de Yara, el rayo de
+// Vaelis. El golpe sale con su animacion (vecinos.js SWING) y da un rato despues.
+const NPC_SHOT = { bow: 0xf0e0b8, staff: 0x7ad0ff }
+const NPC_LANDS = SWING.lands
+const NPC_FLIGHT = 0.22
+
 class Crowd {
   constructor(ctx, world, L) {
     this.ctx = ctx
@@ -2160,6 +2183,9 @@ class Crowd {
     // El monstruo de la pelea en curso, y cuando cae si gano el heroe.
     this.engaged = null
     this.fallAt = 0
+    // Las peleas de los aventureros, por monstruo, y lo que se tiran.
+    this.duels = new Map()
+    this.shots = []
     // Las figuras con esqueleto pedidas o puestas, y cuantas puede haber.
     this.figures = 0
     const touch = globalThis.matchMedia ? globalThis.matchMedia('(pointer: coarse)').matches : false
@@ -2385,6 +2411,10 @@ class Crowd {
       recoil: -10,
       dying: -1,
       gone: false,
+      // El aventurero que lo pelea, donde esta parado y cuando le da su golpe.
+      taken: null,
+      rival: null,
+      blowAt: -1,
       tag,
       offset: new THREE.Vector3(),
       // La figura de Tripo: null (sin pedir), la que carga, la puesta o NO_FIGURE.
@@ -2414,14 +2444,86 @@ class Crowd {
       }
       if (!state) state = this.add(foe, time)
       if (state.dying >= 0) continue
+      state.taken = foe.taken || null
       if (state.cell.x !== foe.x || state.cell.y !== foe.y) this.moveTo(state, foe, time)
     }
     for (const state of this.foes.values()) {
       if (seen.has(state.id) || state.dying >= 0) continue
       if (state.id === this.engaged && this.fallAt) state.dying = this.fallAt
+      // El que tenia un aventurero: lo volteo el, con el golpe que viene en camino.
+      else if (state.taken) state.dying = Math.max(time, state.blowAt) + 0.08
       else state.gone = true
     }
     this.populated = true
+  }
+
+  // Las peleas de los aventureros (st.folk, lib/patrullas.js), antes de sync: cada
+  // uno cuenta los golpes que dio y los que recibio, y aca se ve la diferencia.
+  spar(folk, time) {
+    const fighting = new Set()
+    for (const one of folk || []) {
+      const { fight } = one
+      const state = fight && this.foes.get(fight.foe)
+      if (!state || state.dying >= 0) continue
+      fighting.add(fight.foe)
+      const at = this.world.built.toWorld(one.x, one.y)
+      state.rival = at
+      let duel = this.duels.get(fight.foe)
+      // Al llegar al mapa con la pelea empezada no se repiten los golpes viejos.
+      if (!duel || duel.who !== one.id) {
+        const fresh = fight.swings + fight.hurts <= 1
+        duel = {
+          who: one.id,
+          swings: fresh ? 0 : fight.swings,
+          hurts: fresh ? 0 : fight.hurts
+        }
+        this.duels.set(fight.foe, duel)
+      }
+      if (fight.swings > duel.swings) {
+        state.blowAt = time + NPC_LANDS + (fight.far ? NPC_FLIGHT : 0)
+        if (fight.far) this.shoot(at, state, one.craft, time + NPC_LANDS)
+      }
+      if (fight.hurts > duel.hurts) this.strike(state.id, time)
+      duel.swings = fight.swings
+      duel.hurts = fight.hurts
+    }
+    for (const id of this.duels.keys()) {
+      if (fighting.has(id)) continue
+      this.duels.delete(id)
+      const state = this.foes.get(id)
+      if (state) state.rival = null
+    }
+  }
+
+  // Una flecha o un rayo que sale de `from` hacia un monstruo a la hora `start`.
+  shoot(from, state, craft, start) {
+    let shot = this.shots.find((one) => one.start < 0)
+    if (!shot) {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.05, 0.05, 0.7),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      )
+      mesh.visible = false
+      this.group.add(mesh)
+      shot = { mesh, start: -1, from: new THREE.Vector3(), to: new THREE.Vector3() }
+      this.shots.push(shot)
+    }
+    shot.mesh.material.color.setHex(NPC_SHOT[craft] || NPC_SHOT.bow)
+    shot.start = start
+    shot.from.set(from.x, 1.35, from.z)
+    shot.to.set(state.pos.x, state.model.hover + this.tall(state) * 0.55, state.pos.z)
+    shot.mesh.position.copy(shot.from)
+    shot.mesh.lookAt(shot.to)
+  }
+
+  fly(time) {
+    for (const shot of this.shots) {
+      if (shot.start < 0) continue
+      const k = (time - shot.start) / NPC_FLIGHT
+      if (k >= 1) shot.start = -1
+      shot.mesh.visible = k >= 0 && k < 1
+      if (shot.mesh.visible) shot.mesh.position.lerpVectors(shot.from, shot.to, k)
+    }
   }
 
   moveTo(state, foe, time) {
@@ -2451,8 +2553,16 @@ class Crowd {
     for (const foe of field.foes) {
       if (foe.dead) continue
       const def = meadow.foes[foe.kind] || {}
-      list.push({ id: foe.id, kind: foe.kind, name: def.name || foe.kind, x: foe.x, y: foe.y })
+      list.push({
+        id: foe.id,
+        kind: foe.kind,
+        name: def.name || foe.kind,
+        x: foe.x,
+        y: foe.y,
+        taken: foe.taken
+      })
     }
+    if (meadow.folk) this.spar(meadow.folk(field), time)
     this.sync(list, time)
   }
 
@@ -2466,7 +2576,13 @@ class Crowd {
       VIEW_M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     )
     this.balanceFigures(hero)
+    this.fly(time)
     for (const state of [...this.foes.values()]) {
+      // El golpe de un aventurero, cuando llega.
+      if (state.blowAt >= 0 && time >= state.blowAt) {
+        state.blowAt = -1
+        this.hit(state.id, time)
+      }
       if (state.gone) {
         this.remove(state)
         continue
@@ -2496,8 +2612,10 @@ class Crowd {
       // Mira hacia donde va; quieto, al heroe si esta cerca.
       let want = state.yaw
       if (moving) want = Math.atan2(state.to.x - state.from.x, state.to.z - state.from.z)
-      else if (engaged || near < 9) want = Math.atan2(-dx, -dz)
-      const turn = engaged ? 10 : moving ? 8 : 2.5
+      else if (state.rival) {
+        want = Math.atan2(state.rival.x - state.pos.x, state.rival.z - state.pos.z)
+      } else if (engaged || near < 9) want = Math.atan2(-dx, -dz)
+      const turn = engaged || state.rival ? 10 : moving ? 8 : 2.5
       const delta = Math.atan2(Math.sin(want - state.yaw), Math.cos(want - state.yaw))
       state.yaw += delta * Math.min(1, dt * turn)
       const pose = this.pose(state, time, k, moving)
@@ -2687,6 +2805,12 @@ class Crowd {
       template.material.map.dispose()
       template.material.dispose()
     }
+    for (const { mesh } of this.shots) {
+      mesh.geometry.dispose()
+      mesh.material.dispose()
+    }
+    this.shots.length = 0
+    this.duels.clear()
     this.blobs.geometry.dispose()
     this.blobs.material.dispose()
     this.blobs.dispose()
@@ -3022,7 +3146,9 @@ class Effects {
     this.last = fight
     if (fight) this.spot = crowd.spot(fight.id) || this.spot
     // Fuera de la pelea, los que estan por tocar al heroe (aro rojo tenue).
-    this.near = fight ? [] : nearFoes(st.foes, st.location, 3)
+    // El que pelea un aventurero no cuenta: tocarlo no empieza nada.
+    const loose = (st.foes || []).filter((foe) => !foe.taken)
+    this.near = fight ? [] : nearFoes(loose, st.location, 3)
     this.hud(st, fight, touch)
   }
 
@@ -3098,9 +3224,8 @@ class Effects {
     const at = st.location
     if (!at || !meadow) return ''
     const close = (p, rx, ry) => Math.abs(p.x - at.x) <= rx && Math.abs(p.y - at.y) <= ry
-    for (const guide of meadow.guides) {
-      if (close(guide, 2, 2)) return key('E') + L('talk to ', 'hablar con ') + guide.name
-    }
+    // La guardabosques o un aventurero: a quien le habla la tecla (st.person).
+    if (st.person) return key('E') + L('talk to ', 'hablar con ') + st.person.name
     if (close(meadow.crypt, 6, 3)) {
       return L('X · step on it to go down to the crypt', 'X · pisala para bajar a la cripta')
     }
@@ -4143,6 +4268,7 @@ export function createMeadow(ctx) {
       const game = session()
       const said = game && game.runa && Array.isArray(game.runa.log) ? game.runa.log : []
       fx.sync(st, field, said, fightTime, touch)
+      crowd.spar(st.folk, fightTime)
       crowd.sync(st.foes || [], fightTime)
       fx.settle()
       if (!st.fight) pace.clear()
@@ -4168,6 +4294,12 @@ export function createMeadow(ctx) {
     if (!fx || fx.engaged === null || !crowd) return null
     const spot = crowd.spot(fx.engaged)
     return spot ? { id: fx.engaged, x: spot.x, z: spot.z, top: spot.top } : null
+  }
+
+  // La gente del campo del recorrido, que no tiene partida; null si no hay.
+  function folk() {
+    const meadow = kit()
+    return meadow && meadow.folk && tourField ? meadow.folk(tourField) : null
   }
 
   function leave(mapId) {
@@ -4216,6 +4348,7 @@ export function createMeadow(ctx) {
     rival,
     heroHp,
     timeScale,
+    folk,
     update,
     leave
   }
