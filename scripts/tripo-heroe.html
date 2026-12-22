@@ -9625,6 +9625,7 @@
         blockedX: 0,
         blockedY: 0,
         busy: false,
+        lookAt: 0,
         bag: DEMO_BAG
       }
       const placeButtons = []
@@ -9743,6 +9744,15 @@
         stepDemo(dt)
         if (meadow && world) meadow.update(t, dt, null, world)
         if (vitrina && demo.map === null) vitrina.update(t, dt)
+        // En la pradera la gente anda: la ayuda y la caja de dialogo la siguen.
+        if (demo.map === 'field' && t >= demo.lookAt) {
+          demo.lookAt = t + 0.4
+          hint()
+          const near = speaker && speaker.map === 'field' && dialogue.open() && folkHere()
+          const who = near && near.find((one) => one.id === speaker.id)
+          const gap = who && Math.hypot((who.x - demo.x) * CX, (who.y - demo.y) * CZ)
+          if (gap > 3.4) dialogue.hide()
+        }
       }
 
       // Un paso por vez al paso elegido, en 8 direcciones como en una partida
@@ -9938,14 +9948,18 @@
           return
         }
         if (world && world.built.greet) world.built.greet(npc.id)
+        // Un aventurero de la pradera se detiene y lo mira mientras no se aleje.
+        const held = world && world.map === 'field' && meadow ? meadow.greet(npc.id, demo) : null
+        const { x, y } = held ? held.at : npc
+        const line = held ? held.line : npc.line
         // La caja de dialogo con retrato y voz (dialogo.js).
         const shop = npc.action === 'shop' || npc.action === 'smithy' || npc.action === 'tavern'
         talkBox.hidden = true
-        speaker = { id: npc.id, map: world && world.map, x: npc.x, y: npc.y }
+        speaker = { id: npc.id, map: world && world.map, x, y }
         dialogue.show({
           id: npc.id,
           name: tr(npc.name) + (npc.role ? ', ' + tr(npc.role) : ''),
-          text: npc.line ? tr(npc.line) : '...',
+          text: line ? tr(line) : '...',
           note: shop
             ? L(
                 'Trading happens in a real game: Play, in the menu.',
@@ -9957,7 +9971,7 @@
         const who = document.createElement('strong')
         who.textContent = tr(npc.name) + (npc.role ? ', ' + tr(npc.role) : '')
         const words = document.createElement('p')
-        words.textContent = npc.line ? '"' + tr(npc.line) + '"' : '...'
+        words.textContent = line ? '"' + tr(line) + '"' : '...'
         talkBox.replaceChildren(who, words)
         if (npc.action === 'shop' || npc.action === 'smithy' || npc.action === 'tavern') {
           const note = document.createElement('small')

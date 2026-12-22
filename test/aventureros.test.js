@@ -15,6 +15,7 @@ const { Hyperborea } = require('../lib/chapter-zero/hyperborea.js')
 const { BabelFloor } = require('../lib/chapter-zero/babel.js')
 const { Player } = require('../lib/shop.js')
 const { Runa } = require('../lib/game.js')
+const render = require('../lib/render.js')
 
 const DASHES = /[\u2012-\u2015\u2212]/
 
@@ -377,4 +378,118 @@ test('adventurers: a blow winds up, lands and comes back, and running uses the r
   const rush = strideOf(2.6, 1.9)
   t.is(rush.clip, 'Run')
   t.ok(rush.scale > 0.6 && rush.scale < vecinos.RUN_MOST)
+})
+
+test('adventurers: a fight of the hero in the middle leaves nobody waiting for a dead chat', (t) => {
+  const field = meadow(6)
+  const { patrols } = field
+  const eira = patrols.hosts[0]
+  const [a, b] = [bandOf(field, 'dara'), bandOf(field, 'yara')]
+  for (const one of patrols.band) plant(field, one, 200, 20 + 8 * patrols.band.indexOf(one))
+  plant(field, b, eira.x + 12, eira.y)
+  plant(field, a, eira.x + 40, eira.y)
+  for (const one of [a, b, eira]) one.chatAt = 0
+  // Dara sale a charlar con Yara, y el heroe pelea mas de lo que Yara la espera.
+  eira.chatAt = Infinity
+  t.ok(patrols.visit(a))
+  t.is(patrols.other(a), b)
+  t.is(patrols.people().find((one) => one.id === 'yara').with, null, 'not together yet')
+  eira.chatAt = 0
+  b.chatAt = 0
+  field.time = Math.max(b.wait, field.time) + 1
+  // Yara se cansa y va a lo de Eira: Dara queda libre, y nadie colgado.
+  const sound = () =>
+    [...patrols.band, ...patrols.hosts].every(
+      (one) => !one.chat || (one.chat.pair.includes(one) && patrols.other(one).chat === one.chat)
+    )
+  t.ok(sound())
+  for (let i = 0; i < 120 * TPS; i++) {
+    field.tick()
+    if (!sound()) t.fail('a chat with only one side at ' + field.time)
+  }
+  t.is(a.chat && a.chat.pair[1], a.chat && patrols.other(a))
+
+  // Mientras la visita viene en camino, la guardabosques sigue atenta al heroe.
+  for (const one of [a, b]) plant(field, one, eira.x + 30, eira.y)
+  patrols.endChat(eira)
+  a.chatAt = eira.chatAt = 0
+  b.chatAt = Infinity
+  t.ok(patrols.visit(a))
+  t.is(patrols.other(a), eira)
+  t.is(patrols.people().find((one) => one.id === eira.who.id).with, null)
+  t.ok(until(field, () => a.chat && a.chat.on, 60))
+  t.is(patrols.people().find((one) => one.id === eira.who.id).with, 'dara')
+})
+
+test('adventurers: whoever starts a fight stays in it', (t) => {
+  for (const [seed, id, secs] of [
+    [5, 'odo', 700],
+    [59, 'bastian', 450]
+  ]) {
+    const field = meadow(seed)
+    const one = bandOf(field, id)
+    let wrong = 0
+    let fights = 0
+    for (let i = 0; i < secs * TPS; i++) {
+      const before = one.fight
+      field.tick()
+      if (one.fight && !before) fights++
+      if (one.fight && (one.path || one.act !== 'fight')) wrong++
+    }
+    t.ok(fights > 0, `${id} fought ${fights} times`)
+    t.is(wrong, 0, id + ' never walks away from it')
+  }
+})
+
+test('adventurers: in the terminal nobody hides the monster of the hero, nor offers a talk from afar', (t) => {
+  const game = new Runa({ presence: false })
+  const field = meadow(3)
+  game.title = false
+  game.field = field
+  const foe = field.foes.find((one) => one.kind === 'mosquito' && !one.dead)
+  Object.assign(field.player, { x: foe.x - 1, y: foe.y })
+  for (const one of field.patrols.band) plant(field, one, 240, 56)
+  field.startFight(foe, 1, [])
+  const pane = () => {
+    const rows = field.render(100, 26, false)
+    return render.fieldPane({ ...field.snapshot(), rows }, 100, 26)
+  }
+  const alone = pane()
+  const dara = bandOf(field, 'dara')
+  // Los colores aparte: el monstruo de la pelea va en rojo y tiene que seguir entero.
+  const red = (text) => (text.match(/\x1b\[[0-9;]*(?:31|91)m[^\x1b]*/g) || []).join('')
+  t.ok(red(alone).length > 3)
+  for (const dx of [-4, 3, 4, 6]) {
+    Object.assign(dara, { x: foe.x + dx, y: foe.y })
+    t.is(red(pane()).replace(/ /g, ''), red(alone).replace(/ /g, ''), 'with Dara at ' + dx)
+  }
+
+  const open = new Runa({ presence: false })
+  open.title = false
+  open.field = meadow(6)
+  const near = bandOf(open.field, 'dara')
+  Object.assign(open.field.player, { x: 34, y: 40 })
+  plant(open.field, near, 30, 40)
+  t.is(open.fieldPerson(), null)
+  t.absent(open.view().includes('E hablar'), 'too far to talk')
+  plant(open.field, near, 33, 40)
+  t.ok(/Dara.*E hablar/.test(open.view()), 'close enough')
+})
+
+test('adventurers: the 3D tour, without a player, can stop one of them', (t) => {
+  const field = meadow(6)
+  t.ok(until(field, () => bandOf(field, 'dara').path))
+  const dara = bandOf(field, 'dara')
+  const visitor = { x: Math.round(dara.x) + 1, y: Math.round(dara.y) }
+  const said = field.patrols.talk('dara', visitor)
+  t.ok(dara.who.tips.includes(said.line))
+  const at = [dara.x, dara.y]
+  for (let i = 0; i < 5 * TPS; i++) field.tick()
+  t.alike([dara.x, dara.y], at, 'she waits')
+  t.ok(estado.meadowFolk(field).find((one) => one.id === 'dara').held)
+  visitor.x += 10
+  t.ok(
+    until(field, () => dara.path, 60),
+    'and goes on once they leave'
+  )
 })

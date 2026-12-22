@@ -4302,6 +4302,12 @@ export function createMeadow(ctx) {
     return meadow && meadow.folk && tourField ? meadow.folk(tourField) : null
   }
 
+  // En el recorrido, el que esta en `from` ({ x, y } en celdas, que se va moviendo)
+  // le habla a un aventurero: se para y lo mira. Devuelve como esta y que dice.
+  function greet(id, from) {
+    return tourField && tourField.patrols ? tourField.patrols.talk(id, from) : null
+  }
+
   function leave(mapId) {
     if (!shown || shown.map !== mapId) return
     // Si el juego saco al heroe del campo en medio de una pelea, cayo: ya lo
@@ -4349,6 +4355,7 @@ export function createMeadow(ctx) {
     heroHp,
     timeScale,
     folk,
+    greet,
     update,
     leave
   }

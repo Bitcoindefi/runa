@@ -372,6 +372,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
       arm: object.getObjectByName('LeftArm'),
       craft: npc.kind === 'adventurer' ? npc.craft || 'sword' : null,
       blow: null,
+      pose: null,
       spine: object.getObjectByName('Spine01') || object.getObjectByName('Spine'),
       active: false,
       // Ya lo movio la partida; los segundos que se le deben al que va de a saltos.
@@ -404,7 +405,8 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
   function settle(rig, still) {
     rig.root.still = false
     if (still) {
-      holdUp(rig)
+      // Con la pose en que quedo: el que pelea lejos tambien lleva el arma en la mano.
+      holdUp(rig, rig.pose, rig.pose ? rig.blow.on : 0)
       rig.root.updateMatrixWorld(true)
     }
     rig.root.traverse((node) => {
@@ -528,6 +530,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     play(rig, stride ? stride.clip : 'Idle', stride ? stride.scale : 1)
     rig.mixer.update(dt)
     const pose = rig.craft ? spar(rig, dt, now.fight || null) : null
+    rig.pose = pose
     holdUp(rig, pose, pose ? rig.blow.on : 0)
     // Mientras dice su frase va asintiendo, mas suave que al saludar.
     rig.said = now.say ? (rig.said || 0) + dt : 0
