@@ -1898,6 +1898,21 @@
       // el que habla y, si estan los mp3 de ElevenLabs, su voz. ?voces=N fija la
       // semilla de que dice cada uno.
       const voicePoint = new THREE.Vector3()
+      // El lugar del globo en la pelea: debajo de la barra del monstruo, sin
+      // tapar lo demas de arriba. El renglon de la barra se recuerda: la ultima
+      // frase sale cuando ya se fue.
+      let underBar = 0
+      const topBoxes = ['stats', 'minimap', 'gait', 'chat', 'meadow-hint']
+      const fightHud = () => {
+        const boxOf = (id) => {
+          const el = document.getElementById(id)
+          const box = el && !el.hidden ? el.getBoundingClientRect() : null
+          return box && box.width > 0 && box.height > 0 ? box : null
+        }
+        const bar = boxOf('foebar')
+        if (bar) underBar = bar.bottom + 6
+        return underBar ? { top: underBar, boxes: topBoxes.map(boxOf).filter(Boolean) } : null
+      }
       const voices = createVoices({
         win: window,
         lang: () => settings.lang,
@@ -1914,6 +1929,7 @@
             y: box.top + ((1 - voicePoint.y) / 2) * box.height
           }
         },
+        hud: fightHud,
         seed: Number(new URLSearchParams(location.search).get('voces')) || undefined
       })
       globalThis.runaVoices = () => voices.state()
@@ -5877,6 +5893,7 @@
         cue,
         // Lo que dice el monstruo de la pelea (voces-player.js).
         voice: (event, info) => voices.say(info.monster, event, info),
+        voiceBox: () => voices.box(),
         // Hiperborea y los pisos de babel pelean en 3D como la pradera.
         places: chapterZeroPlaces(),
         // Los monstruos con modelo de Tripo (los del Capitulo Cero) se ven con su

@@ -448,6 +448,8 @@ export function numberScale(share) {
  *  - depth: la distancia a la camara a lo largo de su vista; fov: el vertical;
  *  - width, height: la pantalla; x, y: el centro proyectado del cartel;
  *  - safe: { top, right, bottom, left } la muesca y la barra de inicio;
+ *  - under: { left, right, bottom } el globo del que habla: un cartel que se
+ *    mete debajo queda pegado a su borde de abajo, a la vista;
  *  - cap: el alto maximo del cartel de siempre, en partes del lado corto;
  *  - wide: el ancho maximo, en partes del ancho libre; margin: el aire al borde.
  */
@@ -462,6 +464,7 @@ export function fitLabel({
   x,
   y,
   safe = {},
+  under = null,
   cap = 0.1,
   wide = 0.62,
   margin = 6
@@ -486,11 +489,60 @@ export function fitLabel({
   const halfW = (baseW * grow * scale) / 2
   const halfH = (baseH * grow * scale) / 2
   const clamp = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)))
+  const atX = clamp(num(x), left + margin + halfW, W - right - margin - halfW)
+  let roof = top
+  if (under && atX + halfW > num(under.left) && atX - halfW < num(under.right)) {
+    roof = Math.max(top, num(under.bottom))
+  }
   return {
     scale,
-    x: clamp(num(x), left + margin + halfW, W - right - margin - halfW),
-    y: clamp(num(y), top + margin + halfH, H - bottom - margin - halfH)
+    x: atX,
+    y: clamp(num(y), roof + margin + halfH, H - bottom - margin - halfH)
   }
+}
+
+/**
+ * Donde va el globo del monstruo en la pelea: debajo de su barra de vida, lo
+ * mas cerca posible de la columna del monstruo y sin tapar la ficha, el
+ * minimapa ni la ayuda. Encima de su cabeza tapaba los numeros del dano.
+ *  - w, h: el globo; x: la columna del monstruo (px CSS);
+ *  - width, height: la ventana; top: desde donde se busca lugar hacia abajo;
+ *  - boxes: [{ left, top, right, bottom }] lo que no se tapa;
+ *  - gap: el aire alrededor; deepest: hasta que parte de la ventana puede bajar.
+ * Devuelve { left, top } o null si no hay lugar arriba.
+ */
+export function dockBubble({
+  w,
+  h,
+  x,
+  width,
+  height,
+  top = 0,
+  boxes = [],
+  gap = 6,
+  deepest = 0.45
+}) {
+  const wide = Math.max(1, num(w))
+  const tall = Math.max(1, num(h))
+  const W = Math.max(1, num(width))
+  const want = num(x) - wide / 2
+  // Los renglones que se prueban: el primero y debajo de cada cosa.
+  const tops = [num(top), ...boxes.map((box) => num(box.bottom) + gap)]
+    .filter((at) => at >= num(top) && at + tall <= num(height) * deepest)
+    .sort((a, b) => a - b)
+  for (const at of tops) {
+    const row = boxes.filter((box) => box.top < at + tall + gap && box.bottom + gap > at)
+    // Los lugares del renglon: el de la columna del monstruo y pegado a cada
+    // costado de lo que hay en el renglon.
+    const spots = [want, ...row.flatMap((box) => [box.left - gap - wide, box.right + gap])]
+      .map((left) => Math.max(gap, Math.min(W - wide - gap, left)))
+      .filter((left) =>
+        row.every((box) => left + wide + gap <= box.left + 0.5 || left >= box.right + gap - 0.5)
+      )
+      .sort((a, b) => Math.abs(a - want) - Math.abs(b - want))
+    if (spots.length) return { left: spots[0], top: at }
+  }
+  return null
 }
 
 /**

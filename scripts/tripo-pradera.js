@@ -1831,44 +1831,6 @@ function textSprite(text, color, size = 40) {
   return { texture, w: canvas.width / 60, h: canvas.height / 60 }
 }
 
-// La barra de vida sobre un monstruo herido: se repinta solo si cambia.
-function healthBar() {
-  const canvas = document.createElement('canvas')
-  canvas.width = 128
-  canvas.height = 18
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
-  const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: texture, depthWrite: false, transparent: true })
-  )
-  sprite.scale.set(1.5, 0.21, 1)
-  sprite.renderOrder = 11
-  let shown = ''
-  return {
-    sprite,
-    set(share) {
-      const fill = share > 0.5 ? '#e0583a' : share > 0.25 ? '#e8902a' : '#ff3020'
-      const key = share.toFixed(3)
-      if (key === shown) return
-      shown = key
-      const g = canvas.getContext('2d')
-      g.clearRect(0, 0, 128, 18)
-      g.fillStyle = 'rgba(10, 8, 8, 0.85)'
-      g.fillRect(0, 0, 128, 18)
-      g.fillStyle = fill
-      g.fillRect(3, 3, Math.max(0, Math.round(122 * share)), 12)
-      g.strokeStyle = 'rgba(255, 235, 200, 0.55)'
-      g.lineWidth = 2
-      g.strokeRect(1, 1, 126, 16)
-      texture.needsUpdate = true
-    },
-    dispose() {
-      texture.dispose()
-      sprite.material.dispose()
-    }
-  }
-}
-
 // ---------------------------------------------------------------------------
 // La pagina: estilos y cajas propias del combate (la barra del monstruo, la
 // ayuda de teclas, el destello rojo y el aviso de derrota).
@@ -1971,11 +1933,16 @@ const CSS = `
   body:has(#foebar:not([hidden])) #stats {
     top: calc(var(--sat) + var(--gut) + 44px);
   }
-  /* En la pelea la ayuda sube, debajo de la ficha: abajo tapaba los pies del
-     heroe y su barra de carga. */
+  /* En la pelea la ayuda sube, debajo de la ficha y al lado del minimapa: abajo
+     tapaba los pies del heroe y su barra de carga. */
   #meadow-hint.fight {
-    top: calc(var(--sat) + var(--gut) + 96px);
+    top: calc(var(--sat) + var(--gut) + 80px);
     bottom: auto;
+    left: calc(var(--sal) + var(--gut));
+    transform: none;
+    max-width: calc(
+      100vw - var(--sal) - var(--sar) - 2 * var(--gut) - var(--mini, 104px) - var(--gap)
+    );
   }
 }
 /* Celular acostado: la barra a la derecha de la ficha y la ayuda sobre los
@@ -2418,7 +2385,6 @@ class Crowd {
       dying: -1,
       gone: false,
       tag,
-      bar: null,
       offset: new THREE.Vector3(),
       // La figura de Tripo: null (sin pedir), la que carga, la puesta o NO_FIGURE.
       figure: null
@@ -2431,10 +2397,6 @@ class Crowd {
   remove(state) {
     this.freeFigure(state)
     this.group.remove(state.tag)
-    if (state.bar) {
-      this.group.remove(state.bar.sprite)
-      state.bar.dispose()
-    }
     this.foes.delete(state.id)
   }
 
@@ -2553,7 +2515,7 @@ class Crowd {
       poses.push([state, pose, slot])
       // El nombre arriba de la cabeza, si esta cerca del heroe o pelea.
       const top = pose.y + this.tall(state, pose.scale)
-      // En la pelea el nombre va en la barra de arriba: aca queda la de vida.
+      // En la pelea el nombre y la vida van en la barra de arriba (#foebar).
       state.tag.position.set(pose.x, top + 0.55, pose.z)
       // A menos de TAG_FULL m de la camara el cartel no crece en la pantalla
       // (en tercera persona, en un pasillo de la cripta, quedaba enorme); y si
@@ -2561,10 +2523,6 @@ class Crowd {
       const seen = state.tag.position.distanceTo(this.ctx.camera.position)
       state.tag.scale.copy(state.tag.userData.size).multiplyScalar(Math.min(1, seen / TAG_FULL))
       state.tag.visible = state.dying < 0 && !engaged && near < 16 && seen > TAG_HIDE
-      if (state.bar) {
-        state.bar.sprite.position.set(pose.x, top + 0.35, pose.z)
-        state.bar.sprite.visible = state.dying < 0 || time < state.dying + 0.5
-      }
     }
     let blobs = 0
     for (const [state, pose, slot] of poses) {
@@ -2718,24 +2676,10 @@ class Crowd {
     }
   }
 
-  // La barra de vida de un monstruo herido (share de 0 a 1).
-  health(id, share) {
-    const state = this.foes.get(id)
-    if (!state) return
-    if (!state.bar) {
-      state.bar = healthBar()
-      this.group.add(state.bar.sprite)
-    }
-    state.bar.set(Math.max(0, Math.min(1, share)))
-  }
-
   dispose() {
     this.ctx.scene.remove(this.group)
     for (const entry of this.kinds.values()) for (const mesh of entry.parts) mesh.dispose()
-    for (const state of this.foes.values()) {
-      if (state.bar) state.bar.dispose()
-      this.freeFigure(state)
-    }
+    for (const state of this.foes.values()) this.freeFigure(state)
     this.disposed = true
     // Los nombres: cada tipo tiene su textura; los carteles la comparten.
     for (const template of this.labels.values()) {
@@ -3102,7 +3046,6 @@ class Effects {
           `<span>${this.barHp}/${fight.foeMaxhp}</span></div>`
       }
       foebar.hidden = false
-      this.crowd.health(fight.id, share)
       hint.className = 'fight'
       const text = this.fightHint(fight, touch)
       if (hint.textContent !== text) hint.textContent = text
@@ -3367,9 +3310,11 @@ class Effects {
       this.foeBar.hide()
     }
     this.aggroRings(time)
-    // En un telefono los carteles entran en la pantalla (labelScreen); en la PC
-    // se ven como siempre.
+    // Los carteles entran en la pantalla (labelScreen) y no pasan por detras del
+    // globo del monstruo: cada uno recuerda el que habia, asi no salta cuando
+    // el globo se apaga.
     const screen = this.numbers.length ? labelScreen() : null
+    const talk = screen && this.feel && this.feel.voiceBox ? this.feel.voiceBox() : null
     const camera = this.ctx.camera
     if (screen && camera) camera.updateMatrixWorld()
     for (const entry of [...this.numbers]) {
@@ -3381,7 +3326,8 @@ class Effects {
       }
       const sprite = entry.sprite
       sprite.visible = true
-      sprite.position.set(entry.x, entry.y + k * 1.1, entry.z)
+      if (talk) entry.under = talk
+      sprite.position.set(entry.x, entry.y + k * 0.9, entry.z)
       sprite.material.opacity = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3
       const pop = k < 0.12 ? 0.6 + (k / 0.12) * 0.55 : 1.15 - Math.min(0.15, (k - 0.12) * 0.5)
       sprite.scale.set(entry.w * pop, entry.h * pop, 1)
@@ -3407,7 +3353,8 @@ class Effects {
       height: screen.height,
       x: ((ndc.x + 1) / 2) * screen.width,
       y: ((1 - ndc.y) / 2) * screen.height,
-      safe: screen.safe
+      safe: screen.safe,
+      under: entry.under
     })
     sprite.scale.multiplyScalar(fit.scale)
     ndc.x = (fit.x / screen.width) * 2 - 1
@@ -3504,7 +3451,8 @@ class Effects {
       this.burst.material.color.setHex(0xfff0c8)
       this.sparkle(spot.x, Math.max(0.6, spot.top * 0.6), spot.z, 0xfff0b0, time)
       const size = numberScale(item.share)
-      this.number(`-${item.amount}`, '#fff4e0', spot.x, spot.top + 0.3, spot.z, time, 0, size)
+      const [x, z] = this.apart(spot, hero)
+      this.number(`-${item.amount}`, '#fff4e0', x, spot.top + 0.1, z, time, 0, size)
       this.barHp = item.hp
       this.impact(item.share, 0.8)
       this.cue(item.hp === 0 ? 'kill' : 'hit', item.share)
@@ -3534,12 +3482,13 @@ class Effects {
       this.burst.position.set(hero.x, 1.0, hero.z)
       this.burst.material.color.setHex(0xff5040)
       this.sparkle(hero.x, 1.3, hero.z, 0xff7050, time)
+      const [x, z] = spot ? this.apart(hero, spot) : [hero.x, hero.z]
       this.number(
         `-${item.amount}`,
         item.blocked > 0 ? '#9fd4ff' : '#ff6a50',
-        hero.x,
-        2.25,
-        hero.z,
+        x,
+        2.1,
+        z,
         time,
         0,
         numberScale(item.share)
@@ -3587,7 +3536,15 @@ class Effects {
       const spot = this.crowd.spot(talker.id)
       return spot ? { x: spot.x, y: spot.top + 0.35, z: spot.z } : null
     }
-    return this.feel.voice(event, { monster: talker.kind, where }) || null
+    return this.feel.voice(event, { monster: talker.kind, where, dock: true }) || null
+  }
+
+  // Donde sale el numero de uno: corrido para el lado de afuera de la pelea,
+  // asi el del heroe y el del monstruo no se pisan.
+  apart(own, other) {
+    const [dx, dz] = [own.x - other.x, own.z - other.z]
+    const far = Math.hypot(dx, dz)
+    return far > 0.01 ? [own.x + (dx / far) * 0.45, own.z + (dz / far) * 0.45] : [own.x, own.z]
   }
 
   // La pausa del golpe y el temblor, segun la parte de la vida que se llevo
@@ -3808,13 +3765,11 @@ const FIT_AT = new THREE.Vector3()
 let fitProbe = null
 let fitCache = null
 
-// La pantalla de un telefono para los carteles de la pelea: el tamano y la zona
-// segura (la muesca y la barra de inicio, env(safe-area-inset-*)), en px CSS.
-// Con mouse (la PC) devuelve null: los carteles quedan como siempre.
+// La pantalla para los carteles de la pelea: el tamano y la zona segura (la
+// muesca y la barra de inicio del telefono, env(safe-area-inset-*)), en px CSS.
 function labelScreen() {
   const win = globalThis.window
-  if (!win || !win.document || !win.matchMedia) return null
-  if (!win.matchMedia('(pointer: coarse)').matches) return null
+  if (!win || !win.document) return null
   const width = win.innerWidth
   const height = win.innerHeight
   if (fitCache && fitCache.width === width && fitCache.height === height) return fitCache
@@ -4090,6 +4045,7 @@ export function createMeadow(ctx) {
     shake: (amount) => (ctx.shake ? ctx.shake(amount) : null),
     cue: (kind, share) => (ctx.cue ? ctx.cue(kind, share) : null),
     voice: (event, info) => (ctx.voice ? ctx.voice(event, info) : null),
+    voiceBox: () => (ctx.voiceBox ? ctx.voiceBox() : null),
     contact: () => pace.contact(fightTime)
   }
 

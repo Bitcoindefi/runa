@@ -111,6 +111,7 @@ queda) y comprueba:
 
 - Con la daga de inicio el nivel 1 le gana al mosquito, al slime, al esqueleto,
   al espectro y al saqueador barbaro. A mano limpia, solo al slime.
+- El primer mosquito deja al menos la mitad de la vida con la daga.
 - Nada cae de un golpe.
 - Las peleas ganadas duran 12 s como mucho (30 s los jefes: el rey esqueleto,
   el caudillo y el esqueleto de elite) y la tipica 4,5 s.
@@ -121,7 +122,7 @@ queda) y comprueba:
 nivel 1 (vida 20)
 monstruo                 mano     dagger      sword      spear   crossbow  warhammer    longbow
 espectro             p 9.6s 0  G 4.0s 12  G 3.6s 12  G 3.0s 12  G 4.2s 12  G 1.8s 16  G 3.6s 12
-mosquito             p 3.9s 0   G 3.2s 5  G 2.4s 10   G 3.0s 5   p 4.0s 0  G 1.8s 10   G 3.6s 5
+mosquito             p 7.8s 0  G 3.2s 11  G 2.4s 14  G 3.0s 11   G 4.2s 8  G 1.8s 14  G 3.6s 11
 golem                p 9.0s 0   G 7.2s 2   G 6.0s 8   G 6.0s 8   p 9.1s 0   G 5.4s 8  G 7.2s 14
 barbarian_raider     p 6.3s 0   G 5.6s 2   G 4.8s 2   G 4.5s 2   p 6.5s 0   G 3.6s 8   G 5.4s 2
 barbarian_thrower    p 7.5s 0   G 4.8s 8   G 3.6s 8   G 4.5s 8  G 5.6s 14   G 3.6s 8   G 5.4s 8
@@ -135,8 +136,28 @@ skeleton_king        p 2.4s 0   p 2.4s 0   p 2.4s 0   p 2.4s 0  G 28.0s 9   p 2.
 ```
 
 Los niveles 3 y 5 salen al correr `npm test`. A distancia (ballesta, arco largo)
-se le gana a los lentos retrocediendo; el mosquito, rapido, castiga a la ballesta
-en el nivel 1.
+se le gana a los lentos retrocediendo; contra el mosquito, rapido, la ballesta es
+la peor arma en el nivel 1.
+
+El mosquito es el primer monstruo de una partida: pega seguido pero poco (`atk`
+3; antes 5, y con la daga quedaban 5 de 20). Paga lo mismo que antes, 18 de
+experiencia y 12 de oro (`pay` en `content.js`): una pelea mas facil no cambia la
+economia.
+
+## Que se lee en la pelea
+
+Cada cosa esta en un solo lugar y nada tapa a otra:
+
+- El nombre y la vida del monstruo, en la barra de arriba (`#foebar`), como el
+  Coloso y el rival del duelo. Sobre su cabeza ya no hay otra barra.
+- Lo que dice el monstruo, en un globo debajo de esa barra
+  (`tripo-combate.mjs` `dockBubble`): busca el renglon mas alto donde entra sin
+  tapar la ficha, el minimapa ni la ayuda, lo mas cerca posible de la columna del
+  monstruo. El globo del Coloso sigue sobre el.
+- Los numeros del dano salen de cada uno, corridos para el lado de afuera de la
+  pelea, y suben hasta el borde de abajo del globo (`fitLabel`, `under`). En
+  cualquier pantalla el de un golpe comun mide como mucho un decimo del lado
+  corto.
 
 ## La barra de carga
 

@@ -394,10 +394,10 @@ const CSS = `
   #minimap { top: calc(var(--sat) + var(--gut)); right: calc(var(--sar) + var(--gut)); }
 }
 @media (pointer: coarse) and (orientation: portrait) {
-  body:has(#bossbar:not([hidden])) #minimap { top: calc(var(--sat) + var(--gut) + 44px); }
+  body:has(:is(#bossbar, #foebar):not([hidden])) #minimap { top: calc(var(--sat) + var(--gut) + 44px); }
 }
 @media (pointer: coarse) and (max-height: 520px) {
-  body:has(#minimap:not([hidden])) :is(#bossbar, #rivalbar) {
+  body:has(#minimap:not([hidden])) :is(#bossbar, #rivalbar, #foebar) {
     right: calc(var(--sar) + var(--gut) + var(--mini) + var(--gap));
   }
 }

@@ -10,8 +10,10 @@
 //  - Suena por el mismo contexto de audio de los golpes (sonido.js), ya
 //    destrabado por el primer gesto, respeta Opciones > Sonido y baja un poco
 //    los golpes mientras habla.
-//  - El globo es HTML: se lee bien en el celular, sigue al monstruo en la
-//    pantalla y se apaga solo.
+//  - El globo es HTML: se lee bien en el celular y se apaga solo. En la pelea
+//    del campo va debajo de la barra de vida del monstruo (dockBubble), con la
+//    cola hacia el: sobre su cabeza tapaba los numeros del dano. El del Coloso
+//    sigue su punto en la pantalla.
 //  - Va como el cuadro de dialogo de un RPG clasico: el retrato a la
 //    izquierda, el nombre y la frase. Los retratos (assets/retratos/<id>.webp,
 //    hechos con Rosebud) se bajan cuando empieza la pelea de ese monstruo; si
@@ -26,6 +28,7 @@ import {
   eventsOf,
   MONSTERS
 } from './voces.js'
+import { dockBubble } from './combate.js'
 
 // Cuanto se espera un mp3 que todavia no llego: despues ya no va con el globo.
 const LATE = 0.9
@@ -36,6 +39,9 @@ const DUCK = 0.45
 const PRELOAD = 3
 // Lo minimo desde arriba de la ventana, en px: debajo de la barra del monstruo.
 const TOP = 64
+// Cada cuanto se vuelve a mirar que hay arriba en la pantalla (la ficha, el
+// minimapa, la ayuda), en segundos: leer sus cajas en cada cuadro cuesta.
+const LOOK_AGAIN = 0.4
 
 // El cuadro: panel oscuro con borde dorado doble, el retrato a la izquierda
 // (con un brillo del color del monstruo) y a la derecha el nombre y la frase.
@@ -104,6 +110,12 @@ const STYLE = `
   .voz-globo { font-size: 14px; gap: 8px; }
   .voz-retrato { width: 46px; height: 46px; }
 }
+/* Celular acostado: bajo, para que entre entre la barra y las cabezas. */
+@media (pointer: coarse) and (max-height: 520px) {
+  .voz-globo { font-size: 13px; line-height: 1.2; gap: 7px; padding: 4px 9px 5px 4px; }
+  .voz-globo b { margin-bottom: 0; font-size: 10px; }
+  .voz-retrato { width: 34px; height: 34px; }
+}
 `
 
 /**
@@ -116,8 +128,11 @@ const STYLE = `
  *  - audio(): el AudioContext de los golpes, o null si todavia no hay;
  *  - duck(level): baja los golpes (1 los vuelve a como estaban);
  *  - project({ x, y, z }): el punto en la ventana ({ x, y } en px) o null;
+ *  - hud(): lo que hay arriba en la pantalla para el globo de la pelea, { top,
+ *    boxes } de dockBubble, o null si no hay donde;
  *  - seed: la semilla de quien habla y que dice.
- * Devuelve say(monster, event, info), update(time, active), stop() y state().
+ * Devuelve say(monster, event, info), update(time, active), stop(), state() y
+ * box(), donde esta el globo de la pelea ({ left, right, bottom }) o null.
  */
 export function createVoices({
   win = globalThis.window,
@@ -128,6 +143,7 @@ export function createVoices({
   audio = () => null,
   duck = () => {},
   project = () => null,
+  hud = () => null,
   seed = Date.now()
 } = {}) {
   const doc = win.document
@@ -220,6 +236,8 @@ export function createVoices({
   let who = null
   let words = null
   let shown = null
+  // Lo que ocupa el globo de la pelea cuando esta debajo de la barra.
+  let taken = null
   function element() {
     if (bubble) return bubble
     const style = doc.createElement('style')
@@ -338,8 +356,8 @@ export function createVoices({
 
   /**
    * Un monstruo dice algo de lo que paso (voces.js EVENTS). info.where() da el
-   * punto sobre su cabeza ({ x, y, z }) o null. Devuelve la frase o null si le
-   * toca callarse.
+   * punto sobre su cabeza ({ x, y, z }) o null; con info.dock el globo va debajo
+   * de su barra de vida. Devuelve la frase o null si le toca callarse.
    */
   function say(monster, event, info = {}) {
     if (!MONSTERS[monster]) return null
@@ -366,6 +384,12 @@ export function createVoices({
       line,
       where: typeof info.where === 'function' ? info.where : () => null,
       at: null,
+      dock: !!info.dock,
+      free: null,
+      look: 0,
+      moved: now,
+      left: null,
+      top: 0,
       until: now + readTime(line.text),
       fading: false
     }
@@ -379,7 +403,27 @@ export function createVoices({
     return line
   }
 
-  // Pone el globo sobre el punto del monstruo, adentro de la ventana.
+  // El lugar del globo en la pelea. Mientras dura una frase no sube, y de
+  // costado va de a poco: las embestidas del monstruo no lo sacuden.
+  function dock(x, w, h, vw, vh) {
+    const now = clock()
+    if (now >= shown.look) {
+      shown.look = now + LOOK_AGAIN
+      shown.free = hud()
+    }
+    if (!shown.free) return null
+    const top = Math.max(shown.free.top, shown.top)
+    const spot = dockBubble({ ...shown.free, top, w, h, x, width: vw, height: vh })
+    if (!spot) return null
+    const ease = Math.min(1, Math.max(0, now - shown.moved) * 3)
+    shown.moved = now
+    shown.top = spot.top
+    shown.left = shown.left === null ? spot.left : shown.left + (spot.left - shown.left) * ease
+    return { left: shown.left, top: spot.top }
+  }
+
+  // Pone el globo en su lugar: debajo de la barra (dock) o sobre el punto del
+  // monstruo, adentro de la ventana.
   function place() {
     if (!shown || !bubble) return
     const at = shown.where() || shown.at
@@ -392,9 +436,11 @@ export function createVoices({
     // Sin punto (detras de la camara o sin monstruo): arriba al medio.
     const x = spot ? spot.x : vw / 2
     const y = spot ? spot.y : vh * 0.22
-    const left = Math.max(8, Math.min(vw - w - 8, x - w / 2))
+    const docked = shown.dock ? dock(x, w, h, vw, vh) : null
+    const left = docked ? docked.left : Math.max(8, Math.min(vw - w - 8, x - w / 2))
     // Arriba queda TOP libre: ahi van el nombre y la barra del monstruo.
-    const top = Math.max(TOP, Math.min(vh - h - 12, y - h - 14))
+    const top = docked ? docked.top : Math.max(TOP, Math.min(vh - h - 12, y - h - 14))
+    taken = docked ? { left, right: left + w, bottom: top + h } : null
     const tail = Math.max(14, Math.min(w - 14, x - left))
     bubble.style.left = left.toFixed(1) + 'px'
     bubble.style.top = top.toFixed(1) + 'px'
@@ -421,6 +467,11 @@ export function createVoices({
       bubble.classList.remove('on')
     }
     place()
+  }
+
+  // Donde esta el globo de la pelea, para que los numeros no suban por detras.
+  function box() {
+    return shown ? taken : null
   }
 
   function stop() {
@@ -455,5 +506,5 @@ export function createVoices({
     }
   }
 
-  return { say, update, stop, state, preload }
+  return { say, update, stop, state, preload, box }
 }
