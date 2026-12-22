@@ -26,13 +26,17 @@ export function createWaystones() {
   const crystal = new THREE.OctahedronGeometry(0.2, 0).scale(0.8, 1.5, 0.8)
   const beam = new THREE.CylinderGeometry(0.06, 0.06, FLOAT, 8, 1, true)
   const stone = new THREE.MeshStandardMaterial({ color: 0x4a4a52, roughness: 0.9 })
+  // forceSinglePass: sin eso three.js dibuja lo transparente de dos caras en dos
+  // pasadas y revisa su shader de nuevo en cada una, en todos los cuadros. En algo
+  // de un color plano se ve igual.
   const glow = (color, opacity) =>
     new THREE.MeshBasicMaterial({
       color,
       transparent: true,
       opacity,
       depthWrite: false,
-      side: THREE.DoubleSide
+      side: THREE.DoubleSide,
+      forceSinglePass: true
     })
   const lit = { ring: glow(LIT, 0.9), beam: glow(LIT, 0.22) }
   const dim = { ring: glow(DIM, 0.55) }

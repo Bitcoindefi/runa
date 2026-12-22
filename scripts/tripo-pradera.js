@@ -1334,7 +1334,8 @@ function buildLandmarks(layout, ctx, names) {
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide
+      side: THREE.DoubleSide,
+      forceSinglePass: true
     })
   )
   swirl.position.set(px, 1.85, pz)
@@ -1748,6 +1749,7 @@ function materialsForFoes() {
         transparent: true,
         opacity: 0.4,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         depthWrite: false
       })
     }
@@ -2829,7 +2831,8 @@ class Effects {
         transparent: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide
+        side: THREE.DoubleSide,
+        forceSinglePass: true
       })
     // El arco del tajo, el proyectil y la onda del golpe: uno de cada uno.
     // El tajo no se suma a lo de atras: sobre el pasto claro se perderia.
@@ -2839,7 +2842,8 @@ class Effects {
         color: 0xfff6d8,
         transparent: true,
         depthWrite: false,
-        side: THREE.DoubleSide
+        side: THREE.DoubleSide,
+        forceSinglePass: true
       })
     )
     this.bolt = new THREE.Mesh(
@@ -2877,7 +2881,8 @@ class Effects {
         transparent: true,
         opacity: 0.95,
         depthWrite: false,
-        side: THREE.DoubleSide
+        side: THREE.DoubleSide,
+        forceSinglePass: true
       })
     this.heroPie = new THREE.Mesh(this.pie(0.69, 0.8, 1), pieMaterial(0xffe9a0))
     this.foePie = new THREE.Mesh(this.pie(0.89, 1.0, 1), pieMaterial(0xff8a70))
@@ -3088,10 +3093,14 @@ class Effects {
     if (fight) {
       const name = this.ctx.text(this.spot ? this.spot.name : fight.kind)
       const share = Math.max(0, Math.min(1, this.barHp / Math.max(1, fight.foeMaxhp)))
-      foebar.innerHTML =
-        `<b>${escapeHtml(name)}</b>` +
-        `<div class="bar"><i style="width:${(share * 100).toFixed(1)}%"></i>` +
-        `<span>${this.barHp}/${fight.foeMaxhp}</span></div>`
+      const shown = `${name}|${this.barHp}|${fight.foeMaxhp}`
+      if (shown !== this.barShown) {
+        this.barShown = shown
+        foebar.innerHTML =
+          `<b>${escapeHtml(name)}</b>` +
+          `<div class="bar"><i style="width:${(share * 100).toFixed(1)}%"></i>` +
+          `<span>${this.barHp}/${fight.foeMaxhp}</span></div>`
+      }
       foebar.hidden = false
       this.crowd.health(fight.id, share)
       hint.className = 'fight'

@@ -203,8 +203,13 @@ export function createSkills(ctx) {
   if (!document || !document.body || !ctx || typeof ctx.L !== 'function') return null
   const L = ctx.L
   const tr = (text) => (text ? String((ctx.tr && ctx.tr(String(text))) || text) : '')
-  const touch = () =>
-    !!(globalThis.matchMedia && globalThis.matchMedia('(pointer: coarse)').matches)
+  const coarse = globalThis.matchMedia ? globalThis.matchMedia('(pointer: coarse)') : null
+  const touch = () => !!(coarse && coarse.matches)
+  // sync corre en cada cuadro: se escribe solo lo que cambia. Esconder y volver
+  // a mostrar un boton le hace rehacer el estilo a toda la pagina.
+  const setHidden = (element, on) => {
+    if (element.hidden !== on) element.hidden = on
+  }
 
   if (!document.getElementById('hab-style')) {
     const style = document.createElement('style')
@@ -466,18 +471,23 @@ export function createSkills(ctx) {
   }
 
   function hideFight() {
-    bar.hidden = true
-    toggle.hidden = true
-    ring.hidden = true
+    setHidden(bar, true)
+    setHidden(toggle, true)
+    setHidden(ring, true)
     barKey = ''
     mode = null
   }
 
   // En el telefono, caminando: el boton Hab abre la pantalla de habilidades.
+  let openerText = ''
   function showOpener() {
+    const text = L('Skill', 'Hab')
+    if (mode === 'roam' && openerText === text) return
+    hideFight()
     mode = 'roam'
-    toggle.hidden = false
-    toggle.textContent = L('Skill', 'Hab')
+    openerText = text
+    setHidden(toggle, false)
+    toggle.textContent = text
     toggle.setAttribute('aria-pressed', 'false')
     toggle.setAttribute('aria-label', L('Skills (C)', 'Habilidades (C)'))
   }
@@ -510,9 +520,9 @@ export function createSkills(ctx) {
       mode = 'fight'
       paintFight(fightBar)
     } else {
-      hideFight()
       if (!fighting) ringOpen = false
       if (roaming && !fighting && touch()) showOpener()
+      else hideFight()
     }
     // En un duelo, si se aprendio la tecnica o el escudo: acordadas o apagadas.
     const duel = fighting && st.skills ? st.skills.duel : null
@@ -524,8 +534,8 @@ export function createSkills(ctx) {
           ? L('Skills: agreed (1, 2)', 'Habilidades: acordadas (1, 2)')
           : L('Skills: off in this duel', 'Habilidades: apagadas en este duelo')
     if (note.textContent !== noteText) note.textContent = noteText
-    note.classList.toggle('off', duel === false)
-    note.hidden = !noteText
+    if (note.classList.contains('off') !== (duel === false)) note.classList.toggle('off')
+    setHidden(note, !noteText)
 
     if (!st || !runa || st.title || st.naming || st.overlay !== 'skills') {
       hide()

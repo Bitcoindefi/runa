@@ -90,6 +90,8 @@ require('./cosmeticos.test.js')
 require('./net-look.test.js')
 require('./derechos.test.js')
 require('./build-tienda.test.js')
+require('./pantalla.test.js')
+require('./strkey.test.js')
 
 function press(game, name) {
   return game.onKey({ type: 'key', is: (...keys) => keys.includes(name) })
@@ -2046,6 +2048,49 @@ test('the wallet screen is visible, stable and saves only the public address', (
   t.absent(saved.includes(secret), 'a secret seed never reaches save data')
 })
 
+test('striking the air says what to do next, once', (t) => {
+  const game = new Runa({ presence: false, language: 'es' })
+  game.update({ type: 'resize', width: 100, height: 30 })
+  startGame(game)
+  t.ok(pickAFight(game))
+  t.ok(
+    game.log.some((line) => line.endsWith('te corta el paso: ataca con f o espacio')),
+    'el choque no habla de hitbox'
+  )
+  game.field.combat = null
+  const near = 'acercate a un monstruo para entrar en combate'
+  const far = 'el Coloso esta al otro lado del portal O, al norte del yermo'
+  const last = () => game.log[game.log.length - 1]
+  const { foes } = game.field
+
+  press(game, 'f')
+  t.is(last(), near, 'al lado de un monstruo no manda al Coloso')
+  const lines = game.log.length
+  press(game, 'f')
+  press(game, 'f')
+  t.is(game.log.length, lines, 'insistir no repite la linea')
+
+  game.field.foes = []
+  press(game, 'f')
+  t.is(last(), near, 'sin buscar al Coloso, tampoco')
+  const quest = game.quests.colossus_awakening
+  quest.status = 'active'
+  quest.progress = 0
+  press(game, 'f')
+  t.is(last(), far, 'buscandolo y sin monstruos cerca, dice donde esta')
+  game.field.foes = foes
+  press(game, 'f')
+  t.is(last(), near, 'con un monstruo cerca, primero el monstruo')
+  quest.progress = QUESTS.colossus_awakening.count
+  game.field.foes = []
+  press(game, 'f')
+  t.is(last(), near, 'cumplida la mision, tampoco')
+
+  game.say('pegas 3 con daga')
+  game.say('pegas 3 con daga')
+  t.alike(game.log.slice(-2), ['pegas 3 con daga', 'pegas 3 con daga'], 'dos golpes son dos')
+})
+
 test('hitbox combat stays on the field and advances on attack input', (t) => {
   const game = new Runa({ presence: false })
   game.update({ type: 'resize', width: 100, height: 30 })
@@ -2058,7 +2103,7 @@ test('hitbox combat stays on the field and advances on attack input', (t) => {
   t.is(world.tick, before, 'clock ticks do not advance combat')
 
   const paused = style.stripAnsi(game.view())
-  t.ok(paused.includes('hitbox activa'))
+  t.ok(paused.includes('en combate'))
   t.ok(paused.includes('f / espacio atacar'))
   t.ok(!paused.includes('[#]'), 'combat does not invent an unequipped shield')
   t.ok(paused.includes('(S)') || paused.includes('(o)>') || paused.includes('[G]'))

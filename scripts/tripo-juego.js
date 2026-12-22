@@ -196,12 +196,23 @@ function start(opts = {}) {
   const output = { isTTY: false, columns: opts.cols || 100, rows: opts.rows || 32 }
   output.write = () => true
   const program = new Program(runa, { output, altScreen: false })
+  // Armar la pantalla de texto cuesta mas que el resto del juego junto, y con el
+  // mundo en 3D a la vista nadie la mira: con drawText(false) el programa sigue
+  // igual, pero la pantalla queda pendiente y se arma recien si alguien la pide.
   let frame = ''
+  let drawing = true
+  let stale = false
+  const draw = program._view.bind(program)
+  program._view = () => {
+    stale = !drawing
+    return drawing ? draw() : frame
+  }
   program.renderer = {
     start() {},
     stop() {},
     clear() {},
     render(view) {
+      if (stale) return
       frame = view
       onFrame(view)
     }
@@ -281,7 +292,18 @@ function start(opts = {}) {
     program,
     done,
     running: () => running,
-    frame: () => frame,
+    // La pantalla de texto de ahora; si quedo pendiente, se arma en el momento.
+    frame() {
+      if (stale) {
+        stale = false
+        frame = draw()
+      }
+      return frame
+    },
+    // Si la pagina esta mostrando la pantalla de texto (ver drawing, arriba).
+    drawText(on) {
+      drawing = !!on
+    },
     state: () => {
       syncLook()
       return estado.live(runa)

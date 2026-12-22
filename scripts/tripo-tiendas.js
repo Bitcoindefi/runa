@@ -1170,7 +1170,7 @@ export function createShops(ctx) {
       item: null,
       glow: at.mount === 'stand' ? 0.95 : 0
     }
-    goodModel(line, at.mount, at.size, mats).then((object) => {
+    goodModel(line, at.mount, at.size, mats, true).then((object) => {
       if (!object || !room || room.group !== group) return
       out.item = object
       holder.add(object)
@@ -1182,7 +1182,8 @@ export function createShops(ctx) {
 
   // El modelo de un objeto de la tienda: el de Tripo (las armas, el escudo, el
   // yelmo) o uno hecho a mano (el pecho, las botas, la pocion), a su medida.
-  async function goodModel(line, mount, size, mats) {
+  // `far`: se ve de lejos, en la pared, y alcanza una copia mas liviana.
+  async function goodModel(line, mount, size, mats, far = false) {
     if (!line) return null
     const id = line.id
     try {
@@ -1194,7 +1195,7 @@ export function createShops(ctx) {
       if (mount === 'floor') return sized(bootsPiece(mats), size)
       if (mount === 'shelf') return sized(potionPiece(mats), size)
       if (typeof ctx.piece === 'function') {
-        const object = await ctx.piece(id, line.slot)
+        const object = await ctx.piece(id, line.slot, far)
         if (object) {
           // Comparte geometria y materiales con el heroe: no se libera aca.
           object.userData.shared = true

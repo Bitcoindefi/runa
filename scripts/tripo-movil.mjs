@@ -41,6 +41,42 @@ input, select, .sheet input[type='text'] {
 }
 `
 
+// El registro del juego nombra teclas, que es lo que tiene la terminal. En un
+// telefono la pagina nombra lo que se toca. Van los textos ya traducidos, de lo
+// mas largo a lo mas corto: el primero que calza se queda con ese pedazo.
+export const TOUCH = {
+  es: [
+    ['usa wasd o flechas;', 'usa el joystick;'],
+    ['ataca con f o espacio', 'toca Atacar'],
+    ['ataca con f', 'toca Atacar'],
+    ['pulsa e para hablar', 'toca el boton grande para hablar'],
+    ['pulsa m para viajar', 'toca el minimapa para viajar'],
+    ['el paso; pulsa f', 'el paso; toca Golpear'],
+    [': enter acepta, n rechaza', ': toca Aceptar o Rechazar'],
+    ['; pulsa r para rendirte', '; toca Rendirse para salir'],
+    [' proximo golpe (f)', ' proximo golpe']
+  ],
+  en: [
+    ['use wasd or arrows;', 'use the joystick;'],
+    ['attack with f or space', 'tap Attack'],
+    ['attack with f', 'tap Attack'],
+    ['press e to talk', 'tap the big button to talk'],
+    ['press m to travel', 'tap the minimap to travel'],
+    ['the way; press f', 'the way; tap Strike'],
+    [': enter accepts, n declines', ': tap Accept or Decline'],
+    ['; press r to surrender', '; tap Give up to leave'],
+    [' next hit (f)', ' next hit']
+  ]
+}
+
+/** Una linea del registro, ya traducida, con los botones en vez de las teclas. */
+export function touchText(language, line) {
+  let text = String(line)
+  const pairs = language === 'es' ? TOUCH.es : TOUCH.en
+  for (const [keys, touch] of pairs) text = text.replace(keys, touch)
+  return text
+}
+
 /**
  * Lo que hace el boton atras segun donde esta el jugador. Devuelve:
  *  - 'sheet': en la pausa, lo mismo que el Volver de la hoja abierta (una hoja

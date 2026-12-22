@@ -373,7 +373,7 @@
          remaches en vez de estirarlos. */
       #menu-main {
         border: 30px solid transparent;
-        border-image: url('assets/ui/menu-frame.png') 120 round;
+        border-image: url('assets/ui/menu-frame.webp') 120 round;
         background: radial-gradient(ellipse at 50% 0%, rgba(60, 44, 22, 0.55), rgba(10, 9, 8, 0.86))
           padding-box;
         padding: 10px 8px;
@@ -855,16 +855,27 @@
         text-shadow: none;
       }
       /* Listo para usar: brilla el borde (sin transform, que es del toque). */
+      /* Late la opacidad y no la sombra: rehacer una sombra repinta el boton en
+         cada cuadro. Va en ::before porque ::after es el anillo de carga. */
       #actions button.hot {
+        position: relative;
+      }
+      #actions button.hot::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        box-shadow:
+          0 0 0 2px rgba(20, 14, 4, 0.85),
+          0 0 0 5px rgba(246, 220, 143, 0.45),
+          0 0 22px rgba(246, 220, 143, 0.6);
+        opacity: 0;
         animation: act-hot 0.9s ease-in-out infinite alternate;
       }
       @keyframes act-hot {
         to {
-          box-shadow:
-            0 0 0 2px rgba(20, 14, 4, 0.85),
-            0 0 0 5px rgba(246, 220, 143, 0.45),
-            0 0 22px rgba(246, 220, 143, 0.6),
-            var(--ui-drop);
+          opacity: 1;
         }
       }
       #actions button.dim {
@@ -947,8 +958,9 @@
         #actions button {
           transition: none;
         }
-        #actions button.hot {
+        #actions button.hot::before {
           animation: none;
+          opacity: 1;
         }
         #actions button.down {
           transform: none;
@@ -1662,7 +1674,7 @@
 
     <section id="menu" hidden>
       <div>
-        <h1 class="logo"><img src="assets/ui/logo.png" alt="RUNA" width="900" height="285" /></h1>
+        <h1 class="logo"><img src="assets/ui/logo.webp" alt="RUNA" width="900" height="285" /></h1>
         <p class="tag" id="tagline">An ASCII RPG with a 3D world made with Tripo.</p>
       </div>
       <nav id="menu-main" class="choices"></nav>
@@ -1728,7 +1740,8 @@
         fullscreenOf,
         goFullscreen,
         leaveFullscreen,
-        createInstall
+        createInstall,
+        touchText
       } from './movil.js'
       import {
         readout,
@@ -2619,6 +2632,8 @@
         const phone = touchPad && (side <= 900 || (memory > 0 && memory <= 4))
         return phone || low ? '512' : '1024'
       })()
+      // Lo que llevan en la mano los NPC se ve de lejos: con 512 alcanza.
+      const NPC_SET = MODEL_SET === '1024' ? '512' : MODEL_SET
 
       // Medido en Chrome recien abierto: el primer pedido puede fallar con "Failed
       // to fetch". Cada pedido se reintenta dos veces antes de rendirse; una
@@ -2644,9 +2659,9 @@
       }
 
       // La copia liviana si el sitio la tiene; si no carga, el original.
-      function loadGltf(file) {
+      function loadGltf(file, set = MODEL_SET) {
         const sets = lightModels.get(file)
-        const light = MODEL_SET !== 'original' && sets && sets[MODEL_SET]
+        const light = set !== 'original' && sets && sets[set]
         const key = file + ':' + models.get(file) + ':' + (light || '')
         if (!loaded.has(key)) {
           const name = encodeURIComponent(file)
@@ -2659,10 +2674,10 @@
             )
           const task = light
             ? retry(() =>
-                loader.loadAsync('assets/tripo/' + MODEL_SET + '/' + name + '?v=' + light)
+                loader.loadAsync('assets/tripo/' + set + '/' + name + '?v=' + light)
               ).then(
                 (gltf) => {
-                  loadedFrom.set(file, MODEL_SET)
+                  loadedFrom.set(file, set)
                   return gltf
                 },
                 (error) => {
@@ -2681,8 +2696,8 @@
         }
         return loaded.get(key)
       }
-      function loadGlb(file) {
-        return loadGltf(file).then((gltf) => gltf.scene.clone(true))
+      function loadGlb(file, set) {
+        return loadGltf(file, set).then((gltf) => gltf.scene.clone(true))
       }
       // Un GLB con esqueleto se clona con SkeletonUtils: el clone comun deja la
       // malla atada a los huesos del original.
@@ -2843,12 +2858,12 @@
 
       // `size` fija la medida; si no, la de SKINS por `scale` (la mano del heroe
       // de Tripo lleva las piezas mas grandes que el stickman).
-      async function tripoPiece(id, slot, size, scale = 1) {
+      async function tripoPiece(id, slot, size, scale = 1, set) {
         const spec = { file: id + '.glb', ...SKINS[id] }
         if (!models.has(spec.file)) return null
         const fitted =
           size || (spec.size || { left_hand: 1, right_hand: 0.62, head: 0.46 }[slot] || 0.5) * scale
-        const piece = fit(await loadGlb(spec.file), fitted, slot, spec)
+        const piece = fit(await loadGlb(spec.file, set), fitted, slot, spec)
         piece.rotation.y = spec.yaw || 0
         piece.position.y += spec.lift || 0
         return piece
@@ -2867,9 +2882,9 @@
         }
       }
 
-      async function piece(id, slot) {
+      async function piece(id, slot, set) {
         try {
-          const skinned = await tripoPiece(id, slot)
+          const skinned = await tripoPiece(id, slot, 0, 1, set)
           if (skinned) return skinned
         } catch (error) {
           console.warn('sin modelo de Tripo para', id, error)
@@ -2884,10 +2899,11 @@
       // Al tamano del heroe de Tripo (2,1 m y de proporciones gruesas): mas grandes
       // que en el stickman de la vitrina.
       const HAND_SCALE = { left_hand: 1.35, right_hand: 1.53 }
-      async function handPiece(id, slot) {
+      // `set`: el juego de texturas (ver loadGltf); sin el, el de este equipo.
+      async function handPiece(id, slot, set) {
         let object = null
         try {
-          object = await tripoPiece(id, slot, 0, HAND_SCALE[slot])
+          object = await tripoPiece(id, slot, 0, HAND_SCALE[slot], set)
         } catch (error) {
           console.warn('sin modelo de Tripo para', id, error)
         }
@@ -3088,6 +3104,7 @@
         if (meadow) meadow.leave(world.map)
         scene.remove(world.built.group)
         world.built.dispose()
+        warming = null
         // Las etiquetas del mapa que se fue salen de la lista de sizeLabels.
         world.built.group.traverse((object) => labels.delete(object))
         world = null
@@ -3197,6 +3214,57 @@
       // mapa se arma no se vuelve a pedir, solo se anota la ultima celda.
       let loadingMap = null
       let lastAt = null
+      // Un mapa nuevo trae unos 50 shaders. Si se los pide al dibujarlo, la pagina
+      // queda trabada varios segundos; asi los prepara el navegador aparte y
+      // mientras tanto queda a la vista el ultimo cuadro (worldCovered) y el heroe
+      // no camina (stepGame). Contra el Coloso y en el Coliseo no se espera: ahi el
+      // juego sigue pegando y hay que ver.
+      const WARM_MS = 6000
+      let warming = null
+      function warmUp(built, map) {
+        if (map === 'boss' || map === 'coliseum' || !renderer.compileAsync) return
+        warming = built
+        const ready = () => {
+          if (warming === built) warming = null
+        }
+        try {
+          renderer.compileAsync(scene, camera).then(ready, ready)
+        } catch (error) {
+          console.warn('sin preparar los shaders del mapa', error)
+          return ready()
+        }
+        setTimeout(ready, WARM_MS)
+      }
+      // La sombra dibuja todo con un solo material, y three.js le rehace el shader
+      // cada vez que pasa de algo suelto a algo repetido (InstancedMesh) o con
+      // huesos: varias veces por cuadro. Con uno para cada tipo no cambia nunca. Lo
+      // que tiene recortes (alphaTest) queda como esta: three.js le hace el suyo.
+      const shadowKinds = {
+        skinned: new THREE.MeshDepthMaterial(),
+        instanced: new THREE.MeshDepthMaterial(),
+        tinted: new THREE.MeshDepthMaterial()
+      }
+      const cutout = (material) =>
+        material.alphaTest > 0 || material.alphaMap || material.alphaToCoverage
+      function sortShadows() {
+        scene.traverse((object) => {
+          if (!object.isMesh || !object.castShadow) return
+          const kind = object.isSkinnedMesh
+            ? shadowKinds.skinned
+            : object.isInstancedMesh
+              ? object.instanceColor
+                ? shadowKinds.tinted
+                : shadowKinds.instanced
+              : null
+          if (!kind || object.customDepthMaterial === kind) return
+          if ([object.material].flat().some(cutout)) return
+          object.customDepthMaterial = kind
+        })
+      }
+      // Lo que llega despues (armas, monstruos, NPC) se acomoda en la proxima vuelta.
+      setInterval(() => {
+        if (world && settings.shadows) sortShadows()
+      }, 2000)
       // Si se sostiene una direccion (tecla, cruceta o joystick): se esta caminando.
       function stepping() {
         const src = screen === 'tour' ? demo : mover
@@ -3246,7 +3314,7 @@
                   rig: loadRig,
                   prop: (id, slot) =>
                     models.has((SKINS[id] && SKINS[id].file) || id + '.glb')
-                      ? handPiece(id, slot)
+                      ? handPiece(id, slot, NPC_SET)
                       : Promise.resolve(null),
                   budget: touchPad ? 'phone' : 'desktop'
                 }
@@ -3272,6 +3340,7 @@
         ember.color.setHex(data.kind === 'boss' ? 0xff6a20 : 0xe0c060)
         // La vitrina se vuelve a armar al salir del mapa.
         sceneName = null
+        warmUp(built, at.map)
         // El giro de la camara en el mapa anterior, alrededor del heroe.
         const lastAz = Math.atan2(
           camera.position.x - controls.target.x,
@@ -3484,7 +3553,8 @@
               opacity,
               depthTest: false,
               depthWrite: false,
-              side: THREE.DoubleSide
+              side: THREE.DoubleSide,
+              forceSinglePass: true
             })
           )
           mesh.renderOrder = 6
@@ -3600,7 +3670,9 @@
             sprite.scale.copy(size)
             continue
           }
-          sprite.getWorldPosition(labelAt)
+          // La posicion del cuadro anterior alcanza: pedir la de ahora rehace las
+          // matrices de todos sus padres, cartel por cartel.
+          labelAt.setFromMatrixPosition(sprite.matrixWorld)
           const k = Math.min(1, Math.max(0.25, labelAt.distanceTo(camera.position) / 32))
           sprite.scale.set(size.x * k, size.y * k, 1)
         }
@@ -4392,7 +4464,8 @@
           opacity: 0.85,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
-          side: THREE.DoubleSide
+          side: THREE.DoubleSide,
+          forceSinglePass: true
         })
         const mesh = new THREE.Mesh(
           new THREE.RingGeometry(0.7, 1.1, 48).rotateX(-Math.PI / 2),
@@ -4422,7 +4495,8 @@
           opacity: 0.9,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
-          side: THREE.DoubleSide
+          side: THREE.DoubleSide,
+          forceSinglePass: true
         })
         // El arco va delante del heroe (+z): centrado en -90 grados antes de
         // acostarlo, que al girar el plano queda hacia +z.
@@ -4792,7 +4866,8 @@
         transparent: true,
         opacity: 0.3,
         depthWrite: false,
-        side: THREE.DoubleSide
+        side: THREE.DoubleSide,
+        forceSinglePass: true
       })
       const reachRing = new THREE.Mesh(new THREE.BufferGeometry(), reachMat)
       reachRing.visible = false
@@ -5510,11 +5585,13 @@
         L,
         settings,
         phone: touchPad,
-        piece,
+        // En la pared van las copias chicas, que son las que ya bajo la gente del
+        // pueblo; en el pedestal, de cerca, las de este equipo.
+        piece: (id, slot, far) => piece(id, slot, far ? NPC_SET : undefined),
         rig: (file) => (npc3d && models.has(file) ? loadRig(file) : Promise.resolve(null)),
         prop: (id, slot) =>
           models.has((SKINS[id] && SKINS[id].file) || id + '.glb')
-            ? handPiece(id, slot)
+            ? handPiece(id, slot, NPC_SET)
             : Promise.resolve(null),
         maps: () => (juego ? juego.MAPS : null)
       })
@@ -5629,7 +5706,7 @@
         // El calado de murallas y casas termina donde mira la camara, aunque la
         // pelea con el Coloso la suba: lo que esta detras del heroe no se cala.
         seeView.y.value = world ? controls.target.y : 1
-        effects.render(dt, screen)
+        if (!worldCovered(now)) effects.render(dt, screen)
         // El globo del monstruo que habla sigue su punto en la pantalla.
         voices.update(t, screen === 'play')
         if (shook) camera.position.sub(shook)
@@ -5763,6 +5840,22 @@
       // Las piedras de viaje en 3D (piedras.js), en el mapa que se ve.
       const waystones = createWaystones()
 
+      // El mapa grande y las tiendas en 3D tapan el mundo entero: mientras tanto no
+      // se lo dibuja, y queda el ultimo cuadro detras. Se espera a que terminen de
+      // aparecer (tiendas.js entra con un fundido de 0,35 s).
+      const COVER_MS = 500
+      let shopCovers = false
+      let coveredAt = 0
+      function worldCovered(now) {
+        if (warming) return true
+        if (screen !== 'play' || !(shopCovers || atlas.isOpen())) {
+          coveredAt = 0
+          return false
+        }
+        if (!coveredAt) coveredAt = now
+        return now - coveredAt > COVER_MS
+      }
+
       // Cada pantalla deja todo como lo encontro: la de la que se sale se apaga
       // entera antes de prender la otra.
       function leaveScreen() {
@@ -5775,6 +5868,7 @@
         waystones.sync(null, null)
         viewShift = 0
         shiftView()
+        shopCovers = false
         camera.updateProjectionMatrix()
         hud.hidden = true
         document.getElementById('places').hidden = true
@@ -6759,7 +6853,8 @@
         logBox.replaceChildren(
           ...logLines.map((entry, i) => {
             const li = document.createElement('li')
-            li.textContent = tr(entry.text)
+            const line = tr(entry.text)
+            li.textContent = touchPad ? touchText(settings.lang, line) : line
             if (i < logLines.length - 2) li.className = 'old'
             return li
           })
@@ -6813,6 +6908,7 @@
           }
         })
         window.runaGame = session
+        session.drawText(termShown)
         // Las voces y los retratos de los NPC (dialogo.js) se piden ya, no en la
         // primera charla.
         dialogue.preload()
@@ -6943,6 +7039,7 @@
         const skillsUp = skillsUi ? skillsUi.sync(st, session) : false
         // Las tiendas en 3D (tiendas.js).
         const shopUp = shops3d ? shops3d.sync(st, session) : false
+        shopCovers = shopUp
         const panel =
           (inventory ? inventory.sync(st, session) : false) ||
           skillsUp ||
@@ -7223,6 +7320,8 @@
         if (on === termShown) return
         termShown = on
         term.hidden = !on
+        // Sin la pantalla de texto a la vista, el juego no la arma en cada paso.
+        if (session) session.drawText(on)
         if (on) {
           // Lo que estaba sostenido no sigue caminando detras de la pantalla.
           mover.held.clear()
@@ -7474,6 +7573,7 @@
       }
 
       function stepGame(dt, st) {
+        if (warming) return
         // Que eje no se movio con el ultimo paso: una pared o un NPC.
         if (mover.last) {
           const now = performance.now()
@@ -7844,6 +7944,12 @@
         if (!room) return 'off'
         return room.id && !room.error ? 'on' : 'error'
       }
+      // El ancho se pregunta al girar o agrandar la ventana, no en cada cuadro:
+      // leerlo obliga al navegador a acomodar la pagina en medio del dibujo.
+      let narrow = innerWidth < 480
+      addEventListener('resize', () => {
+        narrow = innerWidth < 480
+      })
       function netLine(room) {
         if ((roomJoining && publicLike(roomJoining)) || (lobby && !lobby.decided))
           return L('Finding a public room...', 'Buscando sala publica...')
@@ -7855,7 +7961,7 @@
         const count = room.players.length + 1
         const on = L('ONLINE', 'EN LINEA')
         // En un telefono parado la etiqueta corta, para que el conteo no baje.
-        const pub = innerWidth < 480 ? L('Public', 'Publica') : L('Public room', 'Sala publica')
+        const pub = narrow ? L('Public', 'Publica') : L('Public room', 'Sala publica')
         if (room.public) return `${on} · ${pub} ${room.public} · ${count}/${publicCap()}`
         const who = count === 1 ? L('player', 'jugador') : L('players', 'jugadores')
         return `${on} · ${L('Room', 'Sala')} ${room.code} · ${count} ${who}`

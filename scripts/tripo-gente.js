@@ -279,6 +279,21 @@ function gripOf(object, slot, hold) {
 
 // --- Los NPC ---------------------------------------------------------------------
 
+// El grupo de un NPC. Quieto (`still`), three.js no vuelve a recorrer sus huesos
+// en cada cuadro: apagar matrixAutoUpdate no alcanza, porque el mapa que lo
+// contiene se rehace igual y arrastra a todos los de adentro. Quien lo mueva
+// tiene que sacarle `still` antes (settle y greet).
+class StillGroup extends THREE.Group {
+  constructor() {
+    super()
+    this.still = false
+  }
+
+  updateMatrixWorld(force) {
+    if (!this.still) super.updateMatrixWorld(force)
+  }
+}
+
 /**
  * Los NPC de un mapa en 3D. `entries` son los de tripo-mundo.js: { npc, home
  * (Vector3 del centro de su celda), tag (el cartel del nombre), sprite, body,
@@ -328,7 +343,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     object.position.x -= mid.x
     object.position.z -= mid.z
     object.position.y -= placed.min.y
-    const root = new THREE.Group()
+    const root = new StillGroup()
     // Para encontrarlo desde la consola: scene.getObjectByName('npc:alma').
     root.name = 'npc:' + npc.id
     root.add(object)
@@ -464,6 +479,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
   // Quieto en su pose (fuera del presupuesto): three.js deja de rehacer en cada
   // cuadro las matrices de sus huesos y de lo que lleva, que siguen valiendo.
   function settle(rig, still) {
+    rig.root.still = false
     if (still) {
       holdUp(rig)
       rig.root.updateMatrixWorld(true)
@@ -471,6 +487,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     rig.root.traverse((node) => {
       node.matrixAutoUpdate = !still
     })
+    rig.root.still = still
   }
 
   entries.forEach((entry, index) => {
@@ -584,8 +601,10 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
       rig.root.position.copy(entry.home)
       // Quieto, sus matrices no se rehacen solas.
       if (!rig.active) {
+        rig.root.still = false
         rig.root.updateMatrix()
         rig.root.updateMatrixWorld(true)
+        rig.root.still = true
       }
       entry.tag.position.x = entry.home.x
       entry.tag.position.z = entry.home.z
