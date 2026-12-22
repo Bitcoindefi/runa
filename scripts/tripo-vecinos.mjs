@@ -1,10 +1,10 @@
 // La vida de los NPC en la pagina 3D (tripo-heroe.html): como se ve cada uno,
 // por donde camina alrededor de su celda y a cuales se anima en cada cuadro.
 //
-//  - Todos son el heroe de Tripo con esqueleto (heroe-anim.glb), con otro color de ropa y a la
-//    medida de su oficio y su reino (lookOf): en NOX elfos, elfos oscuros y
-//    druidas en violeta y plata; el rey en oro, mas alto y con corona. Llevan
-//    un arma o un baculo cuando tiene sentido.
+//  - Todos comparten el esqueleto del heroe de Tripo (heroe-anim.glb), con su
+//    propia cara, pelo, ropa y medida (lookOf): en NOX elfos de luna y elfos
+//    oscuros en violeta y plata; el rey en oro, mas alto y con corona. Llevan un
+//    arma o un baculo cuando tiene sentido.
 //  - El juego (lib/) deja a cada NPC en su celda: ahi se le habla. El paseo es
 //    solo de la pagina y nunca se aleja mas de su radio (roam, como mucho
 //    RADIUS): ida y vuelta entre su celda y 2 o 3 puntos caminables cercanos,
@@ -84,114 +84,637 @@ export function seeded(seed) {
 
 // --- Como se ve cada uno ---------------------------------------------------------
 
-// `tint` es el color de la ropa (la cara y las manos quedan como estan) y `mix`
-// cuanto pesa; `cap` el de la gorra del heroe, que asi pasa a ser un yelmo, una
-// capucha o un gorro (sin `cap`, la ropa mas oscura); `height` en metros (el
-// heroe mide 2,1); `slim` angosta a los elfos; `weapon` va en la mano del arma
-// y `shield` en el antebrazo, con los GLB de assets/tripo (en el telefono, una
-// version hecha de cajas); `hold` como se lleva el arma ('up' parada, 'rest' al
-// costado, 'bow' el arco); `staff` es un baculo hecho a mano con la gema de ese
-// color; `crown` una corona de oro; `roam` cuanto se aleja de su celda, en
-// metros. La ropa del heroe es naranja: nadie de la ciudad se le parece.
+// Todos comparten el cuerpo del heroe, y ninguno se le parece: cambia la piel, el
+// pelo, lo que llevan en la cabeza y encima, y el color de cada prenda. Quien
+// tiene retrato en el dialogo (assets/retratos-npc) se viste como en el.
+//
+//  - `skin`, `tunic`, `sleeve`, `pad` (la hombrera), `legs`, `boots` y `belt`
+//    son los colores del cuerpo. `steel` hace de metal las hombreras ('pads') o
+//    tambien la tunica ('all').
+//  - `hair` { cut, color }, `beard`, `brow` (las cejas; `stern` las frunce),
+//    `hat` { kind, ... }, `ears` (las de NOX) y `wear` [{ kind, ... }] se cosen
+//    en ropa.js: ahi estan los moldes.
+//  - `height` en metros (el heroe mide 2,1); `slim` angosta o ensancha; `weapon`
+//    va en la mano del arma y `shield` en el antebrazo, con los GLB de
+//    assets/tripo (en el telefono, una version hecha de cajas); `hold` como se
+//    lleva el arma ('up' parada, 'rest' al costado, 'bow' el arco); `staff` es un
+//    baculo hecho a mano con la gema de ese color; `roam` cuanto se aleja de su
+//    celda, en metros.
+export const SKINS = {
+  fair: 0xf3cfb0,
+  rosy: 0xeeb99a,
+  tan: 0xd9a274,
+  olive: 0xbf8a5c,
+  brown: 0x935e3c,
+  dark: 0x65402a,
+  // NOX: elfos palidos y elfos oscuros.
+  moon: 0xdcd0ea,
+  dusk: 0x7f7c9c
+}
+export const HAIRS = {
+  black: 0x1f1a1c,
+  umber: 0x3b2519,
+  brown: 0x5f3b22,
+  chestnut: 0x7c4526,
+  red: 0xa23a1c,
+  blond: 0xd9a94e,
+  grey: 0x9a9a9c,
+  white: 0xe6e3dc,
+  silver: 0xcfd0e2
+}
+const STEEL = 0xb4bac4
+const GOLD = 0xe0b34a
+const LEATHER = 0x6e4527
+const BARK = 0x3f2b1e
+const LINEN = 0xe8dfca
+
+// Los oficios de RUNA, para quien no tiene nada propio.
 const CITY = {
   guard: {
-    tint: 0x4f6ea8,
-    mix: 0.8,
-    cap: 0xa8b0bc,
+    tunic: 0x8c2f2b,
+    sleeve: 0x5a5f69,
+    pad: STEEL,
+    legs: 0x4b4744,
+    boots: BARK,
+    belt: 0x4a2f1c,
+    steel: 'pads',
+    stern: true,
     height: 1.98,
     weapon: 'spear',
     hold: 'up',
-    roam: 1.5
+    roam: 1.5,
+    hat: { kind: 'kettle', color: STEEL },
+    wear: [{ kind: 'tabard', color: 0x9c332d, trim: GOLD }]
   },
   smith: {
-    tint: 0x5a4234,
-    mix: 0.78,
-    cap: 0x2e2622,
+    tunic: 0x6b6250,
+    sleeve: 0x8a7f69,
+    pad: 0x8a7f69,
+    legs: 0x4a4038,
+    boots: 0x2e2622,
+    belt: BARK,
     height: 1.92,
     weapon: 'warhammer',
     hold: 'rest',
-    roam: 2
+    roam: 2,
+    wear: [{ kind: 'apron', color: LEATHER, low: 0.48 }]
   },
   armorer: {
-    tint: 0x8a8e98,
-    mix: 0.78,
-    cap: 0x5c6068,
+    tunic: 0x59616c,
+    sleeve: 0x7a4a3a,
+    pad: STEEL,
+    legs: 0x4c4240,
+    boots: BARK,
+    belt: LEATHER,
+    steel: 'pads',
     height: 1.86,
     weapon: 'sword',
     shield: true,
     hold: 'rest'
   },
-  priest: { tint: 0xf4eedc, mix: 0.82, cap: 0xf8f0d8, height: 1.84, staff: 0xffe08a },
-  alchemist: { tint: 0x4f8f5c, mix: 0.78, cap: 0x6a3f86, height: 1.8 },
-  tavern: { tint: 0x8e3a30, mix: 0.76, cap: 0xece4d4, height: 1.82 },
-  resident: { tint: 0x8f8a6a, mix: 0.74, height: 1.8 },
-  villager: { tint: 0x8f8a6a, mix: 0.74, height: 1.8 },
-  // El rey: oro y terciopelo rojo bajo la corona. Da un par de pasos frente al
-  // trono y nada mas.
+  priest: {
+    tunic: 0xf1ead8,
+    sleeve: 0xf4eee0,
+    pad: 0xf4eee0,
+    legs: LINEN,
+    boots: 0x9a7a54,
+    belt: GOLD,
+    height: 1.84,
+    staff: 0xffe08a,
+    wear: [{ kind: 'skirt', color: 0xf1ead8, trim: GOLD, low: 0.12 }]
+  },
+  alchemist: {
+    tunic: 0x3f6f4c,
+    sleeve: 0x57855c,
+    pad: 0x2f5a3c,
+    legs: 0x3a4438,
+    boots: BARK,
+    belt: LEATHER,
+    height: 1.8,
+    wear: [
+      { kind: 'skirt', color: 0x3f6f4c, trim: 0x2c4c36, low: 0.2 },
+      { kind: 'vials', color: LEATHER, gem: 0x74e06a }
+    ]
+  },
+  tavern: {
+    tunic: 0x8a5a34,
+    sleeve: LINEN,
+    pad: LINEN,
+    legs: 0x4e3c30,
+    boots: BARK,
+    belt: BARK,
+    height: 1.82,
+    wear: [{ kind: 'apron', color: LINEN, low: 0.52, bib: false }]
+  },
+  resident: { height: 1.8 },
+  villager: { height: 1.8 },
+  // El rey da un par de pasos frente al trono y nada mas.
   king: {
-    tint: 0xe2b84a,
-    mix: 0.8,
-    cap: 0x8a1e22,
+    tunic: GOLD,
+    sleeve: 0x9c2a2c,
+    pad: 0x8a1e22,
+    legs: 0x6e1a1e,
+    boots: 0x4a2a1c,
+    belt: 0xf0cf74,
     height: 2.3,
     staff: 0xe23a3a,
     scepter: true,
     crown: true,
-    roam: 1.2
+    roam: 1.2,
+    hat: { kind: 'crown', color: GOLD, gem: 0xe23a3a },
+    wear: [
+      { kind: 'skirt', color: GOLD, trim: 0x8a1e22, low: 0.16 },
+      { kind: 'cape', color: 0x9c2126, trim: 0xf0e8da, low: 0.08 },
+      { kind: 'fur', color: 0xf2ece0 }
+    ]
   }
 }
-// NOX: elfos oscuros armados con yelmos de plata, una elfa de plata en el
-// mercado y druidas de violeta con baculos de gema. Mas altos y mas delgados
-// que la gente de RUNA.
+// NOX: elfos de luna y elfos oscuros, en violeta y plata, mas altos y mas
+// delgados que la gente de RUNA.
 const NOX = {
   guard: {
-    tint: 0x4a3c82,
-    mix: 0.84,
-    cap: 0xc4c8dc,
+    skin: SKINS.dusk,
+    tunic: 0x3d3268,
+    sleeve: 0x2c2748,
+    pad: 0xc4c8dc,
+    legs: 0x2c2748,
+    boots: 0x1f1b30,
+    belt: 0x8d8fb0,
+    steel: 'pads',
+    stern: true,
     height: 2.02,
     weapon: 'spear',
     hold: 'up',
-    roam: 1.5
+    roam: 1.5,
+    hair: { cut: 'long', color: HAIRS.silver },
+    hat: { kind: 'helm', color: 0xb9bdd6, trim: 0x8a4fd8 },
+    wear: [
+      { kind: 'plates', color: 0x5a4694, trim: 0xc4c8dc },
+      { kind: 'cape', color: 0x4a3484, trim: 0x2a2146, low: 0.4 }
+    ]
   },
   smith: {
-    tint: 0x3c3454,
-    mix: 0.82,
-    cap: 0xb0b4c8,
+    skin: SKINS.dusk,
+    hair: { cut: 'long', color: HAIRS.silver },
+    stern: true,
+    tunic: 0x4b3a78,
+    sleeve: 0x35304c,
+    pad: 0x6a4fa8,
+    legs: 0x2e2a40,
+    boots: 0x211d30,
+    belt: 0x8d8fb0,
+    steel: 'all',
     height: 1.96,
     weapon: 'warhammer',
     hold: 'rest',
-    roam: 2
+    roam: 2,
+    wear: [{ kind: 'plates', color: 0x6a4fa8, trim: 0xb9bdd6 }]
   },
   armorer: {
-    tint: 0x7670a6,
-    mix: 0.82,
-    cap: 0xd0d4e4,
+    skin: SKINS.dusk,
+    hair: { cut: 'bob', color: HAIRS.silver },
+    tunic: 0x7a4bb8,
+    sleeve: 0x3a3356,
+    pad: 0x8a5ac8,
+    legs: 0x352f50,
+    boots: 0x221e34,
+    belt: 0xb9bdd6,
+    steel: 'all',
     height: 1.94,
     weapon: 'sword',
     shield: true,
-    hold: 'rest'
+    hold: 'rest',
+    wear: [
+      { kind: 'cuirass', color: 0x7a4bb8, trim: 0xc8cbe0 },
+      { kind: 'plates', color: 0x7a4bb8, trim: 0xc8cbe0 },
+      { kind: 'collar', color: 0x3f3568 }
+    ]
   },
-  tavern: { tint: 0xc8c8e4, mix: 0.8, cap: 0x5a3c8a, height: 1.92 },
-  alchemist: { tint: 0x5a4a94, mix: 0.82, cap: 0x2c2848, height: 1.9, staff: 0x9a7aff },
-  priest: { tint: 0xcac0f2, mix: 0.84, cap: 0xeceaf8, height: 1.98, staff: 0xc8a8ff }
+  tavern: {
+    skin: SKINS.moon,
+    hair: { cut: 'long', color: HAIRS.silver },
+    tunic: 0x5c3a92,
+    sleeve: 0x8a86ac,
+    pad: 0x4d2f80,
+    legs: 0x3a3158,
+    boots: 0x261f3a,
+    belt: 0xc4c8dc,
+    height: 1.92,
+    hat: { kind: 'hood', color: 0x5a3594, trim: 0xb8bad4 },
+    wear: [
+      { kind: 'skirt', color: 0x5c3a92, trim: 0xb8bad4, low: 0.22 },
+      { kind: 'satchel', color: 0x2f2744, strap: 0x8d8fb0 }
+    ]
+  },
+  alchemist: {
+    skin: SKINS.moon,
+    hair: { cut: 'braids', color: HAIRS.silver },
+    tunic: 0x54408c,
+    sleeve: 0x6d5aa6,
+    pad: 0x43327a,
+    legs: 0x352c56,
+    boots: 0x241e38,
+    belt: 0x8d8fb0,
+    height: 1.9,
+    staff: 0x9a7aff,
+    hat: { kind: 'hood', color: 0x4a3480, trim: 0x7a66b8 },
+    wear: [
+      { kind: 'skirt', color: 0x54408c, trim: 0x7a66b8, low: 0.14 },
+      { kind: 'vials', color: 0x2f2744, gem: 0x78e0ff }
+    ]
+  },
+  priest: {
+    skin: SKINS.moon,
+    hair: { cut: 'long', color: HAIRS.white },
+    tunic: 0xb9acea,
+    sleeve: 0xd6cdf4,
+    pad: 0x8f7ed0,
+    legs: 0xa89cd8,
+    boots: 0x6a5ca0,
+    belt: 0xe4e2f4,
+    height: 1.98,
+    staff: 0xc8a8ff,
+    hat: { kind: 'circlet', color: 0xc8cbe0, gem: 0x9ad8ff },
+    wear: [
+      { kind: 'skirt', color: 0xb9acea, trim: 0xe9e6fa, low: 0.08 },
+      { kind: 'cape', color: 0x7a68c4, trim: 0xd6cdf4, low: 0.2 }
+    ]
+  }
 }
 // La pradera: Eira, la guardabosques, de verde con capucha y el arco largo.
 const FIELD = {
   resident: {
-    tint: 0x4f7f3e,
-    mix: 0.8,
-    cap: 0x2f4a26,
+    skin: SKINS.tan,
+    hair: { cut: 'braids', color: HAIRS.chestnut },
+    tunic: 0x4f7a3c,
+    sleeve: 0x8a7a54,
+    pad: 0x3a5a2c,
+    legs: 0x5a4a34,
+    boots: BARK,
+    belt: LEATHER,
     height: 1.86,
     weapon: 'longbow',
     hold: 'bow',
-    roam: 2
+    roam: 2,
+    hat: { kind: 'hood', color: 0x3f6a34, trim: 0x2f4a26 },
+    wear: [
+      { kind: 'cape', color: 0x3f6a34, trim: 0x2f4a26, low: 0.6 },
+      { kind: 'quiver', color: LEATHER, feather: 0xe8e2d0 }
+    ]
   }
 }
-// Los que tienen algo propio en su reino. Cedric es caballero: espada, escudo y
-// yelmo de acero.
+
+// Los que tienen nombre: su cara y su ropa.
 const BY_ID = {
-  cedric: { weapon: 'sword', shield: true, hold: 'rest', tint: 0x7d8cb0, cap: 0xb8bcc4 }
+  roan: { skin: SKINS.tan, hair: { cut: 'crop', color: HAIRS.umber } },
+  // Caballero: sin yelmo, de placas, con la capa azul de la corona.
+  cedric: {
+    skin: SKINS.fair,
+    hair: { cut: 'short', color: HAIRS.brown },
+    tunic: 0x9aa2b0,
+    sleeve: 0x6c7484,
+    legs: 0x59616e,
+    boots: 0x4a505a,
+    belt: LEATHER,
+    steel: 'all',
+    weapon: 'sword',
+    shield: true,
+    hold: 'rest',
+    hat: null,
+    wear: [
+      { kind: 'cuirass', color: STEEL, trim: 0x3f63a8 },
+      { kind: 'plates', color: STEEL, trim: 0x8a919e },
+      { kind: 'cape', color: 0x3a62b4, trim: 0x2a4a8c, low: 0.3 }
+    ]
+  },
+  alma: {
+    skin: SKINS.rosy,
+    hair: { cut: 'bun', color: HAIRS.grey },
+    hat: { kind: 'hood', color: 0xf4efe2, trim: 0xe2cf9c }
+  },
+  brom: {
+    skin: SKINS.tan,
+    hair: { cut: 'crop', color: HAIRS.black },
+    beard: 'full',
+    stern: true,
+    slim: 1.12
+  },
+  sira: {
+    skin: SKINS.brown,
+    hair: { cut: 'tail', color: HAIRS.black },
+    hat: { kind: 'scarf', color: 0xb8482e, trim: 0x8a3220 },
+    tunic: 0xa8894e,
+    sleeve: 0xc4a868,
+    pad: 0xc4a868,
+    height: 1.76,
+    slim: 0.94
+  },
+  bruno: {
+    skin: SKINS.rosy,
+    hair: { cut: 'slick', color: HAIRS.umber },
+    beard: 'moustache',
+    slim: 1.14,
+    wear: [
+      { kind: 'belly', color: 0x8a5a34 },
+      { kind: 'apron', color: LINEN, low: 0.52, bib: false }
+    ]
+  },
+  mara: {
+    skin: SKINS.rosy,
+    hair: { cut: 'bun', color: HAIRS.red },
+    tunic: 0xd8a24a,
+    legs: 0xb07a34,
+    height: 1.74,
+    slim: 0.98,
+    hat: { kind: 'baker', color: 0xf6f1e6 },
+    wear: [
+      { kind: 'skirt', color: 0xc98d3c, trim: 0xe8c47a, low: 0.24 },
+      { kind: 'apron', color: 0xf4eee0, low: 0.4, over: true }
+    ]
+  },
+  iris: {
+    skin: SKINS.fair,
+    hair: { cut: 'long', color: HAIRS.black },
+    hat: { kind: 'hood', color: 0x2f5f42, trim: 0x244a34 },
+    slim: 0.94
+  },
+  vera: {
+    skin: SKINS.rosy,
+    hair: { cut: 'braids', color: HAIRS.red },
+    stern: true,
+    wear: [
+      { kind: 'fur', color: 0x5a4636 },
+      { kind: 'skirt', color: 0x59616c, trim: LEATHER, low: 0.5, flare: 0.8 }
+    ]
+  },
+  lina: {
+    skin: SKINS.fair,
+    hair: { cut: 'long', color: HAIRS.chestnut },
+    tunic: 0x6f9a58,
+    sleeve: LINEN,
+    pad: LINEN,
+    legs: 0x55784a,
+    belt: LEATHER,
+    height: 1.74,
+    slim: 0.92,
+    wear: [{ kind: 'skirt', color: 0x6f9a58, trim: 0xc8d8a0, low: 0.18 }]
+  },
+  nora: {
+    skin: SKINS.olive,
+    hair: { cut: 'braids', color: HAIRS.umber },
+    tunic: 0x5c7a4a,
+    sleeve: 0xb8a078,
+    pad: 0x4a6440,
+    legs: 0x6a5238,
+    slim: 0.94,
+    hat: { kind: 'brim', color: 0x6a4a30, trim: 0xa8523a },
+    wear: [{ kind: 'pack', color: 0x7a5230, roll: 0x9a5a44 }]
+  },
+  teo: {
+    skin: SKINS.brown,
+    hair: { cut: 'crop', color: HAIRS.black },
+    beard: 'goatee',
+    tunic: 0x9ab06a,
+    sleeve: 0xd8caa0,
+    pad: 0xd8caa0,
+    legs: 0x4f6a44,
+    hat: { kind: 'brim', color: 0xdcb866, trim: 0x5a8a4a, wide: 0.98 },
+    wear: [{ kind: 'apron', color: 0x4f6a44, low: 0.5 }]
+  },
+  elian: {
+    skin: SKINS.fair,
+    hair: { cut: 'bob', color: HAIRS.blond },
+    tunic: 0x6e4424,
+    sleeve: 0xf0e6cc,
+    pad: 0x8a5a2c,
+    legs: 0xd8c8a0,
+    belt: GOLD,
+    height: 1.86,
+    slim: 0.96,
+    hat: { kind: 'tricorne', color: 0x4a2f22, trim: GOLD, feather: 0xf6f2ea },
+    wear: [
+      { kind: 'collar', color: 0x8a5a2c },
+      { kind: 'cape', color: 0x8a2f2a, trim: 0x6a2420, low: 0.72, clasp: GOLD }
+    ]
+  },
+  gael: {
+    skin: SKINS.olive,
+    hair: { cut: 'short', color: HAIRS.brown },
+    beard: 'goatee',
+    tunic: 0x3f8088,
+    sleeve: 0xe0d4b4,
+    pad: 0x2f646c,
+    legs: 0x54483c,
+    hat: { kind: 'beret', color: 0x2f646c, trim: 0x244c54 },
+    wear: [
+      { kind: 'satchel', color: 0x8a5a34, strap: 0x5a3820 },
+      { kind: 'scrolls', color: 0xf0e4c4, seal: 0xb03a30 }
+    ]
+  },
+  ines: {
+    skin: SKINS.dark,
+    hair: { cut: 'curls', color: HAIRS.black },
+    tunic: 0x7a9a4e,
+    sleeve: 0xc8b8dc,
+    pad: 0xc8b8dc,
+    legs: 0x5f7a44,
+    height: 1.77,
+    slim: 0.95,
+    wear: [
+      { kind: 'skirt', color: 0x8a6fae, trim: 0x7a9a4e, low: 0.2 },
+      { kind: 'satchel', color: 0x9a7a44, strap: 0x6a5230 }
+    ]
+  },
+  // El farolero lleva la vara con la que enciende los faroles.
+  tadeo: {
+    skin: SKINS.rosy,
+    hair: { cut: 'short', color: HAIRS.grey },
+    beard: 'moustache',
+    tunic: 0x4a4658,
+    sleeve: 0x5c586c,
+    pad: 0x3c3848,
+    legs: 0x3a3642,
+    belt: GOLD,
+    height: 1.84,
+    slim: 0.94,
+    staff: 0xffc04a,
+    hat: { kind: 'stack', color: 0x2e2a36, trim: 0xd8a03c },
+    wear: [{ kind: 'collar', color: 0xd8a03c }]
+  },
+  olmo: {
+    skin: SKINS.fair,
+    hair: { cut: 'bald', color: HAIRS.white },
+    beard: 'long',
+    tunic: 0x4a7a86,
+    sleeve: 0x5f929e,
+    pad: 0x3c6670,
+    legs: 0x3c6670,
+    belt: 0xc8b070,
+    height: 1.74,
+    wear: [
+      { kind: 'skirt', color: 0x4a7a86, trim: 0xc8b070, low: 0.12 },
+      { kind: 'scrolls', color: 0xf0e4c4, seal: 0x9a2f2a }
+    ]
+  },
+  aldren: {
+    skin: SKINS.rosy,
+    hair: { cut: 'short', color: HAIRS.grey },
+    beard: 'full',
+    stern: true
+  },
+  // El jardinero de hongos anda de verde azulado entre tanto violeta.
+  'nox-mycologist': {
+    hair: { cut: 'short', color: HAIRS.silver },
+    tunic: 0x2f6a74,
+    sleeve: 0x4a8a90,
+    pad: 0x245660,
+    legs: 0x2a3a50,
+    hat: { kind: 'brim', color: 0x5a4a9a, trim: 0x78e0ff, wide: 0.94, high: 2.2 },
+    wear: [
+      { kind: 'skirt', color: 0x2f6a74, trim: 0x78c8d0, low: 0.3 },
+      { kind: 'satchel', color: 0x3a3158, strap: 0x5a4a8a }
+    ]
+  },
+  // Los del Capitulo Cero tienen modelo propio (npc-*.glb): asi se ven si en esta
+  // copia no esta, parecidos a el.
+  hermitana: {
+    skin: SKINS.fair,
+    hair: { cut: 'long', color: HAIRS.white },
+    hat: { kind: 'hood', color: 0xece8de, trim: 0xb8b2a4 },
+    staff: 0x7ab8ff
+  },
+  peregrino: {
+    skin: SKINS.tan,
+    hair: { cut: 'messy', color: HAIRS.brown },
+    beard: 'goatee',
+    hat: { kind: 'brim', color: 0x6a5638, trim: 0x3e3020 },
+    tunic: 0x7a6a4c,
+    wear: [
+      { kind: 'skirt', color: 0x7a6a4c, trim: 0x54462f, low: 0.3 },
+      { kind: 'pack', color: 0x5e4228, roll: 0x8a7a5c }
+    ]
+  },
+  pescadora: {
+    skin: SKINS.rosy,
+    hair: { cut: 'braids', color: HAIRS.blond },
+    tunic: 0x3f6a8a,
+    sleeve: 0x3f6a8a,
+    wear: [{ kind: 'fur', color: 0xd8d2c4 }]
+  },
+  nabu: {
+    skin: SKINS.brown,
+    hair: { cut: 'bald', color: HAIRS.black },
+    hat: null,
+    wear: [
+      { kind: 'skirt', color: 0xe6dcc0, trim: 0xb08a4a, low: 0.1 },
+      { kind: 'scrolls', color: 0xb88a5c, seal: 0x7a5232 }
+    ]
+  },
+  enhedu: {
+    skin: SKINS.olive,
+    hair: { cut: 'long', color: HAIRS.black },
+    hat: { kind: 'circlet', color: GOLD, gem: 0x3f7ad0 },
+    tunic: 0x2f5a9a,
+    sleeve: 0x4a7ab8,
+    wear: [
+      { kind: 'skirt', color: 0x2f5a9a, trim: GOLD, low: 0.08 },
+      { kind: 'collar', color: GOLD }
+    ]
+  },
+  tabni: {
+    skin: SKINS.brown,
+    hair: { cut: 'bun', color: HAIRS.black },
+    tunic: 0x8a5a34,
+    hat: null,
+    weapon: 'warhammer',
+    staff: null,
+    wear: [{ kind: 'apron', color: LEATHER, low: 0.4 }]
+  }
 }
-// Los vecinos llevan el color de su ropa en la terminal, apagado.
+
+// Los aventureros: cinco oficios de armas. La cara, el pelo y el color de la tela
+// salen de quien sea (la semilla): dos lanceros no son el mismo.
+export const CLASSES = {
+  sword: {
+    tunic: 0x7a8494,
+    sleeve: 0x6a5a48,
+    pad: STEEL,
+    legs: 0x4e463e,
+    steel: 'all',
+    height: 1.94,
+    weapon: 'sword',
+    shield: true,
+    hold: 'rest',
+    hat: { kind: 'cap', color: STEEL, trim: 0x8a919e },
+    wear: [
+      { kind: 'cuirass', color: STEEL, trim: 0x8a919e },
+      { kind: 'cape', cloth: true, low: 0.5 }
+    ]
+  },
+  spear: {
+    cloth: 'tunic',
+    sleeve: 0x8a7a5c,
+    pad: 0x9a6a3c,
+    legs: 0x5a4a38,
+    height: 1.92,
+    weapon: 'spear',
+    hold: 'up',
+    hat: { kind: 'kettle', color: 0x9aa0aa },
+    wear: [
+      { kind: 'tabard', cloth: true, trim: GOLD },
+      { kind: 'pack', color: 0x6e4a2c, roll: 0x8a7a5c }
+    ]
+  },
+  bow: {
+    tunic: 0x6a5a3c,
+    sleeve: 0x9a8a62,
+    pad: 0x4e4028,
+    legs: 0x54462f,
+    height: 1.86,
+    slim: 0.95,
+    weapon: 'longbow',
+    hold: 'bow',
+    hat: { kind: 'hood', cloth: true },
+    wear: [
+      { kind: 'cape', cloth: true, low: 0.62 },
+      { kind: 'quiver', color: LEATHER, feather: 0xe8e2d0 }
+    ]
+  },
+  staff: {
+    cloth: 'tunic',
+    sleeve: 0xb8a878,
+    pad: 0x5a4a7a,
+    legs: 0x3e3a4a,
+    height: 1.86,
+    slim: 0.95,
+    staff: 0x7ad0ff,
+    wear: [
+      { kind: 'skirt', cloth: true, trim: GOLD, low: 0.16 },
+      { kind: 'collar', color: GOLD },
+      { kind: 'vials', color: LEATHER, gem: 0x7ad0ff }
+    ]
+  },
+  hammer: {
+    tunic: 0x5e4a38,
+    sleeve: 0x8a7860,
+    pad: 0x7a828e,
+    legs: 0x463a30,
+    steel: 'pads',
+    stern: true,
+    height: 2.02,
+    slim: 1.12,
+    weapon: 'warhammer',
+    hold: 'rest',
+    wear: [
+      { kind: 'fur', color: 0x6a523c },
+      { kind: 'plates', color: 0x7a828e },
+      { kind: 'tabard', cloth: true, low: 0.5 }
+    ]
+  }
+}
+const CLOTHS = [0x9c332d, 0x2f5f94, 0x3f7a4a, 0xb8862e, 0x7a3f86, 0x2f7a7a, 0xa8522e, 0x5a5f6c]
+
+// Los vecinos sin nada propio llevan el color de su ropa en la terminal, apagado.
 const COLORS = {
   red: 0xa0584a,
   green: 0x6a8f58,
@@ -204,7 +727,7 @@ const COLORS = {
 }
 const KINGDOMS = { nox: NOX, field: FIELD }
 
-// Un color mas oscuro, para la gorra de quien no trae una propia.
+// Un color mas oscuro, para el pantalon y las hombreras de quien no trae los suyos.
 export function darker(color, k = 0.55) {
   const r = Math.round(((color >> 16) & 255) * k)
   const g = Math.round(((color >> 8) & 255) * k)
@@ -212,22 +735,66 @@ export function darker(color, k = 0.55) {
   return (r << 16) | (g << 8) | b
 }
 
+const pick = (list, r) => list[Math.min(list.length - 1, Math.floor(r * list.length))]
+
+// La cara de quien no tiene una propia, fija para siempre por su nombre.
+function faceOf(rand, elf) {
+  const skin = elf
+    ? pick([SKINS.moon, SKINS.dusk], rand())
+    : pick([SKINS.fair, SKINS.rosy, SKINS.tan, SKINS.olive, SKINS.brown, SKINS.dark], rand())
+  const pale = skin === SKINS.fair || skin === SKINS.rosy
+  const colors = elf
+    ? [HAIRS.silver, HAIRS.white, HAIRS.black]
+    : pale
+      ? [HAIRS.brown, HAIRS.chestnut, HAIRS.red, HAIRS.blond, HAIRS.umber, HAIRS.grey]
+      : [HAIRS.black, HAIRS.umber, HAIRS.brown, HAIRS.black]
+  const cut = pick(
+    ['short', 'crop', 'slick', 'messy', 'curls', 'bob', 'long', 'bun', 'tail', 'braids'],
+    rand()
+  )
+  const plain = ['short', 'crop', 'slick', 'messy', 'curls'].includes(cut)
+  const beard =
+    plain && !elf && rand() < 0.55 ? pick(['full', 'goatee', 'moustache', 'long'], rand()) : null
+  return { skin, hair: { cut, color: pick(colors, rand()) }, beard }
+}
+
 /**
- * Como se ve un NPC del mapa `mapId`: { tint, mix, cap, height, slim, weapon,
- * shield, hold, staff, scepter, crown, roam, seed }. Siempre devuelve algo: un
- * tipo sin nada propio es un vecino.
+ * Como se ve un NPC del mapa `mapId`: los colores del cuerpo (skin, tunic,
+ * sleeve, pad, legs, boots, belt, steel), hair, brow, beard, hat, ears y wear
+ * (ropa.js), y height, slim, weapon, shield, hold, staff, scepter, crown, roam,
+ * seed. Siempre devuelve algo: un tipo sin nada propio es un vecino. Un
+ * aventurero trae `kind: 'adventurer'` y `craft`, una de CLASSES.
  */
 export function lookOf(mapId, npc) {
   const kingdom = KINGDOMS[mapId] || CITY
   const kind = npc.kind || 'villager'
-  const base = kingdom[kind] || CITY[kind] || CITY.villager
-  const seed = hashText((mapId || '') + ':' + (npc.id || npc.name || kind))
+  const craft = kind === 'adventurer' ? CLASSES[npc.craft] || CLASSES.sword : null
+  const base = craft || kingdom[kind] || CITY[kind] || CITY.villager
+  // El aventurero es el mismo en cualquier mapa.
+  const seed = hashText((craft ? 'party' : mapId || '') + ':' + (npc.id || npc.name || kind))
+  const elf = craft ? !!npc.elf : mapId === 'nox'
+  const rand = seeded(hashText('face:' + (npc.id || npc.name || kind)))
+  const face = faceOf(rand, elf)
+  const own = BY_ID[npc.id] || {}
+  const plain = COLORS[npc.color] || 0x8f8a6a
   const look = {
-    tint: null,
-    mix: 0,
-    cap: null,
+    skin: face.skin,
+    hair: face.hair,
+    beard: base.hair || own.hair || base.hat ? null : face.beard,
+    brow: null,
+    stern: false,
+    hat: null,
+    ears: elf,
+    tunic: plain,
+    sleeve: LINEN,
+    pad: LINEN,
+    legs: null,
+    boots: BARK,
+    belt: LEATHER,
+    steel: null,
+    wear: [],
     height: 1.8,
-    slim: mapId === 'nox' ? 0.9 : 1,
+    slim: elf ? 0.9 : 1,
     weapon: null,
     shield: false,
     hold: 'rest',
@@ -236,15 +803,25 @@ export function lookOf(mapId, npc) {
     crown: false,
     roam: RADIUS,
     ...base,
-    ...(BY_ID[npc.id] || {}),
+    ...own,
     seed
   }
-  // Un vecino lleva el color de su ropa en la terminal.
-  if ((kind === 'villager' || kind === 'resident') && mapId !== 'field' && COLORS[npc.color]) {
-    look.tint = COLORS[npc.color]
-    look.cap = null
+  if (craft) {
+    // La tela de su color: la capa, la capucha o la tunica.
+    const cloth = npc.cloth || pick(CLOTHS, rand())
+    const dress = (piece) => {
+      if (!piece || !piece.cloth) return piece
+      const { cloth: _, ...rest } = piece
+      return { ...rest, color: cloth, trim: rest.trim || darker(cloth, 0.7) }
+    }
+    if (look.cloth) look[look.cloth] = cloth
+    delete look.cloth
+    look.hat = dress(look.hat)
+    look.wear = look.wear.map(dress)
+    look.beard = face.beard
   }
-  if (look.cap === null && look.tint !== null) look.cap = darker(look.tint)
+  if (look.legs === null) look.legs = darker(look.tunic, 0.62)
+  if (look.brow === null) look.brow = darker(look.hair.color, 0.85)
   // Dos del mismo oficio no miden exactamente lo mismo.
   look.height = Number((look.height * (0.97 + seed * 0.06)).toFixed(3))
   look.roam = Math.min(RADIUS, look.roam)

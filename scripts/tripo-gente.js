@@ -1,8 +1,8 @@
 // Los NPC en 3D: cada uno es una copia del heroe de Tripo con esqueleto
 // (heroe-anim.glb, clonado con SkeletonUtils: la geometria y la textura son una
-// sola para todos), con la ropa de su color, a su medida, con su arma o su
-// baculo, y vivo: respira en Idle, pasea alrededor de su celda, mira al heroe
-// que se acerca y asiente al hablarle. Lo que decide como se ve y por donde
+// sola para todos), pintado y vestido como el (ropa.js), a su medida, con su
+// arma o su baculo, y vivo: respira en Idle, pasea alrededor de su celda, mira al
+// heroe que se acerca y asiente al hablarle. Lo que decide como se ve y por donde
 // camina esta en vecinos.js (tripo-vecinos.mjs), sin three.js.
 //
 // tripo-mundo.js arma primero el dibujo de cada NPC (assets/npcs) y esto lo
@@ -24,12 +24,9 @@ import {
   wanderSpots,
   yawTo
 } from './vecinos.js'
-import { seeThrough } from './murallas.js'
+import { BODY, paint, sew } from './ropa.js'
 
 const RIG = 'heroe-anim.glb'
-// Los huesos que no cambian de color: la cara, el cuello y las manos.
-const KEEP = new Set(['Head', 'head_end', 'headfront', 'neck', 'LeftHand', 'RightHand'])
-const HEAD = new Set(['Head', 'head_end', 'headfront'])
 // Fuera del presupuesto el que camina igual se mueve, pero de a saltos: cada
 // cuantos cuadros, hasta WALKERS metros del heroe y mas lejos.
 const WALKERS = 70
@@ -72,102 +69,9 @@ export function hangHands(object, space, holders) {
   }
 }
 
-// --- La ropa de color ----------------------------------------------------------
-
-// La gorra del heroe (la banda dorada y el techo marron) empieza a esta altura
-// de la cabeza, medida en sus vertices: abajo quedan la cara y los ojos.
-const CAP_FROM = 0.63
-
-// Por vertice, en el atributo npcDye: x es cuanto pesa lo que no cambia de color
-// (la cara, el cuello, las manos) e y si es la gorra, que se tine aparte. Se
-// calcula una vez sobre la geometria compartida, en la pose de reposo.
-function markDye(mesh) {
-  const geometry = mesh.geometry
-  if (geometry.getAttribute('npcDye')) return
-  const keeps = mesh.skeleton.bones.map((bone) => KEEP.has(bone.name))
-  const heads = mesh.skeleton.bones.map((bone) => HEAD.has(bone.name))
-  const index = geometry.getAttribute('skinIndex')
-  const weight = geometry.getAttribute('skinWeight')
-  const position = geometry.getAttribute('position')
-  const dye = new Float32Array(index.count * 2)
-  const heights = new Float32Array(index.count)
-  const head = new Float32Array(index.count)
-  const v = new THREE.Vector3()
-  let low = Infinity
-  let high = -Infinity
-  for (let i = 0; i < index.count; i++) {
-    let keep = 0
-    let top = 0
-    for (let k = 0; k < 4; k++) {
-      const bone = index.getComponent(i, k)
-      if (keeps[bone]) keep += weight.getComponent(i, k)
-      if (heads[bone]) top += weight.getComponent(i, k)
-    }
-    dye[i * 2] = Math.min(1, keep)
-    head[i] = top
-    v.fromBufferAttribute(position, i)
-    mesh.applyBoneTransform(i, v)
-    heights[i] = v.applyMatrix4(mesh.matrixWorld).y
-    if (top >= 0.6) {
-      low = Math.min(low, heights[i])
-      high = Math.max(high, heights[i])
-    }
-  }
-  if (high > low) {
-    const cut = low + (high - low) * CAP_FROM
-    for (let i = 0; i < index.count; i++) {
-      if (head[i] < 0.3 || heights[i] < cut) continue
-      dye[i * 2] = 0
-      dye[i * 2 + 1] = 1
-    }
-  }
-  geometry.setAttribute('npcDye', new THREE.BufferAttribute(dye, 2))
-}
-
-// Un material por color, compartido por todos los mapas: la textura del heroe
-// con la ropa llevada hacia `tint` y la gorra hacia `cap`, segun su luz.
-const dyes = new Map()
-function dyed(base, tint, mix, cap) {
-  if (!tint || !mix) return base
-  const key = base.uuid + ':' + tint + ':' + mix + ':' + cap
-  if (!dyes.has(key)) {
-    const material = base.clone()
-    const cloth = new THREE.Color(tint)
-    const hat = new THREE.Color(cap === null || cap === undefined ? tint : cap)
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms.npcTint = { value: cloth }
-      shader.uniforms.npcCap = { value: hat }
-      shader.uniforms.npcMix = { value: mix }
-      shader.vertexShader =
-        'attribute vec2 npcDye;\nvarying vec2 vNpcDye;\n' +
-        shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          '#include <begin_vertex>\nvNpcDye = npcDye;'
-        )
-      shader.fragmentShader =
-        'uniform vec3 npcTint;\nuniform vec3 npcCap;\nuniform float npcMix;\nvarying vec2 vNpcDye;\n' +
-        shader.fragmentShader.replace(
-          '#include <map_fragment>',
-          '#include <map_fragment>\n' +
-            '{ float l = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));\n' +
-            '  vec3 dye = mix(npcTint, npcCap, vNpcDye.y) * (0.3 + 1.7 * l);\n' +
-            '  float k = mix(npcMix, 0.88, vNpcDye.y) * (1.0 - vNpcDye.x);\n' +
-            '  diffuseColor.rgb = mix(diffuseColor.rgb, dye, k); }'
-        )
-      // El que queda entre la camara y el heroe se cala, como una pared; si esta
-      // apenas al lado queda entero.
-      seeThrough(shader, { from: '0.45', to: '0.8' })
-    }
-    material.customProgramCacheKey = () => 'runa-npc-dye|see'
-    dyes.set(key, material)
-  }
-  return dyes.get(key)
-}
-
 // --- Lo que llevan en la mano -----------------------------------------------------
 
-// Piezas hechas a mano, compartidas: el baculo, el cetro, la corona y, en el
-// telefono, las armas (los GLB de Tripo pesan de 3 a 5 MB cada uno).
+// Piezas hechas a mano, compartidas: el baculo, el cetro y, en el telefono, las armas (los GLB de Tripo pesan de 3 a 5 MB cada uno).
 const kit = {}
 function stuff() {
   if (kit.wood) return kit
@@ -189,7 +93,6 @@ function stuff() {
   kit.disc = new THREE.CylinderGeometry(0.3, 0.3, 0.045, 14).rotateX(Math.PI / 2)
   kit.arc = new THREE.TorusGeometry(0.62, 0.022, 5, 14, Math.PI).rotateZ(-Math.PI / 2)
   kit.ring = new THREE.CylinderGeometry(1, 0.9, 1, 12, 1, true)
-  kit.spike = new THREE.ConeGeometry(1, 1, 4)
   return kit
 }
 function gemOf(color) {
@@ -259,21 +162,6 @@ function staffOf(look, hand) {
     bit(k.rod, k.wood, 0, (top - hand) / 2, 0, 1.1, length, 1.1),
     bit(k.gem, gemOf(look.staff), 0, top + 0.06, 0, 1.2, 1.2, 1.2)
   )
-  return g
-}
-
-function crownOf(width) {
-  const k = stuff()
-  const r = width * 0.42
-  const g = new THREE.Group()
-  g.add(bit(k.ring, k.gold, 0, 0.05, 0, r, 0.1, r))
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2
-    g.add(
-      bit(k.spike, k.gold, Math.sin(a) * r * 0.95, 0.15, Math.cos(a) * r * 0.95, 0.035, 0.1, 0.035)
-    )
-  }
-  g.add(bit(k.gem, gemOf(0xe23a3a), 0, 0.06, r * 0.98, 0.5, 0.5, 0.5))
   return g
 }
 
@@ -370,34 +258,33 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     object.traverse((child) => {
       if (!child.isMesh) return
       child.castShadow = !phone
-      if (child.isSkinnedMesh) {
-        skinned = child
-        markDye(child)
-        child.material = dyed(child.material, look.tint, look.mix, look.cap)
-      }
+      if (child.isSkinnedMesh) skinned = child
     })
     root.updateMatrixWorld(true)
+    let clothes = null
+    let top = BODY
     if (skinned) {
+      const body = paint(skinned, look, object)
+      const sewn = sew(look, body, skinned)
+      clothes = sewn.mesh
+      top = sewn.top
       // El cuadro de la pose de reposo, agrandado para los brazos al caminar:
       // asi el recorte deja afuera a los que no se ven.
       skinned.computeBoundingSphere()
       skinned.boundingSphere.radius *= 1.3
       skinned.frustumCulled = true
+      if (clothes) {
+        clothes.castShadow = !phone
+        clothes.boundingSphere = skinned.boundingSphere
+        clothes.position.copy(skinned.position)
+        clothes.quaternion.copy(skinned.quaternion)
+        clothes.scale.copy(skinned.scale)
+        skinned.parent.add(clothes)
+      }
     }
     const holders = { left_hand: new THREE.Group(), right_hand: new THREE.Group() }
     root.add(holders.left_hand, holders.right_hand)
     hangHands(object, root, holders)
-    if (look.crown && skinned) {
-      const head = headOf(skinned, root)
-      const bone = object.getObjectByName('Head')
-      if (head && bone) {
-        const crown = crownOf(head.width)
-        crown.position.set(head.x, head.top - head.width * 0.12, head.z)
-        root.add(crown)
-        root.updateMatrixWorld(true)
-        bone.attach(crown)
-      }
-    }
     // Idle con su fase y su ritmo; Walk para pasear.
     const mixer = new THREE.AnimationMixer(object)
     const actions = {}
@@ -443,6 +330,8 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
       } else holders[slot].add(grip)
     }
     if (look.staff) stand(staffOf(look, palm.y))
+    // En el telefono el cuerpo no da sombra: lo que lleva en la mano tampoco.
+    if (phone) root.traverse((child) => (child.castShadow = false))
     const spots = wanderSpots({ x: npc.x, y: npc.y }, walkable, rand, {
       cx,
       cz,
@@ -458,14 +347,15 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     if (entry.sprite) group.remove(entry.sprite)
     if (entry.body) group.remove(entry.body)
     // El modelo esta parado de verdad (el dibujo se inclinaba hacia la camara):
-    // el nombre va justo sobre la cabeza, como el de los otros jugadores.
-    entry.tag.position.y = look.height + (look.crown ? 0.22 : 0) + 0.32
+    // el nombre va justo sobre la cabeza o el gorro, como el de los otros jugadores.
+    entry.tag.position.y = (look.height * top) / BODY + 0.32
     entry.rig = {
       index,
       look,
       root,
       object,
       skinned,
+      clothes,
       mixer,
       actions,
       idleRate,
@@ -719,33 +609,10 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
         rig.mixer.stopAllAction()
         rig.mixer.uncacheRoot(rig.object)
         if (rig.skinned) rig.skinned.skeleton.dispose()
+        // La tela es de cada uno; el cuerpo es el del heroe y queda.
+        if (rig.clothes) rig.clothes.geometry.dispose()
       }
       rigs.length = 0
     }
   }
-}
-
-// La cabeza en la pose de reposo, en el espacio de `space`: el centro, la
-// coronilla y el ancho, de los vertices que mueve el hueso de la cabeza.
-function headOf(mesh, space) {
-  space.updateMatrixWorld(true)
-  const bones = mesh.skeleton.bones.map((bone) => HEAD.has(bone.name))
-  const index = mesh.geometry.getAttribute('skinIndex')
-  const weight = mesh.geometry.getAttribute('skinWeight')
-  const position = mesh.geometry.getAttribute('position')
-  const toSpace = new THREE.Matrix4().copy(space.matrixWorld).invert().multiply(mesh.matrixWorld)
-  const box = new THREE.Box3()
-  const v = new THREE.Vector3()
-  for (let i = 0; i < position.count; i++) {
-    let w = 0
-    for (let k = 0; k < 4; k++) if (bones[index.getComponent(i, k)]) w += weight.getComponent(i, k)
-    if (w < 0.6) continue
-    v.fromBufferAttribute(position, i)
-    mesh.applyBoneTransform(i, v)
-    box.expandByPoint(v.applyMatrix4(toSpace))
-  }
-  if (box.isEmpty()) return null
-  const center = box.getCenter(new THREE.Vector3())
-  const size = box.getSize(new THREE.Vector3())
-  return { x: center.x, z: center.z, top: box.max.y, width: Math.max(size.x, size.z) }
 }
