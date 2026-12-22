@@ -574,6 +574,61 @@ const BY_ID = {
       { kind: 'skirt', color: 0x2f6a74, trim: 0x78c8d0, low: 0.3 },
       { kind: 'satchel', color: 0x3a3158, strap: 0x5a4a8a }
     ]
+  },
+  // Los del Capitulo Cero tienen modelo propio (npc-*.glb): asi se ven si en esta
+  // copia no esta, parecidos a el.
+  hermitana: {
+    skin: SKINS.fair,
+    hair: { cut: 'long', color: HAIRS.white },
+    hat: { kind: 'hood', color: 0xece8de, trim: 0xb8b2a4 },
+    staff: 0x7ab8ff
+  },
+  peregrino: {
+    skin: SKINS.tan,
+    hair: { cut: 'messy', color: HAIRS.brown },
+    beard: 'goatee',
+    hat: { kind: 'brim', color: 0x6a5638, trim: 0x3e3020 },
+    tunic: 0x7a6a4c,
+    wear: [
+      { kind: 'skirt', color: 0x7a6a4c, trim: 0x54462f, low: 0.3 },
+      { kind: 'pack', color: 0x5e4228, roll: 0x8a7a5c }
+    ]
+  },
+  pescadora: {
+    skin: SKINS.rosy,
+    hair: { cut: 'braids', color: HAIRS.blond },
+    tunic: 0x3f6a8a,
+    sleeve: 0x3f6a8a,
+    wear: [{ kind: 'fur', color: 0xd8d2c4 }]
+  },
+  nabu: {
+    skin: SKINS.brown,
+    hair: { cut: 'bald', color: HAIRS.black },
+    hat: null,
+    wear: [
+      { kind: 'skirt', color: 0xe6dcc0, trim: 0xb08a4a, low: 0.1 },
+      { kind: 'scrolls', color: 0xb88a5c, seal: 0x7a5232 }
+    ]
+  },
+  enhedu: {
+    skin: SKINS.olive,
+    hair: { cut: 'long', color: HAIRS.black },
+    hat: { kind: 'circlet', color: GOLD, gem: 0x3f7ad0 },
+    tunic: 0x2f5a9a,
+    sleeve: 0x4a7ab8,
+    wear: [
+      { kind: 'skirt', color: 0x2f5a9a, trim: GOLD, low: 0.08 },
+      { kind: 'collar', color: GOLD }
+    ]
+  },
+  tabni: {
+    skin: SKINS.brown,
+    hair: { cut: 'bun', color: HAIRS.black },
+    tunic: 0x8a5a34,
+    hat: null,
+    weapon: 'warhammer',
+    staff: null,
+    wear: [{ kind: 'apron', color: LEATHER, low: 0.4 }]
   }
 }
 

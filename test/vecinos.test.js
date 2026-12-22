@@ -4,6 +4,8 @@ const path = require('bare-path')
 const vecinos = require('../scripts/tripo-vecinos.mjs')
 const { MAPS, NPC_SPRITES, tileAt } = require('../lib/map.js')
 const { FIELD_GUIDES } = require('../lib/field.js')
+const { GUIDES } = require('../lib/chapter-zero/continent.js')
+const { DWELLERS } = require('../lib/chapter-zero/babel.js')
 
 const CX = 0.5
 const CZ = 1
@@ -67,6 +69,14 @@ test('vecinos: every NPC of the city, NOX, the castle and the meadow gets its ow
   for (const guide of FIELD_GUIDES) {
     all.push(['field', { id: guide.id, name: guide.name, kind: 'resident', color: 'green' }])
   }
+  // Los del Capitulo Cero, para cuando falta su modelo.
+  for (const { id, name } of GUIDES) {
+    const kind = { hermitana: 'priest', pescadora: 'resident' }[id] || 'villager'
+    all.push(['hyperborea', { id, name, kind }])
+  }
+  for (const { id, name } of Object.values(DWELLERS)) {
+    all.push(['babel', { id, name, kind: 'priest' }])
+  }
   t.ok(all.length >= 25, 'all the inhabited maps are covered')
   const looks = new Map()
   for (const [mapId, npc] of all) {
@@ -121,6 +131,7 @@ test('vecinos: every NPC of the city, NOX, the castle and the meadow gets its ow
   t.is(looks.get('vera').hair.cut, 'braids')
   t.is(looks.get('elian').hat.kind, 'tricorne')
   t.is(looks.get('alma').hat.kind, 'hood')
+  for (const id of ['hermitana', 'pescadora', 'enhedu', 'tabni']) t.absent(looks.get(id).beard, id)
 })
 
 test('vecinos: adventurers dress for their craft and no two are the same', (t) => {
