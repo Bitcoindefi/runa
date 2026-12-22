@@ -14,6 +14,7 @@ const {
   Paseos,
   REACH,
   agendaOf,
+  facing,
   metres,
   reading
 } = require('../lib/paseos.js')
@@ -212,6 +213,49 @@ test('paseos: someone you talk to listens until you leave', (t) => {
     paseos.step(MAPS.city, { x: hero.x + 12, y: hero.y }, now + ms)
   }
   t.ok(metres(at(23000).at, start) > 2, 'and goes back to their walk')
+})
+
+test('paseos: nobody is left behind by a duel, a trip or a locked phone', (t) => {
+  for (const gap of [180000, 8 * 3600000, -3600000]) {
+    const paseos = new Paseos()
+    const { id, now, hero } = walker(paseos)
+    paseos.listen(id, now)
+    for (let ms = 0; ms <= 1000; ms += 66) paseos.step(MAPS.city, hero, now + ms)
+    t.ok(paseos.timeOf(id, now + 1000) < now + 1000, 'waits for the hero')
+    paseos.step(MAPS.city, hero, now + gap)
+    t.is(paseos.timeOf(id, now + gap), now + gap, 'back on time after a gap of ' + gap)
+  }
+})
+
+test('paseos: two who meet come from their own side and look at each other until they leave', (t) => {
+  for (const map of [MAPS.city, MAPS.nox]) {
+    const agenda = agendaOf(map)
+    for (const scene of agenda.scenes.filter((one) => one.at)) {
+      const mean = (id) =>
+        agenda.spots[id].reduce((sum, [x]) => sum + x, 0) / agenda.spots[id].length
+      const [a, b] = agenda.placesOf(scene)
+      const [one, two] = scene.who
+      t.is(a.x < b.x, mean(one) <= mean(two), `${one} and ${two} do not swap sides`)
+    }
+    // El encuentro termina a los 54 s; el que todavia no salio sigue de frente.
+    let seen = 0
+    for (let cycle = 0; cycle < 12; cycle++) {
+      for (const { scene } of agenda.meetingsOf(cycle)) {
+        const [id, other] = scene.who
+        const end = cycle * CYCLE + PHASES[0]
+        const leg = agenda.leg(id, cycle * PHASES.length + 1)
+        if (leg.leaves < 0.2 || leg.way.long === 0) continue
+        const pose = agenda.pose(id, end + 100)
+        const [mine, theirs] = agenda.placesOf(scene)
+        t.ok(
+          Math.abs(Math.sin((pose.yaw - facing(mine, theirs)) / 2)) < 1e-6,
+          `${id} still faces ${other}`
+        )
+        seen++
+      }
+    }
+    t.ok(seen > 5)
+  }
 })
 
 test('paseos: the terminal shows what is said nearby, in its language', (t) => {

@@ -3343,7 +3343,8 @@ export function buildWorld(data, extras = {}) {
       if (!extras.figure) return group.remove(tag)
       tag.position.y = 2.6
       const body = extras.figure(npc.color)
-      body.position.copy(p)
+      // El que pasea ya puede andar lejos de su celda: va con su nombre.
+      body.position.set(tag.position.x, p.y, tag.position.z)
       body.rotation.y = hash(npc.x, npc.y) * Math.PI * 2
       group.add(body)
       entry.body = body
@@ -3360,7 +3361,7 @@ export function buildWorld(data, extras = {}) {
       const size = NPC_PX * (0.96 + hash(npc.y, npc.x) * 0.08)
       const sprite = new THREE.Sprite(material)
       sprite.center.set(0.5, 0)
-      sprite.position.copy(p)
+      sprite.position.set(tag.position.x, p.y, tag.position.z)
       sprite.scale.set(material.map.image.width * size, material.map.image.height * size, 1)
       // Comparte textura y material con los demas NPC de su tipo.
       sprite.userData.shared = true

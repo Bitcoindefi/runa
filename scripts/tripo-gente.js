@@ -574,7 +574,8 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     wander.talk = Math.max(0, wander.talk - dt)
     const far = hero ? Math.hypot(hero.x - now.at.x, hero.z - now.at.z) : Infinity
     const walking = now.act === 'walk'
-    const greets = now.held || wander.talk > 0 || (!walking && !now.with && far < FACE)
+    // Si el heroe se fue y el ya sigue su camino, no camina de espaldas.
+    const greets = now.held || (!walking && (wander.talk > 0 || (!now.with && far < FACE)))
     const yaw = greets && hero ? yawTo(now.at.x, now.at.z, hero.x, hero.z) : now.yaw
     root.rotation.y = fresh ? yaw : turnToward(root.rotation.y, yaw, TURN * dt)
     play(rig, walking ? 'Walk' : 'Idle', walkScale(now.speed, rig.look.height))
@@ -582,7 +583,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     holdUp(rig)
     // Mientras dice su frase va asintiendo, mas suave que al saludar.
     rig.said = now.say ? (rig.said || 0) + dt : 0
-    if (wander.talk > 0) nod(rig, wander.talk)
+    if (wander.talk > 0 && !walking) nod(rig, wander.talk)
     else if (now.say) nod(rig, TALK - (rig.said % TALK), 0.6)
   }
 

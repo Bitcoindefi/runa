@@ -20,7 +20,8 @@ mismos vecinos en el mismo lugar y diciendo lo mismo.
 Lo único propio de cada partida es la cortesía: el vecino al que le hablás se
 queda mientras no te alejes, y al que le cerrás el paso espera 5 segundos. Se
 frena su reloj, así nunca se sale de su camino, y después apura hasta volver a su
-horario. Uno que pasa no te bloquea.
+horario. Uno que pasa no te bloquea. Si el juego estuvo en otra cosa (un duelo, la
+pradera, el teléfono bloqueado), nadie quedó esperando: cada uno está donde le toca.
 
 ## Dónde se ve
 

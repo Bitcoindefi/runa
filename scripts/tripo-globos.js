@@ -89,15 +89,19 @@ export function createChatter({ win, project, lang, most = 2 }) {
      */
     update(lines, dt) {
       const near = lines.filter((line) => line.far < FAR).sort((a, b) => a.far - b.far)
-      const shown = near.slice(0, most)
+      // Los mas cercanos de los que se ven: uno a espaldas de la camara no ocupa
+      // el lugar de otro.
+      const shown = []
+      for (const line of near) {
+        if (shown.length === most) break
+        const spot = project(line.at)
+        if (!spot || spot.x < 0 || spot.x > win.innerWidth || spot.y > win.innerHeight) continue
+        shown.push({ ...line, spot })
+      }
       for (const slot of pool) if (!shown.some((line) => line.id === slot.id)) hide(slot)
       for (const line of shown) {
-        const spot = project(line.at)
+        const { spot } = line
         let slot = pool.find((one) => one.id === line.id)
-        if (!spot || spot.x < 0 || spot.x > win.innerWidth || spot.y > win.innerHeight) {
-          if (slot) hide(slot)
-          continue
-        }
         if (!slot) {
           slot = pool.find((one) => one.id === null) || make()
           slot.id = line.id

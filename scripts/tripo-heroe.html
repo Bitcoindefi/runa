@@ -1934,9 +1934,22 @@
         lang: () => settings.lang,
         most: matchMedia('(pointer: coarse)').matches ? 1 : 2
       })
+      // Los vecinos del mapa que se ve. Al salir de un pueblo la partida ya esta en
+      // el otro mapa y este sigue a la vista hasta que el nuevo este armado: los de
+      // aca se quedan donde estaban.
+      let lastFolk = { map: null, list: null }
+      function folkHere() {
+        if (screen !== 'play' || !live || !world) return null
+        if (live.world && live.world.map === world.map) {
+          lastFolk = { map: world.map, list: live.folk }
+        }
+        return lastFolk.map === world.map ? lastFolk.list : null
+      }
       function townTalk() {
         if (screen !== 'play' || !live || !live.folk || !world || !world.built.talkers) return []
         if (!exploring(live) || dialogue.open() || atlas.isOpen()) return []
+        // Con el mapa nuevo todavia tapado por el cuadro anterior no va.
+        if (warming || !live.world || live.world.map !== world.map) return []
         const pos = hero.root.position
         return world.built.talkers().map((line) => ({
           ...line,
@@ -6039,8 +6052,7 @@
         if (backdropMixer && backdrop && backdrop.visible) backdropMixer.update(dt)
         // El mundo puede tener movimiento propio: viento, agua, NPC.
         if (world && world.built.update) {
-          const folk = screen === 'play' && live ? live.folk : null
-          world.built.update(t, { hero: hero.root.position, folk })
+          world.built.update(t, { hero: hero.root.position, folk: folkHere() })
         }
         if (title && screen === 'menu') title.update(t, dt)
         // La inercia del giro no depende de los fps (0,05 a 60 cuadros).
@@ -9879,8 +9891,10 @@
         if (!talking || runa.field || st.duel || (st.overlay && !own)) return false
         if (atlas.isOpen()) return false
         if (runa.walker.mapId !== talking.map) return false
-        const near = runa.nearbyNpc(2)
-        return !!near && near.id === talking.id
+        // El, y no el que esta mas cerca: otro que pasa por al lado no la corta.
+        const who = runa.residents().find((npc) => npc.id === talking.id)
+        const { x, y } = runa.walker
+        return !!who && Math.max(Math.abs(who.x - x), Math.abs(who.y - y)) <= 2
       }
 
       // La caja de dialogo con retrato y voz (dialogo.js), tambien en la partida.
