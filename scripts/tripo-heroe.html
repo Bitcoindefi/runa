@@ -4198,7 +4198,10 @@
         if (goal) {
           if (shot.key !== goal.key) shot.chosen = chosen
           const zoomed = goal.face !== null && Math.abs(chosen - shot.chosen) > 0.3
-          if (turned || zoomed) shot.cut = goal.name
+          if (turned || zoomed) {
+            shot.cut = goal.name
+            shot.arrived = false
+          }
         } else {
           // Girar la camara, caminar o haber cortado el plano sueltan tambien la
           // espera del final de la pelea.
@@ -6021,6 +6024,8 @@
         // pelea con el Coloso la suba: lo que esta detras del heroe no se cala.
         seeView.y.value = !world ? 1 : shown ? shotAt.y : controls.target.y
         drawn.copy(camera, false)
+        // Los carteles se proyectan con sus matrices antes del proximo dibujo.
+        drawn.updateMatrixWorld()
         if (refit && !warming) fitView()
         if (!worldCovered(now)) effects.render(dt, screen)
         // El globo del monstruo que habla sigue su punto en la pantalla.

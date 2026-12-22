@@ -1406,6 +1406,35 @@ function translateFloorCell(ch) {
   }
 }
 
+// What the camera must see over on a floor, with its height in metres: bricks
+// and bronze. Columns are drawn as low walls, and rising over every tree would
+// make the camera jump at each step. The south wall is a low parapet: not here.
+const BABEL_TOPS = { '#': 4.2, '+': 1.8 }
+
+// The boxes of those cells ({ x0, x1, z0, z1, top }): runs along a row, joined
+// with the same run of the row above.
+function floorBlocks(rows, toWorld) {
+  const out = []
+  let above = new Map()
+  rows.slice(0, -1).forEach((row, y) => {
+    const here = new Map()
+    for (const run of row.matchAll(/#+|\++/g)) {
+      const key = run.index + ':' + run[0]
+      const z1 = toWorld(0, y).z + CZ / 2
+      let box = above.get(key)
+      if (box) box.z1 = z1
+      else {
+        const x0 = toWorld(run.index, y).x - CX / 2
+        box = { x0, x1: x0 + run[0].length * CX, z0: z1 - CZ, z1, top: BABEL_TOPS[run[0][0]] }
+        out.push(box)
+      }
+      here.set(key, box)
+    }
+    above = here
+  })
+  return out
+}
+
 // --- The page's minimap and map ---------------------------------------------
 
 /**
@@ -1502,6 +1531,10 @@ export function buildBabel(juego, floor, opts = {}) {
   return {
     ...built,
     chapterZero: true,
+    // An open tower, like the crypt: with bricks or bronze in the way
+    // the camera rises over them instead of looking at them.
+    overhead: true,
+    blocks: floorBlocks(plan.rows, built.toWorld),
     follow() {},
     actors: (list, time) => (handed ? null : actors.sync(list, time)),
     handOver(on) {
