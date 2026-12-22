@@ -251,16 +251,19 @@ function material(spec) {
   return m
 }
 
+// Los arboles se abren mas que un muro: en la pelea hay dos y no uno.
+const TREE_CUT = { from: '1.1', to: '1.9', gone: '2.0' }
+
 // Suma el calado de murallas.js al shader de un material, despues de lo que ya
 // tuviera. La clave del programa cambia para no compartirlo con el sin calar.
-function seeThroughMaterial(m) {
+function seeThroughMaterial(m, reach) {
   const prev = m.onBeforeCompile
   const key = m.customProgramCacheKey.call(m)
   m.onBeforeCompile = (shader, renderer) => {
     prev.call(m, shader, renderer)
-    seeThrough(shader)
+    seeThrough(shader, reach)
   }
-  m.customProgramCacheKey = () => key + '|see'
+  m.customProgramCacheKey = () => key + '|see' + (reach ? Object.values(reach).join() : '')
   return m
 }
 
@@ -1786,7 +1789,9 @@ function natureMeshes(data, kinds, clock, fungi = []) {
       mushrooms[mushrooms.length - 1][4] = 0.8 + r(x, y, 90 + k) * 0.5
     }
   }
-  const leafy = plantMaterial(clock, { sway: 0.004 })
+  // Las copas se calan como las murallas: un arbol entre la camara y el heroe
+  // tapaba la pelea entera (el piso 4 de babel).
+  const leafy = seeThroughMaterial(plantMaterial(clock, { sway: 0.004 }), TREE_CUT)
   const stone = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 })
   const both = THREE.DoubleSide
   const petals = plantMaterial(clock, { sway: 0.5, glow: night ? 0.9 : 0.12, side: both })

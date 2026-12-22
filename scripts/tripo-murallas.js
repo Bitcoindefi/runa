@@ -3946,17 +3946,27 @@ function colorsFor(style, look) {
 // mira la camara (la pelea con el Coloso), asi el corte termina en el heroe y no
 // metros detras de el.
 export const seeView = { y: { value: 1 } }
+// Donde esta el punto en el mundo; lo repetido (los arboles) suma el lugar de
+// cada copia.
+const CUT_AT = `
+vec4 cutAt = vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+  cutAt = instanceMatrix * cutAt;
+#endif
+vCutAt = ( modelMatrix * cutAt ).xyz;`
 // En un modelo con esqueleto (el Coloso animado) el punto sale despues de los
 // huesos, asi el calado sigue la pose y no la de reposo. `from` y `to`: a cuantos
-// metros de esa linea empieza a verse y desde donde queda entero.
-export function seeThrough(shader, { from = '0.8', to = '1.5' } = {}) {
+// metros de esa linea empieza a verse y desde donde queda entero. `gone`: lo que
+// esta pegado a la camara (a menos de esos metros) no se pinta; con el tramado
+// solo, una copa delante del lente era un velo de color sobre media pantalla.
+export function seeThrough(shader, { from = '0.8', to = '1.5', gone = '' } = {}) {
   shader.uniforms.seeY = seeView.y
   const posed = shader.vertexShader.includes('#include <skinning_vertex>')
     ? '#include <skinning_vertex>'
     : '#include <begin_vertex>'
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vCutAt;')
-    .replace(posed, posed + '\nvCutAt = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;')
+    .replace(posed, posed + CUT_AT)
   shader.fragmentShader = shader.fragmentShader
     .replace(
       '#include <common>',
@@ -3977,6 +3987,7 @@ export function seeThrough(shader, { from = '0.8', to = '1.5' } = {}) {
         float off = length( vCutAt - ( cameraPosition + span * along ) );
         if ( left > 0.35 && left < 9.0 ) {
           float keep = mix( 0.2, 1.0, smoothstep( ${from}, ${to}, off ) );
+          ${gone && `keep *= smoothstep( ${gone}, ${gone} * 2.0, distance( vCutAt, cameraPosition ) );`}
           ivec2 cell = ivec2( mod( gl_FragCoord.xy, 4.0 ) );
           if ( BAYER[ cell.x + cell.y * 4 ] / 16.0 >= keep ) discard;
         }

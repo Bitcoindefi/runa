@@ -441,13 +441,16 @@ export function numberScale(share) {
  * Un cartel de la pelea (el dano, +pocion, +segundo aliento) en la pantalla de
  * un telefono: con la camara cerca en tercera persona el sprite (en metros)
  * sale mas grande que la pantalla y cortado en los bordes. Devuelve la escala
- * (1 o menos) y el centro en pantalla (px CSS) para que entre en la zona segura.
+ * (1 o menos), el centro en pantalla (px CSS) para que entre en la zona segura y
+ * la mitad de su ancho y de su alto (halfW, halfH).
  *  - w, h: el cartel en metros, al tamano de siempre (sin el de un golpe fuerte);
  *  - size: el tamano del golpe (numberScale) por el salto de la animacion: lo
  *    grande sigue mas grande que lo chico;
  *  - depth: la distancia a la camara a lo largo de su vista; fov: el vertical;
  *  - width, height: la pantalla; x, y: el centro proyectado del cartel;
  *  - safe: { top, right, bottom, left } la muesca y la barra de inicio;
+ *  - under: { left, right, bottom } el globo del que habla: un cartel que se
+ *    mete debajo queda pegado a su borde de abajo, a la vista;
  *  - cap: el alto maximo del cartel de siempre, en partes del lado corto;
  *  - wide: el ancho maximo, en partes del ancho libre; margin: el aire al borde.
  */
@@ -462,6 +465,7 @@ export function fitLabel({
   x,
   y,
   safe = {},
+  under = null,
   cap = 0.1,
   wide = 0.62,
   margin = 6
@@ -486,11 +490,80 @@ export function fitLabel({
   const halfW = (baseW * grow * scale) / 2
   const halfH = (baseH * grow * scale) / 2
   const clamp = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)))
+  const atX = clamp(num(x), left + margin + halfW, W - right - margin - halfW)
+  let roof = top
+  if (under && atX + halfW > num(under.left) && atX - halfW < num(under.right)) {
+    roof = Math.max(top, num(under.bottom))
+  }
   return {
     scale,
-    x: clamp(num(x), left + margin + halfW, W - right - margin - halfW),
-    y: clamp(num(y), top + margin + halfH, H - bottom - margin - halfH)
+    x: atX,
+    y: clamp(num(y), roof + margin + halfH, H - bottom - margin - halfH),
+    halfW,
+    halfH
   }
+}
+
+/**
+ * Cuanto baja un cartel (px) para no quedar encima de los que ya estan: el oro y
+ * la experiencia de una pelea ganada, o dos golpes seguidos frenados por el
+ * globo. `shift` es lo que ya habia bajado: no vuelve a subir, asi no salta
+ * cuando el de arriba se apaga. Las letras ocupan un poco menos que el cartel
+ * (`ink`).
+ */
+export function stackLabel(label, placed, shift = 0, ink = 0.7) {
+  let down = Math.max(0, num(shift))
+  for (const other of placed) {
+    const wide = (label.halfW + other.halfW) * ink
+    const tall = (label.halfH + other.halfH) * ink
+    const gap = label.y + down - other.y
+    if (Math.abs(label.x - other.x) < wide && Math.abs(gap) < tall) down += tall - gap
+  }
+  return down
+}
+
+/**
+ * Donde va el globo del monstruo en la pelea: debajo de su barra de vida, lo
+ * mas cerca posible de la columna del monstruo y sin tapar la ficha, el
+ * minimapa ni la ayuda. Encima de su cabeza tapaba los numeros del dano.
+ *  - w, h: el globo; x: la columna del monstruo (px CSS);
+ *  - width, height: la ventana; top: desde donde se busca lugar hacia abajo;
+ *  - boxes: [{ left, top, right, bottom }] lo que no se tapa;
+ *  - gap: el aire alrededor; deepest: hasta que parte de la ventana puede bajar.
+ * Devuelve { left, top } o null si no hay lugar arriba.
+ */
+export function dockBubble({
+  w,
+  h,
+  x,
+  width,
+  height,
+  top = 0,
+  boxes = [],
+  gap = 6,
+  deepest = 0.45
+}) {
+  const wide = Math.max(1, num(w))
+  const tall = Math.max(1, num(h))
+  const W = Math.max(1, num(width))
+  const want = num(x) - wide / 2
+  // Los renglones que se prueban: el primero y debajo de cada cosa.
+  const tops = [num(top), ...boxes.map((box) => num(box.bottom) + gap)]
+    .filter((at) => at >= num(top) && at + tall <= num(height) * deepest)
+    .sort((a, b) => a - b)
+  for (const at of tops) {
+    const row = boxes.filter((box) => box.top < at + tall + gap && box.bottom + gap > at)
+    // Los lugares del renglon: el de la columna del monstruo y pegado a cada
+    // costado de lo que hay en el renglon.
+    const spots = [want, ...row.flatMap((box) => [box.left - gap - wide, box.right + gap])]
+      .map((left) => Math.max(gap, Math.min(W - wide - gap, left)))
+      .filter((left) =>
+        row.every((box) => left + wide + gap <= box.left + 0.5 || left >= box.right + gap - 0.5)
+      )
+      .sort((a, b) => Math.abs(a - want) - Math.abs(b - want))
+    if (spots.length) return { left: spots[0], top: at }
+  }
+  return null
 }
 
 /**

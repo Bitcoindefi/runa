@@ -301,6 +301,76 @@ test('los carteles de la pelea entran en la pantalla del telefono', (t) => {
   t.ok(Number.isFinite(odd.scale) && Number.isFinite(odd.x) && Number.isFinite(odd.y))
 })
 
+test('un numero no sube por detras del globo del monstruo', (t) => {
+  const view = { w: 1, h: 0.9, depth: 8, fov: 52, width: 1280, height: 720 }
+  const under = { left: 500, right: 760, bottom: 140 }
+  const free = combate.fitLabel({ ...view, x: 640, y: 100 })
+  t.is(free.y, 100, 'sin globo sube libre')
+  const held = combate.fitLabel({ ...view, x: 640, y: 100, under })
+  t.ok(held.y > 140, 'debajo del globo queda a la vista')
+  t.is(held.x, 640, 'sin correrse de costado')
+  t.is(held.scale, free.scale)
+  const aside = combate.fitLabel({ ...view, x: 900, y: 100, under })
+  t.is(aside.y, 100, 'al costado del globo sube libre')
+  const low = combate.fitLabel({ ...view, x: 640, y: 400, under })
+  t.is(low.y, 400, 'mas abajo no cambia')
+})
+
+test('dos carteles en el mismo lugar no se pisan', (t) => {
+  const at = (y) => ({ x: 640, y, halfW: 40, halfH: 20 })
+  t.is(combate.stackLabel(at(200), []), 0, 'solo no baja')
+  const down = combate.stackLabel(at(200), [at(200)])
+  t.ok(down >= 20 && down <= 40, 'baja lo justo')
+  t.is(combate.stackLabel(at(200), [at(120)]), 0, 'con lugar no baja')
+  t.is(combate.stackLabel(at(200), [], down), down, 'no vuelve a subir cuando el otro se apaga')
+  const third = combate.stackLabel(at(200), [at(200), { ...at(200), y: 200 + down }])
+  t.ok(third >= 2 * down - 0.001, 'el tercero va debajo del segundo')
+  t.is(combate.stackLabel({ ...at(200), x: 800 }, [at(200)]), 0, 'al costado no baja')
+})
+
+test('el globo de la pelea entra debajo de la barra sin tapar nada', (t) => {
+  const clear = (at, w, h, boxes) =>
+    boxes.every(
+      (box) =>
+        at.left >= box.right ||
+        at.left + w <= box.left ||
+        at.top >= box.bottom ||
+        at.top + h <= box.top
+    )
+  // La PC: la ficha a la izquierda y el minimapa a la derecha.
+  const pc = [
+    { left: 16, top: 16, right: 305, bottom: 250 },
+    { left: 1132, top: 16, right: 1264, bottom: 148 }
+  ]
+  const size = { w: 256, h: 73 }
+  const wide = combate.dockBubble({ ...size, x: 640, width: 1280, height: 720, top: 56, boxes: pc })
+  t.alike(wide, { left: 512, top: 56 }, 'centrado en el monstruo')
+  const edge = combate.dockBubble({ ...size, x: 200, width: 1280, height: 720, top: 56, boxes: pc })
+  t.is(edge.top, 56)
+  t.ok(clear(edge, size.w, size.h, pc), 'el monstruo detras de la ficha: al lado')
+  // El celular parado: entre la ficha y el minimapa no entra, y la ayuda ocupa el
+  // renglon de abajo.
+  const tall = [
+    { left: 12, top: 56, right: 182, bottom: 85 },
+    { left: 274, top: 56, right: 378, bottom: 160 },
+    { left: 98, top: 108, right: 292, bottom: 160 }
+  ]
+  const phone = combate.dockBubble({
+    ...size,
+    x: 270,
+    width: 390,
+    height: 844,
+    top: 50,
+    boxes: tall
+  })
+  t.is(phone.top, 166, 'debajo de la ayuda')
+  t.ok(clear(phone, size.w, size.h, tall))
+  t.ok(phone.left >= 0 && phone.left + size.w <= 390)
+  // Sin lugar arriba no inventa uno.
+  const full = [{ left: 0, top: 0, right: 390, bottom: 500 }]
+  t.is(combate.dockBubble({ ...size, x: 200, width: 390, height: 844, top: 40, boxes: full }), null)
+})
+
 test('la pausa, el temblor y el numero crecen con el golpe', (t) => {
   t.is(combate.hitStopMs(0.05), 60)
   t.is(combate.hitStopMs(0.15), 90)

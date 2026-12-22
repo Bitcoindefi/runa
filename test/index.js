@@ -1873,10 +1873,11 @@ test('the payout stays on the numbers the game was actually tuned against', (t) 
   // content.js carries a `drop` table that reward() has never read, because it
   // tested `def.drops` and the table has always been `drop`. Making the names
   // match looks like an obvious one word fix and it is not: the table pays a
-  // mosquito 3 xp where the formula pays 18, so levelling goes from one kill to
+  // mosquito 3 xp where the formula paid 18, so levelling goes from one kill to
   // four and the crossbow from five kills to fifteen. Every price and every xp
-  // threshold in this game was tuned against the formula. Whoever wants to move
-  // the economy should move it deliberately and change this test on purpose.
+  // threshold in this game was tuned against the formula. The mosquito bites
+  // less now and `pay` keeps its old payout. Whoever wants to move the economy
+  // should move it deliberately and change this test on purpose.
   t.is(mosquito.xp, 18, 'a mosquito is still worth 18 experience')
   t.is(mosquito.gold, 12, 'and 12 gold')
   t.ok(reward('mosquito').xp >= xpToLeave(1), 'one kill still clears the first level')

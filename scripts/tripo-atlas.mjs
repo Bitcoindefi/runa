@@ -394,10 +394,10 @@ const CSS = `
   #minimap { top: calc(var(--sat) + var(--gut)); right: calc(var(--sar) + var(--gut)); }
 }
 @media (pointer: coarse) and (orientation: portrait) {
-  body:has(#bossbar:not([hidden])) #minimap { top: calc(var(--sat) + var(--gut) + 44px); }
+  body:has(:is(#bossbar, #foebar):not([hidden])) #minimap { top: calc(var(--sat) + var(--gut) + 44px); }
 }
 @media (pointer: coarse) and (max-height: 520px) {
-  body:has(#minimap:not([hidden])) :is(#bossbar, #rivalbar) {
+  body:has(#minimap:not([hidden])) :is(#bossbar, #rivalbar, #foebar) {
     right: calc(var(--sar) + var(--gut) + var(--mini) + var(--gap));
   }
 }
@@ -407,7 +407,7 @@ const CSS = `
     max-width: calc(100vw - var(--sal) - var(--sar) - 2 * var(--gut) - var(--mini) - var(--gap));
   }
 }
-body:has(#minimap:not([hidden])) #gait { top: calc(16px + var(--mini) + 10px); }
+body:has(#minimap:not([hidden])) #gait { top: calc(16px + var(--mini) + 10px); bottom: auto; }
 /* La caja de dialogo (tripo-dialogo.js) va arriba en el celular y tapaba la
    mitad de abajo del minimapa: parado baja hasta debajo; acostado termina antes. */
 @media (max-width: 700px) and (orientation: portrait), (pointer: coarse) and (orientation: portrait) {

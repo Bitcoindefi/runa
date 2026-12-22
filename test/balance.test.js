@@ -132,6 +132,20 @@ test('balance: con la daga de inicio el nivel 1 le gana a lo primero que encuent
       `nivel 1 con la daga le gana al ${foe} en ${r.seconds.toFixed(1)} s, le queda ${r.hp}`
     )
   }
+  // El primer mosquito no deja al borde de la muerte: con la daga queda al menos
+  // la mitad de la vida, como con el esqueleto.
+  const first = result(1, 'mosquito', 'dagger')
+  t.ok(first.hp * 2 >= first.maxhp, `el primer mosquito deja ${first.hp} de ${first.maxhp}`)
+  const kept = WEAPONS.map((weapon) => result(1, 'mosquito', weapon))
+  t.ok(
+    kept.every((r) => r.won),
+    'cualquier arma le gana al mosquito en el nivel 1'
+  )
+  t.is(
+    Math.min(...kept.map((r) => r.hp)),
+    result(1, 'mosquito', 'crossbow').hp,
+    'la peor, la ballesta'
+  )
   // A mano limpia (la regla de content.js) solo el slime.
   for (const foe of FOES) {
     const r = result(1, foe, null)
