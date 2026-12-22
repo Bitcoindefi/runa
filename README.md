@@ -450,6 +450,8 @@ golpes se ejecutan con las entradas reales del juego.
 | ------------------------------ | ----------------------------------------------------- |
 | `lib/game.js`                  | Menús, entrada, transiciones y coordinación general   |
 | `lib/map.js`                   | Ciudad, castillo, colisiones, puertas y NPC           |
+| `lib/paseos.js`                | Paseos, encuentros y horarios de los vecinos          |
+| `lib/charlas.js`               | Lugares y textos de las charlas entre vecinos         |
 | `lib/field.js`                 | Pradera, cámara, patrullaje y encuentros              |
 | `lib/dungeon.js`               | Tres niveles de mazmorra, rutas y encuentros          |
 | `lib/boss-zone.js`             | Ruinas volcánicas y combate del world boss            |

@@ -10,6 +10,8 @@
 import * as THREE from 'three'
 import {
   BUDGET,
+  FACE,
+  TALK,
   createWander,
   gesture,
   greet as greetWander,
@@ -17,8 +19,10 @@ import {
   pickActive,
   seeded,
   stepWander,
+  turnToward,
   walkScale,
-  wanderSpots
+  wanderSpots,
+  yawTo
 } from './vecinos.js'
 import { seeThrough } from './murallas.js'
 
@@ -26,6 +30,12 @@ const RIG = 'heroe-anim.glb'
 // Los huesos que no cambian de color: la cara, el cuello y las manos.
 const KEEP = new Set(['Head', 'head_end', 'headfront', 'neck', 'LeftHand', 'RightHand'])
 const HEAD = new Set(['Head', 'head_end', 'headfront'])
+// Fuera del presupuesto el que camina igual se mueve, pero de a saltos: cada
+// cuantos cuadros, hasta WALKERS metros del heroe y mas lejos.
+const WALKERS = 70
+const EVERY = [4, 30]
+// Cuanto gira por segundo, en radianes.
+const TURN = 6
 
 /**
  * Cuelga de los huesos del antebrazo un soporte por mano, con los ejes del brazo
@@ -304,7 +314,9 @@ class StillGroup extends THREE.Group {
  * rig }. `walkable(x, y)` dice que celdas se pisan. `extras` trae de la pagina
  * rig(file) (el GLB con esqueleto, clonado), prop(id) (el GLB de un arma o
  * escudo ya parado y medido, o null) y budget ('phone' o 'desktop').
- * Devuelve { update(time, hero), greet(id), info(), dispose() }.
+ * Devuelve { update(time, hero, folk), greet(id), info(), dispose() }. `folk` es
+ * un Map de id a donde anda ese vecino en la partida (tripo-mundo.js), o null en
+ * el recorrido sin partida: ahi cada uno pasea alrededor de su celda.
  */
 export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, moveBlob }) {
   const phone = extras.budget === 'phone'
@@ -463,7 +475,10 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
       stands,
       head: object.getObjectByName('Head'),
       spine: object.getObjectByName('Spine01') || object.getObjectByName('Spine'),
-      active: false
+      active: false,
+      // Ya lo movio la partida; los segundos que se le deben al que va de a saltos.
+      placed: false,
+      owed: 0
     }
     settle(entry.rig, true)
     rigs.push(entry.rig)
@@ -533,10 +548,47 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
 
   let last = null
   let kept = new Set()
+  let frame = 0
   const right = new THREE.Vector3()
   const forward = new THREE.Vector3()
+
+  // Asiente con la cabeza y se mece un poco; `left` son los segundos de gesto.
+  function nod(rig, left, share = 1) {
+    const g = gesture(left)
+    if (!g.nod && !g.sway) return
+    const yaw = rig.root.rotation.y
+    right.set(Math.cos(yaw), 0, -Math.sin(yaw))
+    forward.set(Math.sin(yaw), 0, Math.cos(yaw))
+    lean(rig.head, right, g.nod * share)
+    lean(rig.spine, forward, g.sway * share)
+  }
+
+  // Uno que pasea por el pueblo: va donde dice la partida, mira hacia donde
+  // camina o al que le habla, y al heroe si se le para al lado.
+  function follow(rig, dt, hero, now) {
+    const { root, wander } = rig
+    const fresh = !rig.placed
+    rig.placed = true
+    root.position.x = now.at.x
+    root.position.z = now.at.z
+    wander.talk = Math.max(0, wander.talk - dt)
+    const far = hero ? Math.hypot(hero.x - now.at.x, hero.z - now.at.z) : Infinity
+    const walking = now.act === 'walk'
+    const greets = now.held || wander.talk > 0 || (!walking && !now.with && far < FACE)
+    const yaw = greets && hero ? yawTo(now.at.x, now.at.z, hero.x, hero.z) : now.yaw
+    root.rotation.y = fresh ? yaw : turnToward(root.rotation.y, yaw, TURN * dt)
+    play(rig, walking ? 'Walk' : 'Idle', walkScale(now.speed, rig.look.height))
+    rig.mixer.update(dt)
+    holdUp(rig)
+    // Mientras dice su frase va asintiendo, mas suave que al saludar.
+    rig.said = now.say ? (rig.said || 0) + dt : 0
+    if (wander.talk > 0) nod(rig, wander.talk)
+    else if (now.say) nod(rig, TALK - (rig.said % TALK), 0.6)
+  }
+
   return {
-    update(time, hero) {
+    update(time, hero, folk = null) {
+      frame++
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, time - last))
       last = time
       if (!rigs.length) return
@@ -548,6 +600,25 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
       kept = active
       for (const rig of rigs) {
         const on = active.has(rig.index)
+        const now = folk && folk.get(entries[rig.index].npc.id)
+        if (now && now.strolls) {
+          if (on) {
+            if (!rig.active) settle(rig, false)
+            rig.active = true
+            follow(rig, dt + rig.owed, hero, now)
+            rig.owed = 0
+            continue
+          }
+          rig.active = false
+          rig.owed = Math.min(0.5, rig.owed + dt)
+          const every = EVERY[list[rigs.indexOf(rig)].d < WALKERS ? 0 : 1]
+          if (rig.placed && (frame + rig.index) % every) continue
+          settle(rig, false)
+          follow(rig, rig.owed, hero, now)
+          rig.owed = 0
+          settle(rig, true)
+          continue
+        }
         if (!on) {
           // Fuera del presupuesto: quieto en Idle, sin gastar en el esqueleto.
           if (rig.active) {
@@ -567,6 +638,8 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
           settle(rig, false)
         }
         const home = entries[rig.index].home
+        const guest = now && now.with && folk.get(now.with)
+        rig.wander.guest = guest ? { x: guest.at.x - home.x, z: guest.at.z - home.z } : null
         const w = stepWander(
           rig.wander,
           dt,
@@ -584,22 +657,23 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
           tag.position.z = rig.root.position.z
           if (moveBlob) moveBlob(rig.index, rig.root.position.x, rig.root.position.z)
         }
-        // El gesto de hablar: asiente con la cabeza y se mece un poco.
-        const g = gesture(w.talk)
-        if (g.nod || g.sway) {
-          right.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw))
-          forward.set(Math.sin(w.yaw), 0, Math.cos(w.yaw))
-          lean(rig.head, right, g.nod)
-          lean(rig.spine, forward, g.sway)
-        }
+        // El gesto de hablar.
+        rig.said = now && now.say ? (rig.said || 0) + dt : 0
+        if (w.talk > 0) nod(rig, w.talk)
+        else if (rig.said > 0) nod(rig, TALK - (rig.said % TALK), 0.6)
       }
     },
-    // Al hablarle: a su celda y el gesto. Sin modelo, el dibujo da un saltito.
+    // Al hablarle: a su celda y el gesto. El que pasea se queda donde esta. Sin
+    // modelo, el dibujo da un saltito.
     greet(id) {
       const entry = entries.find((one) => one.npc.id === id)
       if (!entry) return false
       entry.talk = 0.5
       if (!entry.rig) return true
+      if (entry.rig.placed) {
+        entry.rig.wander.talk = TALK
+        return true
+      }
       greetWander(entry.rig.wander)
       const rig = entry.rig
       rig.root.position.copy(entry.home)
