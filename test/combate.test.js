@@ -316,6 +316,18 @@ test('un numero no sube por detras del globo del monstruo', (t) => {
   t.is(low.y, 400, 'mas abajo no cambia')
 })
 
+test('dos carteles en el mismo lugar no se pisan', (t) => {
+  const at = (y) => ({ x: 640, y, halfW: 40, halfH: 20 })
+  t.is(combate.stackLabel(at(200), []), 0, 'solo no baja')
+  const down = combate.stackLabel(at(200), [at(200)])
+  t.ok(down >= 20 && down <= 40, 'baja lo justo')
+  t.is(combate.stackLabel(at(200), [at(120)]), 0, 'con lugar no baja')
+  t.is(combate.stackLabel(at(200), [], down), down, 'no vuelve a subir cuando el otro se apaga')
+  const third = combate.stackLabel(at(200), [at(200), { ...at(200), y: 200 + down }])
+  t.ok(third >= 2 * down - 0.001, 'el tercero va debajo del segundo')
+  t.is(combate.stackLabel({ ...at(200), x: 800 }, [at(200)]), 0, 'al costado no baja')
+})
+
 test('el globo de la pelea entra debajo de la barra sin tapar nada', (t) => {
   const clear = (at, w, h, boxes) =>
     boxes.every(

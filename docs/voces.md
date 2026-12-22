@@ -1,7 +1,7 @@
 # Los monstruos hablan (ElevenLabs)
 
-En la pagina 2.5D cada monstruo dice algo durante la pelea: un globo sobre su
-cabeza, en el idioma elegido, y su voz generada con ElevenLabs si los audios
+En la pagina 2.5D cada monstruo dice algo durante la pelea: un globo debajo de
+su barra de vida (el del Coloso, sobre el), en el idioma elegido, y su voz generada con ElevenLabs si los audios
 estan. Sin audios la pagina funciona igual, solo con los globos.
 
 ## Las piezas
@@ -9,7 +9,7 @@ estan. Sin audios la pagina funciona igual, solo con los globos.
 | Archivo                         | Que hace                                                                                                                                                                                             |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `scripts/tripo-voces.mjs`       | Personalidad, pedido de voz y frases (ingles y castellano) de cada monstruo; el que elige que se dice; la validacion del manifiesto. Sin three.js: lo cargan las pruebas en Bare.                    |
-| `scripts/tripo-voces-player.js` | En la pagina: el globo HTML que sigue al monstruo, la carga perezosa de los mp3 y la reproduccion.                                                                                                   |
+| `scripts/tripo-voces-player.js` | En la pagina: el globo HTML del monstruo que habla, la carga perezosa de los mp3 y la reproduccion.                                                                                                  |
 | `scripts/generar-voces.mjs`     | En la compu, nunca en la pagina: disena una voz por monstruo y genera un mp3 por frase.                                                                                                              |
 | `scripts/voces-efectos.mjs`     | Los efectos de ffmpeg que siguen a Text to Speech (hoy, el zumbido del mosquito): los argumentos de cada pasada, como se mide cada salida y que frases pasan por el efecto. Datos y funciones puras. |
 | `assets/voces/`                 | `voces.json` (ids de voz), `manifest.json` y `<monstruo>/<idioma>/<evento>-<n>.mp3`.                                                                                                                 |

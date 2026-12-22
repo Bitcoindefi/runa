@@ -42,6 +42,9 @@ const TOP = 64
 // Cada cuanto se vuelve a mirar que hay arriba en la pantalla (la ficha, el
 // minimapa, la ayuda), en segundos: leer sus cajas en cada cuadro cuesta.
 const LOOK_AGAIN = 0.4
+// Al empezar la pelea la barra y la ayuda aparecen despues que la primera frase:
+// hasta entonces (el globo todavia es transparente) se mira en cada cuadro.
+const SETTLE = 0.12
 
 // El cuadro: panel oscuro con borde dorado doble, el retrato a la izquierda
 // (con un brillo del color del monstruo) y a la derecha el nombre y la frase.
@@ -55,6 +58,7 @@ const STYLE = `
   align-items: flex-start;
   gap: 9px;
   box-sizing: border-box;
+  width: max-content;
   max-width: min(88vw, 340px);
   padding: 6px 11px 7px 6px;
   border: 2px solid #d9b25a;
@@ -386,6 +390,7 @@ export function createVoices({
       at: null,
       dock: !!info.dock,
       free: null,
+      born: now,
       look: 0,
       moved: now,
       left: null,
@@ -407,18 +412,20 @@ export function createVoices({
   // costado va de a poco: las embestidas del monstruo no lo sacuden.
   function dock(x, w, h, vw, vh) {
     const now = clock()
-    if (now >= shown.look) {
+    const settling = now - shown.born < SETTLE
+    if (settling || now >= shown.look) {
       shown.look = now + LOOK_AGAIN
       shown.free = hud()
     }
     if (!shown.free) return null
-    const top = Math.max(shown.free.top, shown.top)
+    const top = settling ? shown.free.top : Math.max(shown.free.top, shown.top)
     const spot = dockBubble({ ...shown.free, top, w, h, x, width: vw, height: vh })
     if (!spot) return null
     const ease = Math.min(1, Math.max(0, now - shown.moved) * 3)
     shown.moved = now
     shown.top = spot.top
-    shown.left = shown.left === null ? spot.left : shown.left + (spot.left - shown.left) * ease
+    const stay = settling || shown.left === null
+    shown.left = stay ? spot.left : shown.left + (spot.left - shown.left) * ease
     return { left: shown.left, top: spot.top }
   }
 

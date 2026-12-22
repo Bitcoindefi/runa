@@ -441,7 +441,8 @@ export function numberScale(share) {
  * Un cartel de la pelea (el dano, +pocion, +segundo aliento) en la pantalla de
  * un telefono: con la camara cerca en tercera persona el sprite (en metros)
  * sale mas grande que la pantalla y cortado en los bordes. Devuelve la escala
- * (1 o menos) y el centro en pantalla (px CSS) para que entre en la zona segura.
+ * (1 o menos), el centro en pantalla (px CSS) para que entre en la zona segura y
+ * la mitad de su ancho y de su alto (halfW, halfH).
  *  - w, h: el cartel en metros, al tamano de siempre (sin el de un golpe fuerte);
  *  - size: el tamano del golpe (numberScale) por el salto de la animacion: lo
  *    grande sigue mas grande que lo chico;
@@ -497,8 +498,28 @@ export function fitLabel({
   return {
     scale,
     x: atX,
-    y: clamp(num(y), roof + margin + halfH, H - bottom - margin - halfH)
+    y: clamp(num(y), roof + margin + halfH, H - bottom - margin - halfH),
+    halfW,
+    halfH
   }
+}
+
+/**
+ * Cuanto baja un cartel (px) para no quedar encima de los que ya estan: el oro y
+ * la experiencia de una pelea ganada, o dos golpes seguidos frenados por el
+ * globo. `shift` es lo que ya habia bajado: no vuelve a subir, asi no salta
+ * cuando el de arriba se apaga. Las letras ocupan un poco menos que el cartel
+ * (`ink`).
+ */
+export function stackLabel(label, placed, shift = 0, ink = 0.7) {
+  let down = Math.max(0, num(shift))
+  for (const other of placed) {
+    const wide = (label.halfW + other.halfW) * ink
+    const tall = (label.halfH + other.halfH) * ink
+    const gap = label.y + down - other.y
+    if (Math.abs(label.x - other.x) < wide && Math.abs(gap) < tall) down += tall - gap
+  }
+  return down
 }
 
 /**

@@ -82,6 +82,7 @@ import {
   shakeOf,
   numberScale,
   fitLabel,
+  stackLabel,
   nearFoes,
   CombatPace,
   HitStop,
@@ -3170,6 +3171,7 @@ class Effects {
         this.queue.push({
           at,
           kind: 'hero-hit',
+          id: before.id,
           amount: event.amount,
           share: event.share,
           blocked: event.blocked || 0,
@@ -3317,6 +3319,7 @@ class Effects {
     const talk = screen && this.feel && this.feel.voiceBox ? this.feel.voiceBox() : null
     const camera = this.ctx.camera
     if (screen && camera) camera.updateMatrixWorld()
+    const placed = []
     for (const entry of [...this.numbers]) {
       const k = (time - entry.start) / 1.1
       if (k < 0) continue
@@ -3331,13 +3334,14 @@ class Effects {
       sprite.material.opacity = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3
       const pop = k < 0.12 ? 0.6 + (k / 0.12) * 0.55 : 1.15 - Math.min(0.15, (k - 0.12) * 0.5)
       sprite.scale.set(entry.w * pop, entry.h * pop, 1)
-      if (screen && camera) this.fitNumber(entry, pop, screen, camera)
+      if (screen && camera) this.fitNumber(entry, pop, screen, camera, placed)
     }
   }
 
   // Achica el cartel y lo corre adentro de la zona segura (fitLabel), a la
-  // misma distancia de la camara. El grupo de la pelea esta en el origen.
-  fitNumber(entry, pop, screen, camera) {
+  // misma distancia de la camara, y debajo de los que ya estan en `placed`. El
+  // grupo de la pelea esta en el origen.
+  fitNumber(entry, pop, screen, camera, placed) {
     const sprite = entry.sprite
     const depth = -FIT_AT.copy(sprite.position).applyMatrix4(camera.matrixWorldInverse).z
     if (!(depth > camera.near)) return
@@ -3356,9 +3360,11 @@ class Effects {
       safe: screen.safe,
       under: entry.under
     })
+    entry.shift = stackLabel(fit, placed, entry.shift)
+    placed.push({ ...fit, y: fit.y + entry.shift })
     sprite.scale.multiplyScalar(fit.scale)
     ndc.x = (fit.x / screen.width) * 2 - 1
-    ndc.y = 1 - (fit.y / screen.height) * 2
+    ndc.y = 1 - ((fit.y + entry.shift) / screen.height) * 2
     sprite.position.copy(ndc.unproject(camera))
   }
 

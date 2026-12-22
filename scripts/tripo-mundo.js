@@ -252,7 +252,7 @@ function material(spec) {
 }
 
 // Los arboles se abren mas que un muro: en la pelea hay dos y no uno.
-const TREE_CUT = { from: '1.1', to: '1.9' }
+const TREE_CUT = { from: '1.1', to: '1.9', gone: '2.0' }
 
 // Suma el calado de murallas.js al shader de un material, despues de lo que ya
 // tuviera. La clave del programa cambia para no compartirlo con el sin calar.
@@ -263,7 +263,7 @@ function seeThroughMaterial(m, reach) {
     prev.call(m, shader, renderer)
     seeThrough(shader, reach)
   }
-  m.customProgramCacheKey = () => key + '|see' + (reach ? reach.from + reach.to : '')
+  m.customProgramCacheKey = () => key + '|see' + (reach ? Object.values(reach).join() : '')
   return m
 }
 
