@@ -3947,8 +3947,9 @@ function colorsFor(style, look) {
 // metros detras de el.
 export const seeView = { y: { value: 1 } }
 // En un modelo con esqueleto (el Coloso animado) el punto sale despues de los
-// huesos, asi el calado sigue la pose y no la de reposo.
-export function seeThrough(shader) {
+// huesos, asi el calado sigue la pose y no la de reposo. `from` y `to`: a cuantos
+// metros de esa linea empieza a verse y desde donde queda entero.
+export function seeThrough(shader, { from = '0.8', to = '1.5' } = {}) {
   shader.uniforms.seeY = seeView.y
   const posed = shader.vertexShader.includes('#include <skinning_vertex>')
     ? '#include <skinning_vertex>'
@@ -3975,7 +3976,7 @@ export function seeThrough(shader) {
         float left = ( 1.0 - along ) * length( span );
         float off = length( vCutAt - ( cameraPosition + span * along ) );
         if ( left > 0.35 && left < 9.0 ) {
-          float keep = mix( 0.2, 1.0, smoothstep( 0.8, 1.5, off ) );
+          float keep = mix( 0.2, 1.0, smoothstep( ${from}, ${to}, off ) );
           ivec2 cell = ivec2( mod( gl_FragCoord.xy, 4.0 ) );
           if ( BAYER[ cell.x + cell.y * 4 ] / 16.0 >= keep ) discard;
         }
@@ -4024,7 +4025,7 @@ function materialsFor(style, look, clock, plaza) {
     vertexColors: true,
     roughness: 0.78
   })
-  tiles.onBeforeCompile = seeThrough
+  tiles.onBeforeCompile = (shader) => seeThrough(shader)
   return {
     stone: rock,
     roof: tiles,

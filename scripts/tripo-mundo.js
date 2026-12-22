@@ -3099,7 +3099,7 @@ export function buildWorld(data, extras = {}) {
   if (site.m.count()) {
     // Las casas se calan como las murallas si tapan al heroe.
     const houseMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })
-    houseMat.onBeforeCompile = seeThrough
+    houseMat.onBeforeCompile = (shader) => seeThrough(shader)
     const houses = new THREE.Mesh(site.m.geometry(), houseMat)
     houses.castShadow = true
     houses.receiveShadow = true

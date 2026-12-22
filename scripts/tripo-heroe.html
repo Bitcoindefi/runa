@@ -1759,7 +1759,18 @@
       import { createMusic } from './musica.js'
       import { BOSS, BOSS_WINDUP, LOW } from './voces.js'
       import { createAtlas } from './atlas.js'
-      import { FOLLOW, followKind, followStep, steerReference } from './camara.js'
+      import {
+        FOLLOW,
+        SHOT,
+        drawnStep,
+        fightShot,
+        fightTurn,
+        followKind,
+        followStep,
+        freeBand,
+        steerReference,
+        talkShot
+      } from './camara.js'
       import { createWaystones } from './piedras.js'
       import { createTrack, placeOf as peerPlace, nearest, RIGS, CLIPS } from './jugadores.js'
       import { armarioPage, createLooks } from './armario.js'
@@ -3109,6 +3120,8 @@
         // Las etiquetas del mapa que se fue salen de la lista de sizeLabels.
         world.built.group.traverse((object) => labels.delete(object))
         world = null
+        // El plano esta en metros del mapa que se fue.
+        dropShot()
         if (marks) marks.visible = false
         duelAim = null
         bossAim = null
@@ -3194,6 +3207,11 @@
       // [alto, atras] de la camara respecto del heroe. third: tercera persona,
       // detras y un poco arriba; far y near: la vista 2.5D, casi isometrica.
       const VIEWS = { third: [3.6, 6.2], far: [44, 32], near: [24, 18] }
+      // Donde empieza una partida nueva: Elian espera dos pasos al sur, justo
+      // entre la camara y el heroe. Mirado un poco de costado se ven los dos. Es un
+      // plano (takeShot): la camara de verdad sigue mirando al norte, adelante es
+      // derecho al castillo y se suelta con el primer paso.
+      const SPAWN_VIEW = { map: 'city', x: 160, y: 130, azimuth: (30 * Math.PI) / 180 }
       function cameraOffset() {
         const [up, back] = VIEWS[settings.camera] || VIEWS.far
         return new THREE.Vector3(0, up, back)
@@ -3381,6 +3399,10 @@
         followFor = 0
         followSpin = 0
         armLen = -1
+        shot.arrived =
+          at.map === SPAWN_VIEW.map &&
+          Math.abs(at.x - SPAWN_VIEW.x) + Math.abs(at.y - SPAWN_VIEW.y) <= 1 &&
+          !stepping()
         if (controls._sphericalDelta) controls._sphericalDelta.set(0, 0, 0)
         if ('_scale' in controls) controls._scale = 1
         if (screen === 'tour' && !avatarBody) {
@@ -3756,6 +3778,8 @@
       // Mientras el mouse o el dedo giran la camara, nada la acomoda sola; al
       // soltar espera CAM.hands segundos.
       let dragging = false
+      // El giro de la camara al agarrarla: un toque sin girar no corta el plano.
+      let dragFrom = 0
       // La entrada cruda (respecto de la pantalla) apunta derecho adelante.
       let rawForward = false
       // El rumbo del piso de esa entrada, solo con rawForward; si no, null.
@@ -3779,6 +3803,7 @@
       let bossLift = 0
       controls.addEventListener('start', () => {
         dragging = true
+        dragFrom = controls.getAzimuthalAngle()
         handsUntil = Infinity
         followSpin = 0
       })
@@ -3964,6 +3989,285 @@
         armTurned = true
         return armOff
       }
+      // El plano (camara.js): al hablar con alguien la camara se corre de costado
+      // para verlos a los dos, y en una pelea se aleja y se corre lo justo para
+      // que entren el monstruo y los numeros. Como el brazo de resorte, vale solo
+      // al dibujar: los controles, las teclas y la distancia que eligio quien
+      // juega quedan como estaban, y al terminar vuelve sola. Girar la camara a
+      // mano lo corta hasta la proxima charla o pelea.
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)')
+      // Con quien es la charla de la caja de dialogo: { id, x, y } en celdas.
+      let speaker = null
+      const shot = {
+        // De 0 (la camara de siempre) a 1 (el plano).
+        mix: 0,
+        // La charla o la pelea que se encuadra, y la que se corto a mano.
+        key: null,
+        cut: null,
+        // El plano elegido: lo que mira (x, y, z), azimut, altura y distancia.
+        x: 0,
+        y: 0,
+        z: 0,
+        azimuth: 0,
+        rise: 0,
+        dist: 0,
+        // El rodeo desde la camara de siempre, para no saltar de lado.
+        arc: 0,
+        until: 0,
+        turn: 0,
+        // La distancia elegida al empezar la charla: acercar o alejar la corta.
+        chosen: 0,
+        // Recien aparecido en la plaza, sin moverse todavia.
+        arrived: false,
+        // Que parte de la distancia deja libre una pared, de 0 a 1.
+        room: 1
+      }
+      function dropShot() {
+        shot.mix = 0
+        shot.key = shot.cut = null
+        shot.until = 0
+      }
+      // El plano que se ve, que alcanza de a poco al elegido: el monstruo se
+      // sacude al pegar y la charla puede pasar de un vecino a otro.
+      const eased = { x: 0, y: 0, z: 0, azimuth: 0, rise: 0, dist: 0 }
+      // La camara como quedo en el ultimo cuadro dibujado.
+      const drawn = camera.clone()
+      const shotAt = new THREE.Vector3()
+      const shotLow = new THREE.Vector3()
+      const shotDir = new THREE.Vector3()
+      const shotPos = new THREE.Vector3()
+      const shotQuat = new THREE.Quaternion()
+      const aimed = (azimuth, rise) =>
+        shotDir.set(
+          Math.sin(azimuth) * Math.cos(rise),
+          Math.sin(rise),
+          Math.cos(azimuth) * Math.cos(rise)
+        )
+      // La altura mas baja, desde `rise`, con la que ninguna pared tapa las piernas
+      // de los que se miran: como el brazo de la cripta (liftArm), se sube por
+      // encima de la pared en vez de pegarse a ellos.
+      function clearRise(x, z, azimuth, rise, dist) {
+        shotLow.set(x, heroGround + 0.6, z)
+        for (let e = rise; e < LIFT.most; e += LIFT.step)
+          if (armHit(shotLow, aimed(azimuth, e), dist) >= dist) return e
+        return Math.max(rise, LIFT.most)
+      }
+      // Cuantas celdas solidas (paredes, puestos, la base de una estatua) hay de
+      // lo que se mira a la camara. Otro vecino en el medio, o pegado a la camara,
+      // cuenta como dos.
+      function solidAlong(at, azimuth, dist) {
+        const data = world.data
+        const zero = world.built.toWorld(0, 0)
+        const wall = armHit(at, aimed(azimuth, SHOT.rise), dist) < dist ? 4 : 0
+        if (!data || !data.tiles || !data.rows || !data.rows.length) return wall
+        let n = wall
+        for (let d = 0.9; d < dist; d += 0.45) {
+          const x = Math.round((at.x + Math.sin(azimuth) * d - zero.x) / CX)
+          const y = Math.round((at.z + Math.cos(azimuth) * d - zero.z) / CZ)
+          const tile = tileOf(data, x, y)
+          if (tile && tile.solid) n++
+        }
+        for (const npc of data.npcs || []) {
+          if (speaker && npc.id === speaker.id) continue
+          const dx = zero.x + npc.x * CX - at.x
+          const dz = zero.z + npc.y * CZ - at.z
+          const along = dx * Math.sin(azimuth) + dz * Math.cos(azimuth)
+          const aside = Math.abs(dx * Math.cos(azimuth) - dz * Math.sin(azimuth))
+          if (along > 0.9 && along < dist + 1 && aside < 1.1) n += 2
+        }
+        return n
+      }
+      // La charla de la caja de dialogo, o null.
+      function talkGoal(azimuth) {
+        if (!speaker || settings.follow === false || !dialogue.open() || velocity > 0.4) return null
+        if (screen === 'play' && !(live && !live.overlay && !live.field)) return null
+        if (!world || world.map !== speaker.map) return null
+        const at = world.built.toWorld(speaker.x, speaker.y)
+        const pos = hero.root.position
+        const gap = Math.hypot(at.x - pos.x, at.z - pos.z)
+        if (gap < 0.1 || gap > 4) return null
+        const face = Math.atan2(at.x - pos.x, at.z - pos.z)
+        const key = 'talk:' + speaker.id + ':' + camera.aspect.toFixed(2) + ':' + face.toFixed(1)
+        if (shot.key !== key && shot.cut !== 'talk:' + speaker.id) {
+          const box = document.getElementById('dialogo').getBoundingClientRect()
+          const tall = renderer.domElement.clientHeight || 1
+          const band = freeBand(box.top / tall, box.bottom / tall, camera.aspect < 1 ? 0.7 : 0.97)
+          shotAt.set((at.x + pos.x) / 2, heroGround + 1.2, (at.z + pos.z) / 2)
+          const plan = talkShot({
+            face,
+            azimuth,
+            band,
+            fov: camera.fov,
+            aspect: camera.aspect,
+            solid: (side) => solidAlong(shotAt, side, 5)
+          })
+          Object.assign(shot, {
+            x: shotAt.x,
+            y: heroGround + plan.height,
+            z: shotAt.z,
+            azimuth: plan.azimuth,
+            rise: clearRise(shotAt.x, shotAt.z, plan.azimuth, SHOT.rise, plan.dist),
+            dist: plan.dist
+          })
+        }
+        return { key, name: 'talk:' + speaker.id, face }
+      }
+      // La llegada a la plaza, hasta el primer paso.
+      function arriveGoal(rise, dist) {
+        if (!shot.arrived) return null
+        const at = world.built.toWorld(SPAWN_VIEW.x, SPAWN_VIEW.y)
+        const pos = hero.root.position
+        const away = Math.hypot(at.x - pos.x, at.z - pos.z) > 1.5
+        if (away || velocity > 0.4 || dragging) {
+          shot.arrived = false
+          return null
+        }
+        Object.assign(shot, {
+          x: controls.target.x,
+          y: controls.target.y,
+          z: controls.target.z,
+          azimuth: SPAWN_VIEW.azimuth,
+          rise,
+          dist
+        })
+        return { key: 'arrive', name: 'arrive', face: null }
+      }
+      // La pelea del campo, o null. La camara de siempre manda: el plano sale de
+      // ella, asi que girarla o acercarla sigue valiendo.
+      function fightGoal(azimuth, rise, dist, dt, now) {
+        const foe = meadow && screen === 'play' ? meadow.rival() : null
+        const pos = hero.root.position
+        if (!foe) return null
+        const name = 'fight:' + foe.id
+        const plan = fightShot({ top: foe.top - heroGround, dist, rise, fov: camera.fov })
+        const x = pos.x + (foe.x - pos.x) * 0.35
+        const z = pos.z + (foe.z - pos.z) * 0.35
+        const fresh = shot.key !== name
+        if (fresh) {
+          const least = clearRise(x, z, azimuth, rise, plan.dist)
+          shot.turn =
+            settings.follow === false
+              ? 0
+              : fightTurn({
+                  foe: Math.atan2(foe.x - pos.x, foe.z - pos.z),
+                  azimuth,
+                  // Correrse no vale la pena si obliga a mirar de mas arriba.
+                  blocked: (side) => clearRise(x, z, side, rise, plan.dist) > least + 0.01
+                })
+        }
+        // Sube enseguida y baja despacio, como el brazo.
+        const need = clearRise(x, z, azimuth + shot.turn, rise, plan.dist)
+        Object.assign(shot, {
+          x,
+          y: heroGround + plan.height,
+          z,
+          azimuth: azimuth + shot.turn,
+          rise:
+            fresh || need >= shot.rise
+              ? need
+              : shot.rise + (need - shot.rise) * ease(dt, LIFT.down),
+          dist: plan.dist
+        })
+        shot.until = now + SHOT.after * 1000
+        return { key: name, name, face: null }
+      }
+      // Pone la camara en el plano para este cuadro. Devuelve true si la movio:
+      // hay que devolverla (shotPos, shotQuat) despues de dibujar. `pulled` es lo
+      // que la corrio el brazo de resorte: el plano sale de la camara sin eso.
+      function takeShot(dt, now, pulled) {
+        if (settings.camera !== 'third' || !world || (screen !== 'play' && screen !== 'tour')) {
+          dropShot()
+          return false
+        }
+        shotDir.subVectors(camera.position, controls.target)
+        if (pulled) shotDir.sub(pulled)
+        const chosen = shotDir.length()
+        if (chosen < 0.01) return false
+        const slope = Math.asin(THREE.MathUtils.clamp(shotDir.y / chosen, -1, 1))
+        // La camara de siempre como quedo en este cuadro: de ahi sale la mezcla.
+        shotDir.subVectors(camera.position, controls.target)
+        const dist = shotDir.length()
+        if (dist < 0.01) return false
+        const rise = Math.asin(THREE.MathUtils.clamp(shotDir.y / dist, -1, 1))
+        const azimuth = Math.atan2(shotDir.x, shotDir.z)
+        let goal =
+          talkGoal(azimuth) ||
+          fightGoal(azimuth, slope, chosen, dt, now) ||
+          arriveGoal(slope, chosen)
+        const turned = dragging && Math.abs(wrap(controls.getAzimuthalAngle() - dragFrom)) > 0.05
+        if (goal) {
+          if (shot.key !== goal.key) shot.chosen = chosen
+          const zoomed = goal.face !== null && Math.abs(chosen - shot.chosen) > 0.3
+          if (turned || zoomed) {
+            shot.cut = goal.name
+            shot.arrived = false
+          }
+        } else {
+          // Girar la camara, caminar o haber cortado el plano sueltan tambien la
+          // espera del final de la pelea.
+          if (turned || shot.cut || velocity > 0.4) shot.until = 0
+          // La charla cortada sigue cortada mientras la caja este abierta, aunque
+          // el heroe de un paso.
+          const same = speaker && dialogue.open() && shot.cut === 'talk:' + speaker.id
+          if (!same) shot.cut = null
+          // El heroe salto lejos (murio y volvio a una piedra): sin barrido.
+          const pos = hero.root.position
+          if (Math.hypot(shot.x - pos.x, shot.z - pos.z) > 8) {
+            shot.mix = 0
+            shot.key = null
+          }
+        }
+        // Quieto, el heroe mira a quien le habla.
+        if (goal && goal.face !== null) {
+          const yaw = hero.root.rotation
+          yaw.y += wrap(goal.face - yaw.y) * Math.min(1, dt * 8)
+        }
+        if (goal && shot.cut === goal.name) goal = null
+        // La pelea que recien termino: el plano espera a que caiga el monstruo.
+        const hold =
+          !goal && shot.key && shot.key.startsWith('fight:') && !shot.cut && now < shot.until
+        if (goal) shot.key = goal.key
+        const on = !!goal || hold
+        const speed = calm.matches ? Infinity : 1 / (on ? SHOT.into : SHOT.back)
+        const was = shot.mix
+        // Se aparece ya mirando asi, sin un paneo.
+        if (goal && goal.key === 'arrive') shot.mix = 1
+        shot.mix = Math.max(0, Math.min(1, shot.mix + (on ? dt : -dt) * speed || 0))
+        if (shot.mix <= 0) {
+          shot.key = null
+          return false
+        }
+        const k = shot.mix * shot.mix * (3 - 2 * shot.mix)
+        // El rodeo va siempre por el mismo lado mientras dura.
+        const near = was <= 0 ? 1 : ease(dt, 7)
+        for (const axis of ['x', 'y', 'z', 'rise', 'dist'])
+          eased[axis] += (shot[axis] - eased[axis]) * near
+        eased.azimuth += wrap(shot.azimuth - eased.azimuth) * near
+        const arc = wrap(eased.azimuth - azimuth)
+        shot.arc = was <= 0 ? arc : shot.arc + wrap(arc - shot.arc)
+        shotPos.copy(camera.position)
+        shotQuat.copy(camera.quaternion)
+        shotAt.set(eased.x, eased.y, eased.z).sub(controls.target).multiplyScalar(k)
+        shotAt.add(controls.target)
+        const dir = aimed(azimuth + shot.arc * k, rise + (eased.rise - rise) * k)
+        const want = dist + (eased.dist - dist) * k
+        const hit = armHit(shotAt, dir, want)
+        // Si igual queda una pared en el medio se acerca, de a poco y no del todo.
+        const room = hit < want ? Math.max(0.45, (hit - 0.3) / want) : 1
+        shot.room =
+          was <= 0 ? 1 : shot.room + (room - shot.room) * ease(dt, room < shot.room ? 9 : 3)
+        const len = want * shot.room
+        camera.position.copy(shotAt).addScaledVector(dir, len)
+        const land = world.built.terrainHeight
+          ? world.built.terrainHeight(camera.position.x, camera.position.z)
+          : 0
+        camera.position.y = Math.max(camera.position.y, land + 0.8)
+        camera.lookAt(shotAt)
+        return true
+      }
+      // Para las pruebas: el plano de ahora.
+      window.runaShot = () => ({ ...shot, speaker, seen: drawn.position.toArray() })
+
       // El heroe se desvanece si la camara le queda encima (el brazo de resorte la
       // acerco contra una pared): opaco a mas de FADE.far metros del pecho, y a
       // FADE.near queda en FADE.least. Solo en tercera persona dentro de un mapa.
@@ -5549,7 +5853,11 @@
       // devolver null: entonces la pagina sigue como antes.
       const meadow = createMeadow({
         scene,
-        camera,
+        // Lo que entra en pantalla y donde van los carteles sale de la camara
+        // que se dibujo, con el brazo de resorte y el plano ya puestos.
+        camera: drawn,
+        eye: camera,
+        framed: () => settings.camera === 'third',
         hero,
         CX,
         CZ,
@@ -5705,6 +6013,7 @@
         if (turned) armQuat.copy(camera.quaternion)
         if (pulled) camera.position.add(pulled)
         if (turned) camera.lookAt(controls.target)
+        const shown = takeShot(dt, now, pulled)
         // Con la camara ya acercada: si le queda encima, el heroe se desvanece.
         fadeHero(dt)
         sizeLabels()
@@ -5713,12 +6022,19 @@
         if (shook) camera.position.add(shook)
         // El calado de murallas y casas termina donde mira la camara, aunque la
         // pelea con el Coloso la suba: lo que esta detras del heroe no se cala.
-        seeView.y.value = world ? controls.target.y : 1
+        seeView.y.value = !world ? 1 : shown ? shotAt.y : controls.target.y
+        drawn.copy(camera, false)
+        // Los carteles se proyectan con sus matrices antes del proximo dibujo.
+        drawn.updateMatrixWorld()
         if (refit && !warming) fitView()
         if (!worldCovered(now)) effects.render(dt, screen)
         // El globo del monstruo que habla sigue su punto en la pantalla.
         voices.update(t, screen === 'play')
         if (shook) camera.position.sub(shook)
+        if (shown) {
+          camera.position.copy(shotPos)
+          camera.quaternion.copy(shotQuat)
+        }
         if (pulled) camera.position.sub(pulled)
         if (turned) camera.quaternion.copy(armQuat)
       })
@@ -7611,7 +7927,11 @@
         // de los turnos (pradera.js attack); hacia otro lado no hacen nada.
         if (fightIn3d(st)) {
           const foe = (st.foes || []).find((f) => st.fight && f.id === st.fight.id)
-          const toward = towardFoe(dx, dy, st.location, foe)
+          // Hacia donde esta o hacia donde se lo ve, con el plano corrido.
+          const toward =
+            towardFoe(dx, dy, st.location, foe) ||
+            (shot.mix > 0.5 &&
+              towardFoe(...drawnStep(dx, dy, shot.arc * shot.mix), st.location, foe))
           if (toward && !mover.striking) meadow.attack(true, 'stick')
           if (!toward && mover.striking) meadow.attack(false, 'stick')
           mover.striking = toward
@@ -9522,6 +9842,7 @@
 
       // La caja de dialogo con retrato y voz (dialogo.js), tambien en la partida.
       function showNpc(npc) {
+        speaker = { id: npc.id, map: world && world.map, x: npc.x, y: npc.y }
         talking = { id: npc.id, map: session.runa.walker.mapId }
         dialogue.show({
           id: npc.id,
@@ -9543,6 +9864,7 @@
         // La caja de dialogo con retrato y voz (dialogo.js).
         const shop = npc.action === 'shop' || npc.action === 'smithy' || npc.action === 'tavern'
         talkBox.hidden = true
+        speaker = { id: npc.id, map: world && world.map, x: npc.x, y: npc.y }
         dialogue.show({
           id: npc.id,
           name: tr(npc.name) + (npc.role ? ', ' + tr(npc.role) : ''),
@@ -9555,11 +9877,11 @@
             : ''
         })
         if (dialogue) return
-        const speaker = document.createElement('strong')
-        speaker.textContent = tr(npc.name) + (npc.role ? ', ' + tr(npc.role) : '')
+        const who = document.createElement('strong')
+        who.textContent = tr(npc.name) + (npc.role ? ', ' + tr(npc.role) : '')
         const words = document.createElement('p')
         words.textContent = npc.line ? '"' + tr(npc.line) + '"' : '...'
-        talkBox.replaceChildren(speaker, words)
+        talkBox.replaceChildren(who, words)
         if (npc.action === 'shop' || npc.action === 'smithy' || npc.action === 'tavern') {
           const note = document.createElement('small')
           note.textContent = L(
