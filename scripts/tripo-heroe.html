@@ -863,7 +863,8 @@
       #actions button.hot::before {
         content: '';
         position: absolute;
-        inset: 0;
+        /* Hasta el borde de afuera: el de .primary mide 2px. */
+        inset: -2px;
         border-radius: inherit;
         pointer-events: none;
         box-shadow:
@@ -3221,6 +3222,8 @@
       // juego sigue pegando y hay que ver.
       const WARM_MS = 6000
       let warming = null
+      // El lienzo cambio de tamano mientras tanto (ver fitView).
+      let refit = false
       function warmUp(built, map) {
         if (map === 'boss' || map === 'coliseum' || !renderer.compileAsync) return
         warming = built
@@ -3671,7 +3674,12 @@
             continue
           }
           // La posicion del cuadro anterior alcanza: pedir la de ahora rehace las
-          // matrices de todos sus padres, cartel por cartel.
+          // matrices de todos sus padres, cartel por cartel. Uno recien puesto
+          // todavia no tiene ninguna.
+          if (!sprite.userData.placed) {
+            sprite.updateWorldMatrix(true, false)
+            sprite.userData.placed = true
+          }
           labelAt.setFromMatrixPosition(sprite.matrixWorld)
           const k = Math.min(1, Math.max(0.25, labelAt.distanceTo(camera.position) / 32))
           sprite.scale.set(size.x * k, size.y * k, 1)
@@ -5706,6 +5714,7 @@
         // El calado de murallas y casas termina donde mira la camara, aunque la
         // pelea con el Coloso la suba: lo que esta detras del heroe no se cala.
         seeView.y.value = world ? controls.target.y : 1
+        if (refit && !warming) fitView()
         if (!worldCovered(now)) effects.render(dt, screen)
         // El globo del monstruo que habla sigue su punto en la pantalla.
         voices.update(t, screen === 'play')
@@ -5730,6 +5739,13 @@
       function fitView() {
         const { clientWidth, clientHeight } = renderer.domElement
         if (!clientWidth || !clientHeight) return
+        // Cambiar el tamano borra el lienzo: mientras se prepara un mapa no se
+        // dibuja y quedaria negro, asi que se hace al terminar.
+        if (warming) {
+          refit = true
+          return
+        }
+        refit = false
         renderer.setSize(clientWidth, clientHeight, false)
         effects.setSize(clientWidth, clientHeight)
         camera.aspect = clientWidth / clientHeight
@@ -9353,7 +9369,7 @@
       // el vertical y despues el horizontal desde la fila nueva. El que choca queda
       // frenado un rato y se sigue por el otro, asi no se cuela entre dos paredes.
       function stepDemo(dt) {
-        if (demo.busy || !world || !demo.data || world.map !== demo.map) return
+        if (warming || demo.busy || !world || !demo.data || world.map !== demo.map) return
         const [dx, dy] = heading(demo.held, demo.fingers)
         if (!dx && !dy) {
           demo.wait = 0
