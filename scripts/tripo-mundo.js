@@ -3343,7 +3343,8 @@ export function buildWorld(data, extras = {}) {
       if (!extras.figure) return group.remove(tag)
       tag.position.y = 2.6
       const body = extras.figure(npc.color)
-      body.position.copy(p)
+      // El que pasea ya puede andar lejos de su celda: va con su nombre.
+      body.position.set(tag.position.x, p.y, tag.position.z)
       body.rotation.y = hash(npc.x, npc.y) * Math.PI * 2
       group.add(body)
       entry.body = body
@@ -3360,7 +3361,7 @@ export function buildWorld(data, extras = {}) {
       const size = NPC_PX * (0.96 + hash(npc.y, npc.x) * 0.08)
       const sprite = new THREE.Sprite(material)
       sprite.center.set(0.5, 0)
-      sprite.position.copy(p)
+      sprite.position.set(tag.position.x, p.y, tag.position.z)
       sprite.scale.set(material.map.image.width * size, material.map.image.height * size, 1)
       // Comparte textura y material con los demas NPC de su tipo.
       sprite.userData.shared = true
@@ -3375,6 +3376,29 @@ export function buildWorld(data, extras = {}) {
         phase: hash(npc.x, npc.y) * 7
       })
     })
+  }
+  // Donde andan los vecinos en la partida, por id: `folk` es el de live(). A los
+  // que pasean les mueve el dibujo, el nombre y la sombra; el modelo 3D lo mueve
+  // gente.js con lo mismo.
+  let lives = null
+  function moveFolk(folk) {
+    if (!folk) return (lives = null)
+    lives = new Map()
+    folks.forEach((entry, i) => {
+      const one = folk.find((now) => now.id === entry.npc.id)
+      if (!one) return
+      const at = one.strolls ? toWorld(one.x, one.y) : entry.home
+      lives.set(one.id, { ...one, at })
+      if (!one.strolls || (entry.tag.position.x === at.x && entry.tag.position.z === at.z)) return
+      for (const part of [entry.tag, entry.sprite, entry.body]) {
+        if (!part) continue
+        part.position.x = at.x
+        part.position.z = at.z
+      }
+      blobs.setMatrixAt(i, spot.makeTranslation(at.x, 0.02, at.z))
+      blobs.instanceMatrix.needsUpdate = true
+    })
+    return lives
   }
   // El ultimo cuadro de update, para medir el saltito del dibujo en segundos.
   let lastUpdate = null
@@ -3958,7 +3982,8 @@ export function buildWorld(data, extras = {}) {
     loading: Promise.all(loads),
     // Los NPC respiran: los dibujos se estiran apenas desde los pies, cada uno a
     // su ritmo (y dan un saltito al hablarles); los modelos 3D pasean y miran al
-    // heroe (`view.hero`, su posicion). Las murallas y el terreno pueden moverse
+    // heroe (`view.hero`, su posicion). En una partida los que pasean van donde
+    // dice `view.folk` (live().folk). Las murallas y el terreno pueden moverse
     // solos (antorchas, viento, agua).
     update(time, view = {}) {
       const dt = lastUpdate === null ? 0 : Math.min(0.1, Math.max(0, time - lastUpdate))
@@ -3970,7 +3995,8 @@ export function buildWorld(data, extras = {}) {
         if (n.entry.talk > 0) n.entry.talk -= dt
         n.sprite.scale.set(n.w * (1 - k * 0.012), n.h * (1 + k * 0.025 + Math.abs(hop) * 0.06), 1)
       }
-      if (folk) folk.update(time, view.hero || null)
+      moveFolk(view.folk)
+      if (folk) folk.update(time, view.hero || null, lives)
       if (ramparts && ramparts.update) ramparts.update(time)
       if (terrain && terrain.update) terrain.update(time)
     },
@@ -3981,6 +4007,15 @@ export function buildWorld(data, extras = {}) {
       if (entry) entry.talk = 0.5
       return !!entry
     },
+    // Los que estan hablando, para sus globos: lo que dicen y el punto sobre la
+    // cabeza (arriba del nombre).
+    talkers: () =>
+      folks.flatMap((entry) => {
+        const now = lives && lives.get(entry.npc.id)
+        if (!now || !now.say) return []
+        const { x, y, z } = entry.tag.position
+        return [{ id: entry.npc.id, text: now.say.text, at: { x, y: y + 0.25, z } }]
+      }),
     // Para las pruebas: como se ve y donde anda cada NPC.
     npcs: () =>
       folk

@@ -23,6 +23,8 @@ export const RADIUS = 2.5
 // A menos de esto (m) del heroe vuelve a su celda; a menos de FACE lo mira.
 export const ATTEND = 6
 export const FACE = 4
+// Con una visita, recien a esta distancia deja al otro y mira al heroe.
+export const HOST = 2.5
 // El paso de paseo y el de volver a la celda, en m/s.
 export const STROLL = 0.55
 export const BRISK = 1.25
@@ -326,7 +328,9 @@ export function createWander(spots, rand, rest = 0) {
     gait: 'Idle',
     speed: 0,
     talk: 0,
-    attending: false
+    attending: false,
+    // El vecino que vino de visita, en metros desde su celda, o null.
+    guest: null
   }
 }
 
@@ -364,6 +368,16 @@ export function stepWander(w, dt, hero) {
     if (hero) w.yaw = turnToward(w.yaw, yawTo(0, 0, hero.x, hero.z), TURN_RATE * 2 * dt)
     w.gait = 'Idle'
     w.speed = 0
+    return w
+  }
+  // De visita: en su puesto y mirando al que vino, salvo que el heroe lo busque.
+  if (w.guest && heroHome > HOST) {
+    w.attending = true
+    w.mode = 'pause'
+    const home = moveTo(w, 0, 0, BRISK, dt)
+    w.gait = home ? 'Idle' : 'Walk'
+    w.speed = home ? 0 : BRISK
+    if (home) w.yaw = turnToward(w.yaw, yawTo(0, 0, w.guest.x, w.guest.z), TURN_RATE * dt)
     return w
   }
   // El heroe se acerca: a su celda, y a mirarlo.

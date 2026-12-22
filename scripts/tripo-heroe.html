@@ -1758,6 +1758,7 @@
       import { createSound, createStepper, stepKind, ambienceFor } from './sonido.js'
       import { createVoices } from './voces-player.js'
       import { createDialogue } from './dialogo.js'
+      import { createChatter } from './globos.js'
       import { createMusic } from './musica.js'
       import { BOSS, BOSS_WINDUP, LOW } from './voces.js'
       import { createAtlas } from './atlas.js'
@@ -1915,22 +1916,53 @@
         if (bar) underBar = bar.bottom + 6
         return underBar ? { top: underBar, boxes: topBoxes.map(boxOf).filter(Boolean) } : null
       }
+      const onScreen = (at) => {
+        if (!renderer) return null
+        voicePoint.set(at.x, at.y, at.z).project(camera)
+        if (voicePoint.z > 1) return null
+        const box = renderer.domElement.getBoundingClientRect()
+        return {
+          x: box.left + ((voicePoint.x + 1) / 2) * box.width,
+          y: box.top + ((1 - voicePoint.y) / 2) * box.height
+        }
+      }
+      // Lo que charlan los vecinos entre ellos (globos.js), mientras se pasea: con
+      // un panel, el mapa o una charla propia abierta no va.
+      const chatter = createChatter({
+        win: window,
+        project: onScreen,
+        lang: () => settings.lang,
+        most: matchMedia('(pointer: coarse)').matches ? 1 : 2
+      })
+      // Los vecinos del mapa que se ve. Al salir de un pueblo la partida ya esta en
+      // el otro mapa y este sigue a la vista hasta que el nuevo este armado: los de
+      // aca se quedan donde estaban.
+      let lastFolk = { map: null, list: null }
+      function folkHere() {
+        if (screen !== 'play' || !live || !world) return null
+        if (live.world && live.world.map === world.map) {
+          lastFolk = { map: world.map, list: live.folk }
+        }
+        return lastFolk.map === world.map ? lastFolk.list : null
+      }
+      function townTalk() {
+        if (screen !== 'play' || !live || !live.folk || !world || !world.built.talkers) return []
+        if (!exploring(live) || dialogue.open() || atlas.isOpen()) return []
+        // Con el mapa nuevo todavia tapado por el cuadro anterior no va.
+        if (warming || !live.world || live.world.map !== world.map) return []
+        const pos = hero.root.position
+        return world.built.talkers().map((line) => ({
+          ...line,
+          far: Math.hypot(line.at.x - pos.x, line.at.z - pos.z)
+        }))
+      }
       const voices = createVoices({
         win: window,
         lang: () => settings.lang,
         sound: () => settings.sound !== false,
         audio: () => sound.context(),
         duck: (level) => sound.duck(level),
-        project: (at) => {
-          if (!renderer) return null
-          voicePoint.set(at.x, at.y, at.z).project(camera)
-          if (voicePoint.z > 1) return null
-          const box = renderer.domElement.getBoundingClientRect()
-          return {
-            x: box.left + ((voicePoint.x + 1) / 2) * box.width,
-            y: box.top + ((1 - voicePoint.y) / 2) * box.height
-          }
-        },
+        project: onScreen,
         hud: fightHud,
         seed: Number(new URLSearchParams(location.search).get('voces')) || undefined
       })
@@ -4085,7 +4117,8 @@
           const tile = tileOf(data, x, y)
           if (tile && tile.solid) n++
         }
-        for (const npc of data.npcs || []) {
+        // En la partida los vecinos caminan: cuentan donde estan ahora.
+        for (const npc of (screen === 'play' && live && live.folk) || data.npcs || []) {
           if (speaker && npc.id === speaker.id) continue
           const dx = zero.x + npc.x * CX - at.x
           const dz = zero.z + npc.y * CZ - at.z
@@ -6018,7 +6051,9 @@
         bossAnimFrame(dt)
         if (backdropMixer && backdrop && backdrop.visible) backdropMixer.update(dt)
         // El mundo puede tener movimiento propio: viento, agua, NPC.
-        if (world && world.built.update) world.built.update(t, { hero: hero.root.position })
+        if (world && world.built.update) {
+          world.built.update(t, { hero: hero.root.position, folk: folkHere() })
+        }
         if (title && screen === 'menu') title.update(t, dt)
         // La inercia del giro no depende de los fps (0,05 a 60 cuadros).
         controls.dampingFactor = 1 - Math.exp(-3.1 * dt)
@@ -6049,6 +6084,7 @@
         if (!worldCovered(now)) effects.render(dt, screen)
         // El globo del monstruo que habla sigue su punto en la pantalla.
         voices.update(t, screen === 'play')
+        chatter.update(townTalk(), dt)
         if (shook) camera.position.sub(shook)
         if (shown) {
           camera.position.copy(shotPos)
@@ -9855,13 +9891,17 @@
         if (!talking || runa.field || st.duel || (st.overlay && !own)) return false
         if (atlas.isOpen()) return false
         if (runa.walker.mapId !== talking.map) return false
-        const near = runa.nearbyNpc(2)
-        return !!near && near.id === talking.id
+        // El, y no el que esta mas cerca: otro que pasa por al lado no la corta.
+        const who = runa.residents().find((npc) => npc.id === talking.id)
+        const { x, y } = runa.walker
+        return !!who && Math.max(Math.abs(who.x - x), Math.abs(who.y - y)) <= 2
       }
 
       // La caja de dialogo con retrato y voz (dialogo.js), tambien en la partida.
       function showNpc(npc) {
-        speaker = { id: npc.id, map: world && world.map, x: npc.x, y: npc.y }
+        // Uno que pasea se detuvo entre dos celdas: `at` es el lugar exacto.
+        const { x, y } = npc.at || npc
+        speaker = { id: npc.id, map: world && world.map, x, y }
         talking = { id: npc.id, map: session.runa.walker.mapId }
         dialogue.show({
           id: npc.id,

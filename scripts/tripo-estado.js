@@ -166,6 +166,26 @@ function nearOf(runa) {
   return null
 }
 
+// Donde anda cada vecino del pueblo en este momento (lib/paseos.js): la celda con
+// decimales, hacia donde mira, que hace y lo que dice. Los que atienden van en su
+// puesto (`strolls` false): ahi la pagina los mueve un poco sola.
+function folkOf(runa) {
+  if (runa.title || runa.field || typeof runa.residents !== 'function') return null
+  return runa.residents().map((npc) => ({
+    id: npc.id,
+    name: npc.name,
+    x: npc.at ? npc.at.x : npc.x,
+    y: npc.at ? npc.at.y : npc.y,
+    strolls: !!npc.at,
+    yaw: typeof npc.yaw === 'number' ? npc.yaw : null,
+    act: npc.act || 'idle',
+    speed: npc.speed || 0,
+    held: !!npc.held,
+    with: npc.with || null,
+    say: npc.say ? { key: npc.say.key, text: [npc.say.en, npc.say.es] } : null
+  }))
+}
+
 // Si E (o Enter) le habla a una guia de la pradera o de Hiperborea: nearOf no
 // la cuenta (la ayuda la nombra aparte), pero Enter tiene uso y el chat no lo
 // toma (tripo-heroe.html chatCanOpen).
@@ -883,6 +903,7 @@ function live(runa) {
     overlay: overlayOf(runa),
     near: nearOf(runa),
     guide: guideNear(runa),
+    folk: folkOf(runa),
     boss: boss
       ? {
           hp: boss.hp,
