@@ -118,6 +118,8 @@ function overlayOf(runa) {
   if (runa.rankingOpen) return 'ranking'
   // Las habilidades (tecla C): la pagina las muestra en su panel (habilidades.js).
   if (runa.skillsOpen) return 'skills'
+  // El grupo (tecla U, lib/party.js): la pagina lo muestra en su panel (grupo.js).
+  if (runa.partyOpen) return 'party'
   // La herreria de Sira o Theryn (lib/forge.js): la pagina muestra la pantalla
   // de texto del juego, con los botones de `smithy` en live().
   if (runa.smithy) return 'smithy'
@@ -213,6 +215,50 @@ function meadowFolk(field) {
 function personOf(runa) {
   const one = typeof runa.fieldPerson === 'function' ? runa.fieldPerson() : null
   return one ? { id: one.id, name: one.name, kind: one.kind || 'guide' } : null
+}
+
+// El grupo (lib/party.js) para la pagina: `ally`, el companero con la vida de ahora;
+// `beside`, si va al lado del heroe (no entra al Coliseo ni a las ruinas del Coloso);
+// `hire`, con quien se puede contratar aca (el posadero avisa a cualquiera: `id`
+// null; en la pradera, el que esta al lado) y `said`, lo ultimo que dijo el que se
+// contrato o se fue, con `n` para saber si es nuevo.
+function partyOf(runa) {
+  if (runa.title || typeof runa.partySpot !== 'function') return null
+  const spot = runa.partySpot()
+  const ally = runa.allySheet()
+  return {
+    ally: ally ? { ...ally } : null,
+    beside: !!runa.companion(),
+    hire: spot
+      ? {
+          kind: spot.kind,
+          name: spot.name,
+          id: spot.kind === 'field' ? spot.ids[0] : null,
+          busy: spot.busy
+        }
+      : null,
+    said: runa.partySaid ? { ...runa.partySaid } : null
+  }
+}
+
+// El companero en la pelea (L9, World.join), o null: su vida, su recarga y donde
+// esta parado en la linea de la pelea.
+function allyOf(world) {
+  const { ally } = world
+  if (!ally) return null
+  const own = ally.derive(ally.held)
+  const weapon = ally.held.find((one) => one.kind === 'weapon')
+  return {
+    id: ally.id,
+    name: ally.name,
+    hp: Math.max(0, Math.ceil(ally.hp)),
+    maxhp: ally.base.hp,
+    cd: Math.max(0, Math.floor(ally.cooldownLeft)),
+    cdMax: own.cooldown,
+    reach: own.reach,
+    dist: Math.round(Math.abs(world.foe.x - ally.x) * 100) / 100,
+    weapon: weapon ? weapon.id : null
+  }
 }
 
 // El duelo en curso como lo cuenta DuelCombat: los dos combatientes en celdas
@@ -570,7 +616,10 @@ function fightOf(field) {
     foeHp: Math.max(0, Math.ceil(Number(world.foe.hp) || 0)),
     foeMaxhp: world.foe.base.hp,
     weapon: held && held.kind === 'weapon' ? held.id : null,
-    log: world.log.slice(-8).map((entry) => ({ ...entry }))
+    // L9: el companero y para quien va el proximo golpe del monstruo.
+    ally: allyOf(world),
+    target: typeof world.target === 'function' ? world.target() : 'hero',
+    log: world.log.slice(-12).map((entry) => ({ ...entry }))
   }
 }
 
@@ -928,6 +977,7 @@ function live(runa) {
     near: nearOf(runa),
     person: personOf(runa),
     folk: folkOf(runa),
+    party: partyOf(runa),
     boss: boss
       ? {
           hp: boss.hp,
@@ -997,6 +1047,7 @@ module.exports = {
   folkOf,
   meadowFolk,
   personOf,
+  partyOf,
   arenaOf,
   playersOf,
   lookOf,

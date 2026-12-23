@@ -16,7 +16,8 @@ número del daño.
 | Arco     | `Guard_Bow`      | `Shoot`                |
 | Báculo   | `Guard_Staff`    | `Cast`                 |
 
-`Block`, `Hit` y `Cheer` valen para todas. `Fall` está hecho y todavía no se usa.
+`Block`, `Hit` y `Cheer` valen para todas. `Fall` es la caída del compañero contratado
+([grupo.md](grupo.md)); el héroe todavía no lo usa.
 
 ## Las piezas
 

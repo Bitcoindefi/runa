@@ -1,8 +1,33 @@
-// Las voces de los NPC de la ciudad, del castillo y de NOX: datos puros, sin
-// red ni three.js. Cada NPC tiene un nombre, un pedido para Voice Design de
-// ElevenLabs (solo voces adultas) y las frases en ingles tal como las muestra la
-// pagina (translate de lib/locales/en.json). La pagina busca el mp3 por el texto
-// exacto en assets/voces-npc/manifest.json.
+// Las voces de los NPC de la ciudad, del castillo y de NOX, de los aventureros y
+// de la guia de la pradera: datos, sin red ni three.js. Cada NPC tiene un nombre,
+// las frases en ingles tal como las muestra la pagina (translate de
+// lib/locales/en.json) y una de dos: `brief`, un pedido para Voice Design de
+// ElevenLabs (solo voces adultas), o `voice`, el id de una voz ya hecha (con
+// `settings` si pide otros ajustes). La pagina busca el mp3 por el texto exacto en
+// assets/voces-npc/manifest.json.
+
+import aventureros from '../lib/aventureros.js'
+import campo from '../lib/field.js'
+import locale from '../lib/locale.js'
+
+const { ADVENTURERS, BUSY, TIRED } = aventureros
+const { FIELD_GUIDES } = campo
+
+// Lo que muestra la pagina en ingles: la misma cuenta que juego.translate.
+const english = (text) => locale.withLanguage('en', () => locale.t(text))
+
+// Las frases salen del juego, asi no se desfasan. Las fijas van primero: un consejo
+// nuevo al final no le cambia el numero de mp3 a las demas.
+function adventurer(id, voice, settings) {
+  const who = ADVENTURERS.find((one) => one.id === id)
+  const lines = [BUSY, TIRED, who.yes, who.bye, ...who.tips].map(english)
+  return { name: who.name, voice, settings, lines }
+}
+
+function guide(id, voice, settings) {
+  const who = FIELD_GUIDES.find((one) => one.id === id)
+  return { name: who.name, voice, settings, lines: [english(who.line)] }
+}
 
 export const NPC_VOICES = {
   aldren: {
@@ -98,7 +123,13 @@ export const NPC_VOICES = {
     brief:
       'An adult female dark elf sentinel, firm watchful low voice, solemn and proud, elegant accent.',
     lines: ['the palace was carved upward in search of a moon we never see']
-  }
+  },
+  dara: adventurer('dara', 'FGY2WhTYpPnrIDTdsKH5'),
+  bastian: adventurer('bastian', 'SOYHLrjzK2X1ezoPC6cr'),
+  yara: adventurer('yara', 'EXAVITQu4vr4xnSDxMaL'),
+  odo: adventurer('odo', 'nPczCjzI2devNBz1zQrb'),
+  vaelis: adventurer('vaelis', 'pFZP5JQG7iQjIQuC4Bku'),
+  eira: guide('eira', 'Xb7hH8MSUJpSbSDYk0k2')
 }
 
 // Todas las frases: { id, index, text, file } con file relativo a assets/voces-npc.
@@ -110,6 +141,50 @@ export function allNpcLines() {
     })
   }
   return out
+}
+
+// Las frases grabadas como las lee la pagina: `lines` (texto -> mp3) y, para un texto
+// que dicen varios, `own` (id -> texto -> mp3), que si no sonaria con la voz de otro.
+// Compartido es lo que dicen varios en el juego, aunque falte grabar a alguno.
+export function npcManifest(recorded) {
+  const speakers = new Map()
+  for (const { id, text } of [...allNpcLines(), ...recorded]) {
+    speakers.set(text, (speakers.get(text) || new Set()).add(id))
+  }
+  const lines = {}
+  const own = {}
+  for (const { id, text, file } of recorded) {
+    if (speakers.get(text).size > 1) own[id] = { ...own[id], [text]: file }
+    else lines[text] = file
+  }
+  return { lines, own }
+}
+
+// Graba las frases, de a tres NPC a la vez: `voiceOf(id)` da el id de la voz y
+// `record(line, voice)` graba una. La que falla no corta las demas: vuelve en la
+// lista, { line, error }.
+export async function recordLines(todo, voiceOf, record) {
+  const failed = []
+  const work = async (id) => {
+    const mine = todo.filter((line) => line.id === id)
+    let voice
+    try {
+      voice = await voiceOf(id)
+    } catch (error) {
+      failed.push(...mine.map((line) => ({ line, error })))
+      return
+    }
+    for (const line of mine) {
+      try {
+        await record(line, voice)
+      } catch (error) {
+        failed.push({ line, error })
+      }
+    }
+  }
+  const ids = [...new Set(todo.map((line) => line.id))]
+  for (let at = 0; at < ids.length; at += 3) await Promise.all(ids.slice(at, at + 3).map(work))
+  return failed
 }
 
 // El texto de muestra para disenar la voz (Voice Design pide al menos 100 letras).

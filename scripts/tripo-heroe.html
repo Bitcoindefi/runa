@@ -810,6 +810,10 @@
         font-size: 9px;
         letter-spacing: 0;
       }
+      /* Contratar va encima del boton grande y toma su ancho: la palabra entra entera. */
+      #actions button[data-act='u'] {
+        width: var(--big);
+      }
       /* Texto, Ciudad y Menu son fichas bajas a proposito (44 px, el minimo
          tactil): no son acciones del juego y asi la grilla no sube y tapa menos
          la escena. */
@@ -1094,7 +1098,7 @@
           touch-action: manipulation;
           -webkit-tap-highlight-color: transparent;
         }
-        :is(#play, #talk, #bag, #dialogo, #term, #rotate, #toast, #pause, .hab, .inv) {
+        :is(#play, #talk, #bag, #dialogo, #term, #rotate, #toast, #pause, .hab, .grp, .inv) {
           touch-action: pan-x pan-y;
           -webkit-user-select: none;
           user-select: none;
@@ -1726,6 +1730,7 @@
       // peleas en el combate 3D de la pradera (chapterZeroPlaces).
       import { buildHyperborea, buildBabel, chapterZeroPlaces, atlasPicture } from './hiperborea.js'
       import { hangHands } from './gente.js'
+      import { createCompanion } from './companero.js'
       import { arcOf, styleOf } from './golpes.js'
       import { createFights } from './golpes-player.js'
       import { buildTitle } from './titulo.js'
@@ -1734,6 +1739,8 @@
       import { createInventory } from './inventario.js'
       import { createShops } from './tiendas.js'
       import { createSkills } from './habilidades.js'
+      import { createParty } from './grupo.js'
+      import { fightsLeft, hireHere, offersHire } from './grupo-datos.js'
       import { createShowcase } from './vitrina.js'
       import {
         createMobile,
@@ -1955,7 +1962,9 @@
         // Con el mapa nuevo todavia tapado por el cuadro anterior no va.
         if (warming || !live.world || live.world.map !== world.map) return []
         const pos = hero.root.position
-        return world.built.talkers().map((line) => ({
+        // Lo del companero va primero: se lo acaba de contratar o despedir.
+        const own = companion.talker()
+        return [...(own ? [own] : []), ...world.built.talkers()].map((line) => ({
           ...line,
           far: Math.hypot(line.at.x - pos.x, line.at.z - pos.z)
         }))
@@ -3416,19 +3425,7 @@
             glb: (file) => (models.has(file) ? loadGlb(file) : Promise.resolve(null)),
             // El Coloso con esqueleto y clips, si el sitio lo tiene.
             bossRig: models.has('coloso-anim.glb') ? () => loadRig('coloso-anim.glb') : null,
-            // Los NPC en 3D con el heroe de Tripo (gente.js), salvo en un equipo
-            // flojo o con ?npc3d=0: ahi quedan los dibujos.
-            ...(npc3d && models.has('heroe-anim.glb')
-              ? {
-                  rig: loadRig,
-                  prop: (id, slot) =>
-                    models.has((SKINS[id] && SKINS[id].file) || id + '.glb')
-                      ? handPiece(id, slot, NPC_SET)
-                      : Promise.resolve(null),
-                  fights,
-                  budget: touchPad ? 'phone' : 'desktop'
-                }
-              : {})
+            ...folkExtras()
           })
         } catch (error) {
           mode.textContent = L('could not build the map ', 'no pude armar el mapa ') + at.map
@@ -6061,6 +6058,21 @@
         if (ash.visible) ash.position.set(pos.x, 0, pos.z)
       }
 
+      // Con que se visten y se mueven los NPC en 3D, los del heroe de Tripo (gente.js),
+      // o null en un equipo flojo o con ?npc3d=0: ahi quedan los dibujos.
+      function folkExtras() {
+        if (!npc3d || !models.has('heroe-anim.glb')) return null
+        return {
+          rig: loadRig,
+          prop: (id, slot) =>
+            models.has((SKINS[id] && SKINS[id].file) || id + '.glb')
+              ? handPiece(id, slot, NPC_SET)
+              : Promise.resolve(null),
+          fights,
+          budget: touchPad ? 'phone' : 'desktop'
+        }
+      }
+
       // El escenario del menu de titulo (titulo.js): se arma la primera vez que
       // se muestra el menu.
       let title = null
@@ -6103,8 +6115,40 @@
         dropRig,
         // Los clips de pelea: los del heroe y, por cuando dan, los de los aventureros.
         fights,
-        fighter: () => heroFighter
+        fighter: () => heroFighter,
+        // El companero contratado, si esta en la pelea (companero.js).
+        mate: () => companion.mate()
       })
+      // El companero contratado (lib/party.js), que va con el heroe por los mapas.
+      let floor = null
+      const companion = createCompanion({
+        scene,
+        hero: hero.root,
+        camera: drawn,
+        label,
+        text: (words) => tr(words),
+        extras: folkExtras,
+        figure,
+        // Camina por las celdas libres del juego; una puerta no es paso.
+        free: (x, z) => {
+          if (!floor) return false
+          const [cx, cy] = [Math.floor(x / CX), Math.floor(z / CZ)]
+          return floor.open(cx, cy) && !floor.door(cx, cy)
+        },
+        ground: (x, z) => (world && world.built.walkHeight ? world.built.walkHeight(x, z) : 0),
+        meadow,
+        seen: (id) => {
+          const one =
+            world && world.built.npcs && world.built.npcs().list.find((npc) => npc.id === id)
+          return one ? { x: one.at[0], z: one.at[2] } : null
+        },
+        home: (id) => {
+          const one = live && live.folk && live.folk.find((npc) => npc.id === id)
+          return one ? { x: one.x * CX + CX / 2, z: one.y * CZ + CZ / 2 } : null
+        },
+        voice: (id, words) => dialogue.say(id, words)
+      })
+      window.runaCompanero = () => companion.info()
       const inventory = createInventory({
         tr: (name) => tr(name),
         L,
@@ -6145,6 +6189,8 @@
           else session.press(ACTION_KEYS[kind])
         }
       })
+      // El grupo (lib/party.js): el panel de la tecla U y la ficha del companero.
+      const partyUi = createParty({ L, tr: (name) => tr(name) })
       const vitrina = createShowcase({
         scene,
         camera,
@@ -6220,8 +6266,17 @@
         if (backdropMixer && backdrop && backdrop.visible) backdropMixer.update(dt)
         // El mundo puede tener movimiento propio: viento, agua, NPC.
         if (world && world.built.update) {
-          world.built.update(t, { hero: hero.root.position, folk: folkHere() })
+          const folk = companion.apart(folkHere())
+          world.built.update(t, { hero: hero.root.position, folk })
         }
+        const playing = screen === 'play' && !!live
+        const here = playing && world && live.world && live.world.map === world.map
+        floor = here && live.party && live.party.ally ? cellRules() : null
+        companion.update(
+          dt * (meadow ? meadow.timeScale() : 1),
+          playing ? live : null,
+          here ? world.built : null
+        )
         if (title && screen === 'menu') title.update(t, dt)
         // La inercia del giro no depende de los fps (0,05 a 60 cuadros).
         controls.dampingFactor = 1 - Math.exp(-3.1 * dt)
@@ -6419,6 +6474,7 @@
         if (vitrina) vitrina.show(false)
         if (inventory) inventory.sync(null, null)
         if (skillsUi) skillsUi.sync(null, null)
+        if (partyUi) partyUi.sync(null, null)
         atlas.frame(null, null, null, true)
         waystones.sync(null, null)
         viewShift = 0
@@ -7228,6 +7284,13 @@
             )
           ],
           [
+            'U',
+            L(
+              'party: hire an adventurer next to the innkeeper or face to face in the meadow; Enter hires, X dismisses (twice each)',
+              'grupo: contratar un aventurero al lado del posadero o cara a cara en la pradera; Enter contrata, X despide (dos veces cada uno)'
+            )
+          ],
+          [
             L('Shops', 'Tiendas'),
             L(
               'A D or W S pick the item, Enter buys or equips it, X takes it off, V sells it for half (twice if it is forged)',
@@ -7335,6 +7398,13 @@
             L(
               'Bag, Run, Text, Town and Menu; in a fight Guard, Potion, Back off and Skill (1 2 3)',
               'Mochila, Correr, Texto, Ciudad y Menu; en una pelea Guardia, Pocion, Retirada y Hab (1 2 3)'
+            )
+          ],
+          [
+            L('Hire', 'Contratar'),
+            L(
+              'next to the innkeeper or an adventurer, above the big button; whoever goes with you is in Menu > Party',
+              'al lado del posadero o de un aventurero, arriba del boton grande; el que va con vos esta en Menu > Grupo'
             )
           ],
           [
@@ -7593,12 +7663,14 @@
         // inventario (inventario.js) y el combate en 3D (pradera.js).
         // La lista de piedras de viaje del juego la muestra el mapa (atlas.js).
         const skillsUp = skillsUi ? skillsUi.sync(st, session) : false
+        const partyUp = partyUi ? partyUi.sync(st, session) : false
         // Las tiendas en 3D (tiendas.js).
         const shopUp = shops3d ? shops3d.sync(st, session) : false
         shopCovers = shopUp
         const panel =
           (inventory ? inventory.sync(st, session) : false) ||
           skillsUp ||
+          partyUp ||
           atlas.handles(st) ||
           shopUp
         const combat = st.combat && !(meadow && meadow.handlesCombat(st))
@@ -7729,6 +7801,10 @@
         cheer.name = st.name
         cheer.level = st.level
         cheer.gold = st.gold
+        // El companero contratado, y si aca se puede contratar a uno (grupo-datos.js).
+        const mateHp = meadow && meadow.allyHp ? meadow.allyHp() : null
+        const mate = partyUi ? partyUi.hud(st, mateHp) : ''
+        const hire = hireHere(st)
         const key = [
           st.name,
           st.level,
@@ -7743,6 +7819,8 @@
           st.boss ? [st.boss.hp, st.boss.phase, st.boss.defeated].join() : '',
           st.story ? [st.story.id, st.story.status, st.story.progress].join() : '',
           st.near ? st.near.kind + (st.near.name || '') : '',
+          mate,
+          hire ? hire.kind : '',
           st.field,
           settings.lang,
           gaitName(),
@@ -7771,6 +7849,7 @@
           `<div class="where">${esc(placeOf(st))} <span class="xy"></span></div>` +
           bar('hp', st.hp, st.maxhp, `${L('HP', 'Vida')} ${st.hp}/${st.maxhp}`) +
           bar('xp', st.xp, st.xpneed, `${L('XP', 'Exp')} ${st.xp}/${st.xpneed || '-'}`) +
+          mate +
           `<div class="purse">${L('Gold', 'Oro')} ${st.gold} &middot; ${L('Potions', 'Pociones')} ${st.potions}</div>` +
           (wornText ? `<div class="worn">${wornText}</div>` : '') +
           questLine(st.story) +
@@ -7824,6 +7903,10 @@
           hint = use + L('travel from ', 'viajar desde ') + tr(st.near.name)
         else if (st.boss && !st.boss.defeated)
           hint = (touchPad ? '' : 'F · ') + L('strike the Colossus', 'golpear al Coloso')
+        // Al lado del posadero, contratar; en la pradera lo dice pradera.js (nearHint).
+        if (hire && hire.kind === 'tavern' && !touchPad) {
+          hint = (hint ? hint + ' · U ' : 'U · ') + L('hire', 'contratar')
+        }
         hintBox.textContent = hint
         drawLog()
       }
@@ -8345,9 +8428,9 @@
           // completar, cerrar y abrir la caja de dialogo).
           const talk = named === 'enter' || named === 'space'
           if (event.repeat && talk && (roaming || dialogue.open())) return
-          // En la herreria cada Enter paga una mejora o confirma un desguace:
-          // mantenerlo no repite.
-          if (event.repeat && st.overlay === 'smithy') return
+          // En la herreria cada Enter paga una mejora o confirma un desguace, y en el
+          // grupo el segundo paga el contrato: mantenerlo no repite.
+          if (event.repeat && (st.overlay === 'smithy' || st.overlay === 'party')) return
           session.press(named)
           return
         }
@@ -8355,8 +8438,9 @@
           // Contra el Coloso, mantener F repite: la recarga del arma pone el ritmo.
           const holdF = key === 'f' && st.field === 'boss'
           if (event.repeat && !st.naming && !st.overlay && !holdF) return
-          // Ni mantener x en la herreria: la segunda x desguaza.
-          if (event.repeat && st.overlay === 'smithy') return
+          // Ni mantener x en la herreria o en el grupo: la segunda x desguaza o despide.
+          // En el grupo tampoco U, que lo abre y lo cierra.
+          if (event.repeat && (st.overlay === 'smithy' || st.overlay === 'party')) return
           // Mantener E al lado de un comerciante no cierra la tienda recien abierta.
           if (
             event.repeat &&
@@ -9196,6 +9280,25 @@
           )
         }
         pauseSheet.append(button(L('Online', 'En linea'), netLine(roomOf()), roomPage))
+        // El grupo se arma fuera de la pelea y del duelo: ahi el juego no lo abre.
+        const crew = live && live.party
+        if (crew && !live.duel && !live.combat && !live.invite) {
+          pauseSheet.append(
+            button(
+              L('Party', 'Grupo'),
+              crew.ally
+                ? `${crew.ally.name}: ${fightsLeft(L, crew.ally.left)}`
+                : L(
+                    'Hire an adventurer to fight at your side',
+                    'Contratar un aventurero que pelee al lado tuyo'
+                  ),
+              () => {
+                closePause()
+                if (session) session.press('u')
+              }
+            )
+          )
+        }
         pauseSheet.append(
           button(
             L('Combat strategy', 'Estrategia de combate'),
@@ -9332,11 +9435,14 @@
         shield: 'M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z',
         retreat: 'M10 6 4 12l6 6M4 12h11a5 5 0 0 1 5 5v1',
         rune: 'M12 2 7 9l5 13 5-13zM7 9h10M12 2v20',
-        hammer: 'M5 3h12v5H5zM11 8v13M19 4l2-1M19 7l2 1'
+        hammer: 'M5 3h12v5H5zM11 8v13M19 4l2-1M19 7l2 1',
+        hire: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8v6M22 11h-6'
       }
       // La pocion, la guardia y la retirada en una pelea (L2, L4, L5): ocupan los
       // lugares de Usar, Mochila y Esc, que en la pelea no estan.
       const FIGHT_ACTS = { guard: 'e', potion: 'i', retreat: 'escape' }
+      // Contratar (U) va donde la guardia: caminando ese lugar esta libre, encima de Usar.
+      const ACT_AREAS = { ...FIGHT_ACTS, u: 'e' }
       function iconNode(name) {
         const svg = document.createElementNS(SVG_NS, 'svg')
         svg.setAttribute('viewBox', '0 0 24 24')
@@ -9413,12 +9519,12 @@
       function setupActions() {
         if (actionsReady) return
         actionsReady = true
-        const acts = ['peek', 't', 'menu', 'escape', 'i', 'e', 'enter', 'gait', 'f']
+        const acts = ['peek', 't', 'menu', 'escape', 'i', 'e', 'enter', 'gait', 'f', 'u']
         for (const act of [...acts, ...Object.keys(FIGHT_ACTS)]) {
           const b = document.createElement('button')
           b.type = 'button'
           b.dataset.act = act
-          b.style.gridArea = FIGHT_ACTS[act] || act
+          b.style.gridArea = ACT_AREAS[act] || act
           const icon = document.createElement('span')
           icon.className = 'ico'
           const small = document.createElement('small')
@@ -9481,7 +9587,7 @@
         a.b.classList.toggle('primary', show && !!o.primary)
         a.b.classList.toggle('dim', show && !!o.dim)
         a.b.classList.toggle('hot', show && !!o.hot)
-        a.b.style.gridArea = o.area || FIGHT_ACTS[act] || act
+        a.b.style.gridArea = o.area || ACT_AREAS[act] || act
         a.b.dataset.tone = o.tone || ''
         a.b.tabIndex = show ? 0 : -1
         a.b.setAttribute('aria-hidden', String(!show))
@@ -9539,8 +9645,12 @@
         // primer toque solo la cierra (session.press): mientras tanto el boton
         // grande se ve apagado, para que ese toque no parezca una compra fallida.
         const boxUp = !!(st.overlay && dialogue.open() && dialogue.onTop())
+        // Al lado del posadero o de un aventurero, sin companero. Con uno, el grupo
+        // esta en el menu.
+        const hire = hireHere(st)
         const key = [
           boxUp,
+          hire ? hire.name : '',
           next ? next.state + next.n : '',
           Object.keys(fightActs).filter((act) => fightActs[act]),
           potions,
@@ -9592,6 +9702,7 @@
             }
         )
         setAct('menu', { icon: 'menu', label: L('Menu', 'Menu') })
+        setAct('u', roam && hire && { icon: 'hire', label: L('Hire', 'Contratar') })
         setAct(
           'gait',
           roam && {
@@ -10116,10 +10227,16 @@
         const { x, y } = npc.at || npc
         speaker = { id: npc.id, map: world && world.map, x, y }
         talking = { id: npc.id, map: talkMap(session.runa) }
+        // El que se contrata, o el posadero que avisa: el boton abre el grupo (U), y la
+        // caja se cierra sola con esa pantalla (stillTalking).
+        const hire = L('Hire', 'Contratar')
         dialogue.show({
           id: npc.id,
           name: tr(npc.name) + (npc.role ? ', ' + tr(npc.role) : ''),
-          text: npc.line ? tr(npc.line) : '...'
+          text: npc.line ? tr(npc.line) : '...',
+          action: offersHire(session.state(), npc)
+            ? { label: touchPad ? hire : hire + ' (U)', run: () => session && session.press('u') }
+            : null
         })
       }
       // Para las pruebas: los NPC del mapa en pantalla.

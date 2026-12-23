@@ -4,6 +4,7 @@ const en = require('../lib/locales/en.json')
 const { ADVENTURERS } = require('../lib/aventureros.js')
 const { COMBAT_RULES, RETREAT, playTurn } = require('../lib/combat-rules.js')
 const { Field } = require('../lib/field.js')
+const { t: translated, withLanguage } = require('../lib/locale.js')
 const { MAPS } = require('../lib/map.js')
 const { Player, SAVE_VERSION, migrate, xpToLeave } = require('../lib/shop.js')
 const { Runa } = require('../lib/game.js')
@@ -61,6 +62,21 @@ test('party: what each one asks for grows with the level, and is honest', (t) =>
   }
   t.is(party.terms('nadie', 3), null)
   t.is(party.terms('constructor', 3), null)
+})
+
+test('party: the lines of the companion are whole in english', (t) => {
+  const said = new Set()
+  for (const who of ADVENTURERS) {
+    const { world } = brawl('golem', { weapon: 'dagger', mate: who.id })
+    for (const line of world.log) {
+      if (line.by === 'ally' || line.target === 'ally') said.add(line.text)
+    }
+  }
+  t.ok(said.size > 4)
+  for (const text of said) {
+    const english = withLanguage('en', () => translated(text))
+    t.absent(/\b(de|dano|golpea|pega|con|baculo)\b/.test(english), english)
+  }
 })
 
 test('party: hiring pays up front, one at a time, and dismissing gives nothing back', (t) => {

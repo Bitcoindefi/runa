@@ -307,6 +307,8 @@ El combate empieza cuando la hitbox del jugador toca la de un monstruo. Los dos 
 
 Cada pulsación de `F`, `Espacio` o una dirección contra el enemigo resuelve el turno hasta el próximo golpe de cualquiera de los dos. `P` toma una poción (usa el turno), `G` se cubre (el próximo golpe entra a la mitad, ese turno no ataca) y `B` se retira. El arma elegida en `I INVENTARIO` permanece en la mano durante el combate: cada arma pega según su tamaño, la daga poco y seguido, el martillo mucho y lento, y tiene su guardia, su golpe y su sonido ([docs/animaciones.md](docs/animaciones.md)). Una barra de carga muestra cuándo sale el próximo golpe. Las reglas y sus números están en [docs/combate.md](docs/combate.md).
 
+`U` abre el grupo. Al lado del posadero de la taberna, o cara a cara en la pradera, contratás a un aventurero por diez peleas: camina con vos por todos los mapas y pelea a tu lado. Va uno por vez y cobra por adelantado ([docs/grupo.md](docs/grupo.md)).
+
 El archivo `script.txt` se vuelve a leer durante el combate:
 
 ```text
@@ -373,6 +375,7 @@ o `Enter` la cierran y devuelven a la pantalla anterior.
 | Combate          | `P` / `G` / `B`               | Poción, guardia o retirada           |
 | Tienda           | flechas, `Enter`, `X`, `Esc`  | Elegir, equipar, quitar o salir      |
 | Inventario       | `I`, flechas, `Enter`, `X`    | Abrir, elegir, equipar o quitar      |
+| Grupo            | `U`, flechas, `Enter`, `X`    | Contratar o despedir a un aventurero |
 | Hogar `C`        | `E`, ←/→, `Enter`, `X`, `Esc` | Depositar, retirar o equipar         |
 | Juego            | `R`                           | Recargar `script.txt`                |
 | Juego            | `?`                           | Abrir o cerrar la lista de controles |
@@ -454,6 +457,7 @@ golpes se ejecutan con las entradas reales del juego.
 | `lib/charlas.js`               | Lugares y textos de las charlas entre vecinos         |
 | `lib/patrullas.js`             | Aventureros de la pradera: rondas, peleas y charlas   |
 | `lib/aventureros.js`           | Quiénes son, su equipo, su zona y sus textos          |
+| `lib/party.js`                 | El grupo: precio, contrato y vida del contratado      |
 | `lib/field.js`                 | Pradera, cámara, patrullaje y encuentros              |
 | `lib/dungeon.js`               | Tres niveles de mazmorra, rutas y encuentros          |
 | `lib/boss-zone.js`             | Ruinas volcánicas y combate del world boss            |

@@ -53,6 +53,10 @@ const MODULES = {
   'tiendas-datos.js': path.join(__dirname, 'tripo-tiendas.mjs'),
   // Las habilidades (L8): el panel de la tecla C y las activas en la pelea.
   'habilidades.js': path.join(__dirname, 'tripo-habilidades.js'),
+  // El grupo: el panel de la tecla U y la ficha del companero, y lo que se lee en ellos
+  // (.mjs para que las pruebas lo carguen en Bare).
+  'grupo.js': path.join(__dirname, 'tripo-grupo.js'),
+  'grupo-datos.js': path.join(__dirname, 'tripo-grupo-datos.mjs'),
   // La red de seguridad para telefonos (atras, guardar al ocultar, WebGL
   // perdido, teclado): .mjs para que las pruebas lo carguen en Bare.
   'movil.js': path.join(__dirname, 'tripo-movil.mjs'),
@@ -95,6 +99,9 @@ const MODULES = {
   'golpes-player.js': path.join(__dirname, 'tripo-golpes-player.js'),
   'vecinos.js': path.join(__dirname, 'tripo-vecinos.mjs'),
   'gente.js': path.join(__dirname, 'tripo-gente.js'),
+  // El companero contratado: por donde camina (escolta.js, sin three.js) y su figura.
+  'escolta.js': path.join(__dirname, 'tripo-escolta.mjs'),
+  'companero.js': path.join(__dirname, 'tripo-companero.js'),
   // El armario y como se ven los cosmeticos (tinte, aura, piezas de Blender).
   'armario.js': path.join(__dirname, 'tripo-armario.js'),
   'vitrina.js': path.join(__dirname, 'tripo-vitrina.js')

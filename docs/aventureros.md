@@ -27,6 +27,8 @@ los otros y con Eira.
 - E les habla: se frenan, miran al héroe y cuentan algo útil. En plena pelea piden
   que los dejes terminar. A uno que pasa le ganan Eira y la piedra de viaje.
 - Mientras el héroe pelea, el campo se detiene y ellos también.
+- Se los contrata con `U`, ahí mismo o en la taberna ([grupo.md](grupo.md)). El contratado
+  deja su ronda y la retoma cuando termina el contrato.
 
 Cada jugador ve los suyos, igual que los monstruos: no se guarda ni se manda nada por
 la red. Su azar es aparte, así que el mapa y los monstruos salen iguales con ellos o
@@ -44,7 +46,8 @@ y Hiperbórea no tienen: ahí los monstruos están contados.
 
 ## Sumar uno
 
-Una entrada en `ADVENTURERS` y, si querés que tenga su cara, otra en `BY_ID`
+Una entrada en `ADVENTURERS`, su voz en `NPC_VOICES` (`scripts/tripo-voces-npc.mjs`)
+y, si querés que tenga su cara, otra en `BY_ID`
 (`scripts/tripo-vecinos.mjs`). Lo que dice al hablarle va en ASCII y se traduce en
 `lib/locales/en.json`; los globos van en los dos idiomas. `test/aventureros.test.js`
 revisa los textos, que se llegue a cada lugar, y juega 16 minutos de pradera.

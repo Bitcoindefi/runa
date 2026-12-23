@@ -4,7 +4,8 @@ const estado = require('../scripts/tripo-estado.js')
 const { World } = require('../lib/world.js')
 const { items } = require('../lib/content.js')
 const { COMBAT_TURN_TICKS } = require('../lib/game.js')
-const { playTurn, turnLimit } = require('../lib/combat-rules.js')
+const { COMBAT_RULES, playTurn, turnLimit } = require('../lib/combat-rules.js')
+const party = require('../lib/party.js')
 
 // Una pelea de lib/world.js como la ve la pagina: un campo con su combate.
 function fieldWith(world) {
@@ -501,6 +502,49 @@ test('combate: la guardia, la pocion y la retirada se leen del registro', (t) =>
   ])
   const cut = { ...after, logged: 20 }
   t.is(combate.loggedEvents(before, cut), null, 'si faltan lineas no adivina')
+})
+
+test('combate: los golpes del companero y los que se lleva van aparte', (t) => {
+  const seen = { ally: 0, target: 0, turns: 0, early: 0 }
+  for (const who of ['dara', 'bastian', 'yara', 'odo', 'vaelis']) {
+    for (const foe of ['golem', 'barbarian_raider', 'skeleton_archer']) {
+      const world = new World(foe, COMBAT_RULES)
+      world.hero.base.hp = world.hero.hp = 400
+      world.held.left = items.dagger
+      world.foe.base.hp = world.foe.hp = 120
+      world.foe.x = 6
+      const mate = world.join(party.fighter(party.contract(who, 3)))
+      if (!mate) t.fail(who + ' no entra a la pelea')
+      const life = (actor) => Math.max(0, Math.ceil(actor.hp))
+      for (let turn = 0; turn < 40 && !world.over; turn++) {
+        const before = estado.fightOf(fieldWith(world))
+        const { target } = before
+        turnOf(world)
+        if (world.over) break
+        const after = estado.fightOf(fieldWith(world))
+        const events = combate.turnEvents(before, after)
+        const sum = (test) => events.filter(test).reduce((n, e) => n + e.amount, 0)
+        const own = (e) => e.who === 'foe' && e.target === 'ally'
+        const lost = sum((e) => e.who === 'hero' || e.who === 'ally')
+        if (lost !== before.foeHp - life(world.foe)) t.fail(`${who} ${foe}: el monstruo ${lost}`)
+        const taken = sum((e) => e.who === 'foe' && !e.target)
+        if (taken !== before.hp - life(world.hero)) t.fail(`${who} ${foe}: el heroe ${taken}`)
+        const hers = sum(own)
+        if (hers !== before.ally.hp - after.ally.hp) t.fail(`${who} ${foe}: el companero ${hers}`)
+        seen.turns++
+        seen.ally += events.filter((e) => e.who === 'ally').length
+        const blows = events.filter((e) => e.who === 'foe')
+        seen.target += blows.filter(own).length
+        // A quien va el primero lo dice la lectura de antes (la marca en el piso).
+        if (blows.length && own(blows[0]) !== (target === 'ally')) seen.early++
+      }
+    }
+  }
+  t.ok(seen.turns > 60 && seen.ally > 30 && seen.target > 10, JSON.stringify(seen))
+  t.is(seen.early, 0, 'the target shown is the one that gets the blow')
+  const alone = estado.fightOf(fieldWith(new World('golem', COMBAT_RULES)))
+  t.is(alone.ally, null)
+  t.is(alone.target, 'hero')
 })
 
 test('combate: los clips de Tripo se reparten entre esperar, caminar y pegar', (t) => {

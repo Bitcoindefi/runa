@@ -231,6 +231,36 @@ more".
 - `runaVoices()` en la consola dice el estado: manifiesto, frases dichas, audios
   oidos y el globo.
 
+## Las voces de los NPC
+
+La gente de RUNA y de NOX, los cinco aventureros de la pradera y Eira, la guia, hablan
+en ingles en la caja de dialogo (`scripts/tripo-dialogo.js`). Los datos estan en
+`scripts/tripo-voces-npc.mjs` y los audios en `assets/voces-npc/<id>/en/<n>.mp3`.
+
+- Los de la ciudad tienen un `brief`: el generador les disena una voz y guarda su id en
+  `voces.json`.
+- Los aventureros y Eira tienen un `voice`, el id de una voz ya hecha de ElevenLabs. No
+  se disena nada ni se toca `voces.json`. Con `settings` se cambian los ajustes de esa
+  voz.
+- Las frases de los aventureros (los consejos, `BUSY`, `TIRED`, `yes` y `bye`) y la de
+  Eira salen de `lib/`, traducidas con la misma cuenta que la pagina. Las de la ciudad
+  estan escritas a mano. `test/voces-npc.test.js` revisa que todas sean las que muestra el
+  juego.
+
+```sh
+node scripts/generar-voces-npc.mjs         # cuenta letras, no gasta
+node scripts/generar-voces-npc.mjs --yes   # genera lo que falta y rehace el manifiesto
+```
+
+Un mp3 que ya existe no se vuelve a pedir, salvo que haya cambiado el texto de su frase.
+Para rehacer uno que no gusta, o despues de cambiar una voz, hay que borrarlo antes. Si
+una frase falla, las demas siguen, y otra corrida pide solo las que faltan.
+
+La pagina busca el mp3 por el texto exacto en `manifest.json`: primero en `own`
+(`{ id: { texto: mp3 } }`), lo que dicen varios, como `BUSY` y `TIRED`; despues en
+`lines` (`{ texto: mp3 }`), lo que dice uno solo. `dialogue.say(id, texto)` hace sonar la
+voz sin abrir la caja. Sin mp3, el texto va sin voz.
+
 ## Efectos de sonido (Sound Effects)
 
 Los golpes, la guardia, los pasos, el viento y dos sonidos de la interfaz son

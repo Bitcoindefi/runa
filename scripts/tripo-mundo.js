@@ -2925,7 +2925,7 @@ function npcShader(shader) {
 }
 
 // La sombra blanda al pie de cada NPC, para que no flote.
-function blobTexture() {
+export function blobTexture() {
   const canvas = document.createElement('canvas')
   canvas.width = 64
   canvas.height = 64
@@ -3400,6 +3400,19 @@ export function buildWorld(data, extras = {}) {
     lives = new Map()
     folks.forEach((entry, i) => {
       const one = folk.find((now) => now.id === entry.npc.id)
+      // El aventurero que no anda por aca va con el heroe: lo dibuja companero.js.
+      const away = !one && entry.npc.kind === 'adventurer'
+      if (away !== !!entry.away) {
+        entry.away = away
+        for (const part of [entry.tag, entry.sprite, entry.body, entry.rig && entry.rig.root]) {
+          if (part) part.visible = !away
+        }
+        const { x, z } = entry.tag.position
+        blobs.setMatrixAt(i, away ? spot.makeScale(0, 0, 0) : spot.makeTranslation(x, 0.02, z))
+        blobs.instanceMatrix.needsUpdate = true
+        // Al volver no resbala desde donde estaba.
+        entry.glide = null
+      }
       if (!one) return
       let at = one.strolls ? toWorld(one.x, one.y) : entry.home
       if (one.stepped) at = glide(entry, at, time)

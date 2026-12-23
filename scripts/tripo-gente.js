@@ -207,7 +207,8 @@ class StillGroup extends THREE.Group {
  * rig(file) (el GLB con esqueleto, clonado), prop(id) (el GLB de un arma o
  * escudo ya parado y medido, o null), budget ('phone' o 'desktop') y fights (los
  * clips de pelea, golpes-player.js; sin ellos los aventureros pelean con poses).
- * Devuelve { update(time, hero, folk), greet(id), info(), dispose() }. `folk` es
+ * Devuelve { update(time, hero, folk), greet(id), fighter(id), info(), dispose() }.
+ * Una entrada con `away` no se ve (el aventurero que va con el heroe). `folk` es
  * un Map de id a donde anda ese vecino en la partida (tripo-mundo.js), o null en
  * el recorrido sin partida: ahi cada uno pasea alrededor de su celda.
  */
@@ -383,6 +384,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
       placed: false,
       owed: 0
     }
+    root.visible = !entry.away
     settle(entry.rig, true)
     rigs.push(entry.rig)
   }
@@ -535,10 +537,12 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
 
   // La misma pelea con los clips de Blender: la guardia de su arma, el golpe que
   // lanza, el que recibe y el festejo si gano. El golpe numero `swings` elige el
-  // clip, y con el cuando da: pradera.js hace la misma cuenta (landsOf).
+  // clip, y con el cuando da: pradera.js hace la misma cuenta (landsOf). Al companero
+  // del heroe (`now.squad`, companero.js) los golpes se los pide pradera.js derecho a
+  // su Fighter: aca va solo la guardia, tambien mientras camina a su lugar.
   function clash(rig, dt, now) {
     const { fighter } = rig
-    const fight = now.fight || null
+    const fight = (!now.squad && now.fight) || null
     const style = CRAFTS[rig.craft]
     const blow = rig.blow || (rig.blow = { foe: null, swings: 0, hurts: 0, won: false })
     if (fight) {
@@ -556,7 +560,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
         fighter.cheer(landsOf(style, fight.swings) + 0.4)
       }
     } else blow.foe = null
-    fighter.guard(now.act === 'fight' ? style : null)
+    fighter.guard(now.act === 'fight' || (now.squad && now.fight) ? style : null)
     fighter.update(dt, now.act === 'walk')
   }
 
@@ -594,6 +598,12 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
       rig.pose = pose
       holdUp(rig, pose, pose ? rig.blow.on : 0)
     }
+    // El que quedo fuera de combate anda agachado hasta que se cura.
+    if (now.weary) {
+      right.set(Math.cos(root.rotation.y), 0, -Math.sin(root.rotation.y))
+      lean(rig.spine, right, 0.34)
+      lean(rig.head, right, 0.3)
+    }
     // Mientras dice su frase va asintiendo, mas suave que al saludar.
     rig.said = now.say ? (rig.said || 0) + dt : 0
     if (wander.talk > 0 && !walking) nod(rig, wander.talk)
@@ -614,6 +624,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
       kept = active
       for (const rig of rigs) {
         const on = active.has(rig.index)
+        if (entries[rig.index].away) continue
         const now = folk && folk.get(entries[rig.index].npc.id)
         if (now && now.strolls) {
           if (on) {
@@ -703,6 +714,11 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
       if (moveBlob) moveBlob(rig.index, entry.home.x, entry.home.z)
       return true
     },
+    // El que lleva los clips de pelea de uno (golpes.js Fighter), o null.
+    fighter(id) {
+      const rig = rigs.find((one) => entries[one.index].npc.id === id)
+      return (rig && rig.fighter) || null
+    },
     info() {
       return {
         loading,
@@ -717,6 +733,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
             id: entry.npc.id,
             look: rig ? '3d' : entry.sprite ? 'sprite' : entry.body ? 'figure' : 'none',
             active: !!(rig && rig.active),
+            away: !!entry.away,
             gait: rig ? rig.gait : null,
             talking: !!(rig && rig.wander.talk > 0),
             home: Number(Math.hypot(at.x - entry.home.x, at.z - entry.home.z).toFixed(2)),
