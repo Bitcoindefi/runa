@@ -14,15 +14,17 @@
 // --env <archivo>. No se imprime nunca.
 //
 // Escribe assets/sfx/<id>.mp3 y assets/sfx/manifest.json (que mp3 hay, de que
-// sonido, con que pedido y cuantos segundos). Un mp3 que ya existe no se vuelve
+// sonido, con que pedido, cuantos segundos y su version). Un mp3 que ya existe no se vuelve
 // a pedir. Un pedido que falla corta todo: no se reintenta a ciegas (cada
 // intento se cobra). Antes y despues dice los creditos de la cuenta.
 //
 // Los golpes llegan con silencio adelante (sonarian despues del golpe) y cada uno a su
 // volumen: ffmpeg les saca lo que sobra y los empareja (tune). Uno que llega casi mudo
-// no se arregla subiendolo: se borra y se pide de nuevo con otro pedido.
+// no se arregla subiendolo: se borra y se pide de nuevo con otro pedido. Sin ffmpeg en
+// el PATH no se pide nada.
 
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -108,8 +110,8 @@ function ffmpeg(args) {
   try {
     return execFileSync('ffmpeg', ['-v', 'error', '-y', ...args], { maxBuffer: 1 << 26 })
   } catch (error) {
-    if (error.code === 'ENOENT') fail('Falta ffmpeg en el PATH: recorta y nivela los mp3.')
-    throw error
+    if (error.code !== 'ENOENT') throw error
+    throw new Error('Falta ffmpeg en el PATH: recorta y nivela los mp3.')
   }
 }
 
@@ -171,9 +173,11 @@ const cost = (item) => Math.ceil(item.seconds * SFX_CREDITS_PER_SECOND)
 function manifestOf() {
   const sfx = {}
   for (const item of SFX) {
-    if (!fs.existsSync(path.join(OUT, item.id + '.mp3'))) continue
+    const file = path.join(OUT, item.id + '.mp3')
+    if (!fs.existsSync(file)) continue
     sfx[item.id] = {
       file: item.id + '.mp3',
+      v: createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 8),
       kind: item.kind,
       ...(item.for ? { for: item.for } : {}),
       prompt: item.prompt,
@@ -184,13 +188,21 @@ function manifestOf() {
   return { model: MODEL, sfx }
 }
 
+function writeManifest() {
+  if (!fs.existsSync(OUT)) return
+  fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifestOf(), null, 2) + '\n')
+}
+
 async function main() {
+  // Antes de gastar: sin ffmpeg el mp3 quedaria pago y sin recortar.
+  if (YES || TUNE) ffmpeg(['-version'])
   if (TUNE) {
     const ids = TUNE.split(',')
     for (const id of ids) {
       if (!SFX.some((item) => item.id === id)) fail(`No hay ningun efecto ${id}.`)
     }
     for (const item of SFX) if (ids.includes(item.id)) tune(item)
+    writeManifest()
     return
   }
   const only = ONLY ? new Set(ONLY.split(',')) : null
@@ -202,6 +214,8 @@ async function main() {
   for (const item of todo) console.log(`  ${item.id} (${item.seconds} s, ~${cost(item)})`)
   if (!YES || !todo.length) {
     if (todo.length) console.log('Para generarlos: --yes (y --budget N para un tope).')
+    // Por si una corrida anterior se corto antes de anotar sus mp3.
+    if (YES) writeManifest()
     return
   }
   const key = readKey()
@@ -229,7 +243,7 @@ async function main() {
     )
     fs.writeFileSync(path.join(OUT, item.id + '.mp3'), audio)
     tune(item)
-    fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifestOf(), null, 2) + '\n')
+    writeManifest()
     spent += cost(item)
     console.log(`  ${item.id}: ${Math.round(audio.length / 1024)} KB`)
   }
@@ -240,8 +254,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  if (fs.existsSync(OUT)) {
-    fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifestOf(), null, 2) + '\n')
-  }
+  if (YES || TUNE) writeManifest()
   fail(error.message)
 })

@@ -2854,14 +2854,9 @@ class Crowd {
 // El combate en el mapa: lo que paso en cada turno (el juego resuelve varios
 // ticks por ataque) se cuenta con golpes, numeros, barras y la ayuda de teclas.
 
-const WEAPON_STYLE = {
-  dagger: 'slash',
-  sword: 'slash',
-  warhammer: 'smash',
-  spear: 'thrust',
-  crossbow: 'shot',
-  longbow: 'shot'
-}
+// El color y el tamano del arco de luz de las armas que no van con los de siempre.
+const ARC_TONE = { warhammer: 0xffd080, unarmed: 0xffe8d0, spear: 0xfff8e0 }
+const ARC_SIZE = { warhammer: 1.25, unarmed: 0.7 }
 // Lo menos que se ve del heroe tomando envion, en segundos: el primer golpe de una
 // pelea, con el arma lista, sale en el acto.
 const WINDUP = 0.18
@@ -3074,6 +3069,14 @@ class Effects {
   // La vida del heroe que muestra la pelea, o null si no hay pelea en pantalla.
   heroHp() {
     return this.engaged !== null || this.queue.length ? this.shownHp : null
+  }
+
+  // El arma con la que el heroe esta en guardia, o undefined si no pelea. El juego
+  // termina la pelea en el acto, pero el ultimo golpe tarda en caer: hasta ahi, sigue.
+  armed() {
+    if (this.engaged !== null && this.last) return this.last.weapon || null
+    const blow = this.queue.find(({ kind }) => kind === 'swing' || kind === 'foe-hit')
+    return blow ? blow.weapon || null : undefined
   }
 
   debug() {
@@ -3332,11 +3335,14 @@ class Effects {
             kind: 'swing',
             weapon: after.weapon,
             id: before.id,
-            flight
+            flight,
+            // El arco es el de este golpe, aunque la guardia se baje antes.
+            arc: fighter ? arcOf(style, fighter.blows) : undefined
           },
           {
             at,
             kind: 'foe-hit',
+            weapon: after.weapon,
             id: before.id,
             amount: event.amount,
             share: event.share,
@@ -3628,12 +3634,13 @@ class Effects {
       // Un turno sin golpe con el arma recargando: se planta.
       this.heroBrace = time
     } else if (item.kind === 'swing') {
-      const style = WEAPON_STYLE[item.weapon] || 'punch'
+      const style = styleOf(item.weapon)
+      const shot = !!STYLES[style].flight
       // El que tira de lejos no se lanza; sin los clips, si: es lo unico que se ve.
-      if (style !== 'shot' || !this.fighter()) this.heroLunge = time
+      if (!shot || !this.fighter()) this.heroLunge = time
       this.weapon = item.weapon || null
       this.cue('whiff', 0, { weapon: this.weapon })
-      if (style === 'shot' && spot) {
+      if (shot && spot) {
         this.boltFrom.set(hero.x, 1.35, hero.z)
         this.boltTo.set(spot.x, Math.max(0.8, spot.top * 0.6), spot.z)
         // Con los clips sale justo cuando el arma suelta, y llega con el golpe.
@@ -3642,17 +3649,13 @@ class Effects {
       } else if (spot) {
         // El arco sigue al golpe del clip; sin los clips va acostado, uno para cada
         // lado. Una estocada o un puno no dejan arco.
-        const fighter = this.fighter()
-        const arc = fighter
-          ? arcOf(styleOf(item.weapon), fighter.blows)
-          : { side: -this.slashSide, tilt: 0 }
+        const arc = item.arc === undefined ? { side: -this.slashSide, tilt: 0 } : item.arc
         this.slashAt = arc ? time : -10
         this.slashYaw = Math.atan2(spot.x - hero.x, spot.z - hero.z)
         this.slashSide = arc ? arc.side : this.slashSide
         this.slashTilt = arc ? arc.tilt : 0
-        const tone = { smash: 0xffd080, punch: 0xffe8d0, thrust: 0xfff8e0 }[style] || 0xfff2c8
-        this.slash.material.color.setHex(tone)
-        this.slash.scale.setScalar(style === 'smash' ? 1.25 : style === 'punch' ? 0.7 : 1)
+        this.slash.material.color.setHex(ARC_TONE[style] || 0xfff2c8)
+        this.slash.scale.setScalar(ARC_SIZE[style] || 1)
       }
     } else if (item.kind === 'foe-hit' && spot) {
       this.crowd.hit(item.id, time)
@@ -4381,6 +4384,11 @@ export function createMeadow(ctx) {
     return spot ? { id: fx.engaged, x: spot.x, z: spot.z, top: spot.top } : null
   }
 
+  // El arma del heroe mientras pelea en el campo; undefined si no pelea (armed).
+  function armed() {
+    return fx ? fx.armed() : undefined
+  }
+
   // La gente del campo del recorrido, que no tiene partida; null si no hay.
   function folk() {
     const meadow = kit()
@@ -4437,6 +4445,7 @@ export function createMeadow(ctx) {
     order,
     charge: chargeNow,
     rival,
+    armed,
     heroHp,
     timeScale,
     folk,

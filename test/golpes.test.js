@@ -1,11 +1,12 @@
 const { test } = require('brittle')
+const crypto = require('bare-crypto')
 const fs = require('bare-fs')
 const path = require('bare-path')
 const golpes = require('../scripts/tripo-golpes.mjs')
 const { ADVENTURERS } = require('../lib/aventureros.js')
 const { items } = require('../lib/content.js')
 
-const { CRAFTS, FILE, Fighter, MOVES, SOCKET, STYLES } = golpes
+const { CRAFTS, FILE, Fighter, MOVES, PARTS, SOCKET, STYLES, VERSION } = golpes
 const { arcOf, blowOf, landsOf, styleOf, weights } = golpes
 
 // Los huesos de heroe-anim.glb que mueven los clips: ese GLB no esta en git.
@@ -42,8 +43,8 @@ function readGlb(file) {
 // Una accion de mentira: anota lo que three.js haria con ella.
 function stage() {
   const actions = new Map()
-  const fighter = new Fighter((name, upper) => {
-    const key = name + (upper ? '+' : '')
+  const fighter = new Fighter((name, part) => {
+    const key = name + ' ' + part
     if (!actions.has(key)) {
       const action = { on: false, weight: 0, time: 0 }
       action.play = () => (action.on = true)
@@ -56,7 +57,12 @@ function stage() {
   const run = (seconds, moving = false) => {
     for (let t = 0; t < seconds - 1e-9; t += 0.02) fighter.update(0.02, moving)
   }
-  const playing = () => [...actions].filter(([, action]) => action.on).map(([key]) => key)
+  // Los clips que suenan: las tres partes de cada uno van juntas.
+  const playing = () => {
+    const on = [...actions].filter(([, action]) => action.on).map(([key]) => key)
+    const names = [...new Set(on.map((key) => key.split(' ')[0]))]
+    return on.length === names.length * PARTS.length ? names : on
+  }
   return { actions, fighter, run, playing }
 }
 
@@ -80,6 +86,22 @@ test('the fight clips are bones and motion only, and match the table', (t) => {
     }
   }
   t.alike([...strays], [], 'every bone is one of the hero, and the loops close')
+  const made = crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '..', FILE)))
+  t.is(VERSION, made.digest('hex').slice(0, 8), 'the version is the one of this file')
+})
+
+test('the blows land where golpes_heroe.py says', (t) => {
+  // El momento del golpe no esta en el GLB: sale de donde se lo dibuja.
+  const file = path.join(__dirname, '..', 'scripts', 'blender', 'golpes_heroe.py')
+  const source = fs.readFileSync(file, 'utf8')
+  const lands = {}
+  for (const [, name, maker] of source.matchAll(/^ {4}"(\w+)": (\w+)\(/gm)) {
+    const body = source.split(new RegExp(`^def ${maker}\\(`, 'm'))[1].split(/^(?:def |\w+ = )/m)[0]
+    const blow = /golpe=([\d.]+)/.exec(body)
+    if (blow) lands[name] = Number(blow[1])
+  }
+  const table = Object.entries(MOVES).filter(([, move]) => move.lands)
+  t.alike(lands, Object.fromEntries(table.map(([name, move]) => [name, move.lands])))
 })
 
 test('every weapon and every craft has its guard and its blows', (t) => {
@@ -106,14 +128,18 @@ test('the weights give each layer its share over the walking clip', (t) => {
   for (const legs of [0, 0.4, 1]) {
     const shares = [0.2, 0.5]
     const parts = weights(shares, legs)
-    const full = parts.reduce((sum, one) => sum + one.full, 0)
-    const all = parts.reduce((sum, one) => sum + one.full + one.upper, 0)
+    const low = parts.reduce((sum, one) => sum + one.legs, 0)
+    const all = parts.reduce((sum, one) => sum + one.chest + one.turned, 0)
     parts.forEach((one, i) => {
-      t.ok(Math.abs((one.full + one.upper) / (1 + all) - shares[i]) < 1e-9, 'from the chest up')
-      t.ok(Math.abs(one.full / (1 + full) - shares[i] * (1 - legs)) < 1e-9, 'the legs')
+      const high = one.chest + one.turned
+      t.ok(Math.abs(high / (1 + all) - shares[i]) < 1e-9, 'from the chest up')
+      t.ok(Math.abs(one.legs / (1 + low) - shares[i] * (1 - legs)) < 1e-9, 'the legs')
+      // Lo que la cadera deja de girar lo gira la cintura: el pecho apunta igual.
+      t.ok(Math.abs(one.turned / high - legs) < 1e-9, 'the waist makes up for the hips')
     })
   }
-  t.ok(Number.isFinite(weights([1])[0].full), 'covering all of it is still a number')
+  const [cover] = weights([1])
+  t.ok(Number.isFinite(cover.legs + cover.chest), 'covering all of it is still a number')
 })
 
 test('a blow lands when it was asked to', (t) => {
@@ -139,6 +165,19 @@ test('a blow lands when it was asked to', (t) => {
   t.is(fighter.strike('sword', { n: 3 }), 'Slash', 'or follow the count they are given')
 })
 
+test('the hit stop of a duel does not hold a blow that is on its way', (t) => {
+  const { fighter } = stage()
+  fighter.guard('sword')
+  fighter.strike('sword', { in: 0.3 })
+  // El dano sale a los 0.3 s de reloj, con 0.1 s de pausa en el medio.
+  for (let i = 0; i <= 15; i++) fighter.update(i > 4 && i < 10 ? 0.001 : 0.02, false, 0.02)
+  const { t: at } = fighter.layers.find((one) => one.name === 'Slash')
+  t.ok(Math.abs(at - MOVES.Slash.lands) < 0.021, `lands with the damage, at ${at}`)
+  fighter.update(0.001, false, 0.02)
+  fighter.update(0.001, false, 0.02)
+  t.ok(fighter.layers.find((one) => one.name === 'Slash').t - at < 0.03, 'and then it holds')
+})
+
 test('the guard comes back after the blow, and everything stops at the end', (t) => {
   const { actions, fighter, run, playing } = stage()
   fighter.guard('spear')
@@ -146,12 +185,12 @@ test('the guard comes back after the blow, and everything stops at the end', (t)
   t.is(fighter.share, 1, 'the guard covers the idle')
   fighter.strike('spear')
   run(0.2)
-  t.ok(actions.get('Thrust').weight > 50 && actions.get('Guard_Spear').weight < 1)
+  t.ok(actions.get('Thrust chest').weight > 50 && actions.get('Guard_Spear chest').weight < 1)
   run(1)
-  t.alike(playing(), ['Guard_Spear', 'Guard_Spear+'])
+  t.alike(playing(), ['Guard_Spear'])
   fighter.block(true)
   run(0.5)
-  t.alike(playing(), ['Block', 'Block+'], 'covering replaces the guard')
+  t.alike(playing(), ['Block'], 'covering replaces the guard')
   t.is(fighter.hurt(), false, 'a covered blow does not open the guard')
   fighter.block(false)
   fighter.guard(null)
@@ -181,8 +220,8 @@ test('on the move only the chest fights', (t) => {
   run(0.6, true)
   fighter.strike('sword')
   run(0.24, true)
-  t.ok(actions.get('Slash').weight < 0.05, 'the legs keep running')
-  t.ok(actions.get('Slash+').weight > 50, 'the arms strike')
+  t.ok(actions.get('Slash legs').weight < 0.05, 'the legs keep running')
+  t.ok(actions.get('Slash turned').weight > 50, 'the arms strike')
 })
 
 test('the cheer waits, and walking away or a new fight calls it off', (t) => {
