@@ -8,6 +8,7 @@
 //   node scripts/generar-sfx.mjs --yes                   genera lo que falta
 //   node scripts/generar-sfx.mjs --yes --budget 900      sin pasar de 900 creditos
 //   node scripts/generar-sfx.mjs --yes --only swing,hit_blade
+//   node scripts/generar-sfx.mjs --tune swing,hit_blade  los recorta y nivela otra vez
 //
 // La clave se lee de ~/.config/elevenlabs/.env (ELEVENLABS_API_KEY=...) o de
 // --env <archivo>. No se imprime nunca.
@@ -16,7 +17,12 @@
 // sonido, con que pedido y cuantos segundos). Un mp3 que ya existe no se vuelve
 // a pedir. Un pedido que falla corta todo: no se reintenta a ciegas (cada
 // intento se cobra). Antes y despues dice los creditos de la cuenta.
+//
+// Los golpes llegan con silencio adelante (sonarian despues del golpe) y cada uno a su
+// volumen: ffmpeg les saca lo que sobra y los empareja (tune). Uno que llega casi mudo
+// no se arregla subiendolo: se borra y se pide de nuevo con otro pedido.
 
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -35,6 +41,7 @@ const flag = (name) => argv.includes('--' + name)
 
 const YES = flag('yes')
 const ONLY = option('only', null)
+const TUNE = option('tune', null)
 const BUDGET = Number(option('budget', Infinity))
 const MODEL = option('model', 'eleven_text_to_sound_v3')
 const FORMAT = option('format', 'mp3_44100_128')
@@ -92,6 +99,73 @@ async function credits(key) {
   return { used: sub.character_count, limit: sub.character_limit }
 }
 
+// El volumen de los 200 ms mas fuertes de cada clase, en dB. Lo demas solo se recorta.
+const LEVEL = { hit: -16, whiff: -18, block: -17, hurt: -15 }
+const FAINT = -24
+const RATE = 44100
+
+function ffmpeg(args) {
+  try {
+    return execFileSync('ffmpeg', ['-v', 'error', '-y', ...args], { maxBuffer: 1 << 26 })
+  } catch (error) {
+    if (error.code === 'ENOENT') fail('Falta ffmpeg en el PATH: recorta y nivela los mp3.')
+    throw error
+  }
+}
+
+// Donde empieza a oirse, donde esta el pico y que tan fuerte es.
+function hear(file) {
+  const raw = ffmpeg(['-i', file, '-ac', '1', '-ar', String(RATE), '-f', 's16le', '-'])
+  const wave = new Int16Array(raw.buffer, raw.byteOffset, raw.length >> 1)
+  let top = 0
+  wave.forEach((v, i) => {
+    if (Math.abs(v) > Math.abs(wave[top])) top = i
+  })
+  const peak = Math.max(1, Math.abs(wave[top]))
+  const onset = wave.findIndex((v) => Math.abs(v) > peak / 10)
+  const span = Math.min(wave.length, RATE / 5)
+  let power = 0
+  let most = 0
+  for (let i = 0; i < wave.length; i++) {
+    power += wave[i] ** 2 - (i >= span ? wave[i - span] ** 2 : 0)
+    most = Math.max(most, power)
+  }
+  const dB = (value) => 20 * Math.log10(Math.max(1e-6, value / 32768))
+  return {
+    onset: Math.max(0, onset) / RATE,
+    top: top / RATE,
+    peak: dB(peak),
+    loud: dB(Math.sqrt(most / span)),
+    lasts: wave.length / RATE
+  }
+}
+
+// Un golpe suena apenas arranca. Lo que corta el aire crece, y tiene que estar en lo
+// mas alto cuando el arma llega: una decima despues de empezar (la pagina lo larga ahi).
+function tune(item) {
+  if (item.kind === 'ambience') return
+  const file = path.join(OUT, item.id + '.mp3')
+  const { onset, top, peak, loud, lasts } = hear(file)
+  if (peak < FAINT) return console.log(`  ${item.id}: llego casi mudo (${peak.toFixed(0)} dB)`)
+  const lead = Math.max(onset - 0.01, item.kind === 'whiff' ? top - 0.1 : 0)
+  const start = lead < 0.02 ? 0 : lead
+  const want = LEVEL[item.kind] ? LEVEL[item.kind] - loud : 0
+  const gain = Math.max(-12, Math.min(want, 4 - peak))
+  const end = lasts - start
+  const filters = [
+    `atrim=start=${start.toFixed(4)}`,
+    'asetpts=PTS-STARTPTS',
+    ...(start ? ['afade=t=in:d=0.006'] : []),
+    `afade=t=out:st=${(end - 0.04).toFixed(4)}:d=0.04`,
+    `volume=${gain.toFixed(2)}dB`,
+    'alimiter=limit=0.89:level=false:attack=1:release=40'
+  ]
+  const made = file + '.tmp.mp3'
+  ffmpeg(['-i', file, '-af', filters.join(','), '-ar', String(RATE), '-b:a', '128k', made])
+  fs.renameSync(made, file)
+  console.log(`  ${item.id}: ${Math.round(start * 1000)} ms menos, ${gain.toFixed(1)} dB`)
+}
+
 const cost = (item) => Math.ceil(item.seconds * SFX_CREDITS_PER_SECOND)
 
 function manifestOf() {
@@ -101,6 +175,7 @@ function manifestOf() {
     sfx[item.id] = {
       file: item.id + '.mp3',
       kind: item.kind,
+      ...(item.for ? { for: item.for } : {}),
       prompt: item.prompt,
       seconds: item.seconds,
       ...(item.loop ? { loop: true } : {})
@@ -110,6 +185,14 @@ function manifestOf() {
 }
 
 async function main() {
+  if (TUNE) {
+    const ids = TUNE.split(',')
+    for (const id of ids) {
+      if (!SFX.some((item) => item.id === id)) fail(`No hay ningun efecto ${id}.`)
+    }
+    for (const item of SFX) if (ids.includes(item.id)) tune(item)
+    return
+  }
   const only = ONLY ? new Set(ONLY.split(',')) : null
   const todo = SFX.filter(
     (item) => (!only || only.has(item.id)) && !fs.existsSync(path.join(OUT, item.id + '.mp3'))
@@ -145,6 +228,7 @@ async function main() {
       true
     )
     fs.writeFileSync(path.join(OUT, item.id + '.mp3'), audio)
+    tune(item)
     fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifestOf(), null, 2) + '\n')
     spent += cost(item)
     console.log(`  ${item.id}: ${Math.round(audio.length / 1024)} KB`)

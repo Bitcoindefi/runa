@@ -98,6 +98,7 @@ import {
   figureCap
 } from './combate.js'
 import { SWING } from './vecinos.js'
+import { CRAFTS, STYLES, arcOf, landsOf, styleOf } from './golpes.js'
 
 // Este modulo corre en el navegador; el lint del repo lo revisa como codigo de Node.
 const { document, performance } = globalThis
@@ -438,6 +439,7 @@ const M4 = new THREE.Matrix4()
 const Q4 = new THREE.Quaternion()
 const E3 = new THREE.Euler()
 const V3 = new THREE.Vector3()
+const TURN = new THREE.Quaternion()
 const S3 = new THREE.Vector3()
 
 function piece(geometry, hex, glow = 0) {
@@ -2156,8 +2158,12 @@ function playFigure(figure, act) {
 // Lo que tira un aventurero que pelea de lejos: la flecha de Yara, el rayo de
 // Vaelis. El golpe sale con su animacion (vecinos.js SWING) y da un rato despues.
 const NPC_SHOT = { bow: 0xf0e0b8, staff: 0x7ad0ff }
-const NPC_LANDS = SWING.lands
 const NPC_FLIGHT = 0.22
+// Sus golpes se oyen hasta esa distancia del heroe y nunca tan fuerte como los de el.
+const NPC_EARSHOT = 18
+const NPC_LOUD = 0.55
+// El arma corta el aire este rato antes de dar.
+const WHIFF_LEAD = 0.1
 
 class Crowd {
   constructor(ctx, world, L) {
@@ -2186,6 +2192,7 @@ class Crowd {
     // Las peleas de los aventureros, por monstruo, y lo que se tiran.
     this.duels = new Map()
     this.shots = []
+    this.noises = []
     // Las figuras con esqueleto pedidas o puestas, y cuantas puede haber.
     this.figures = 0
     const touch = globalThis.matchMedia ? globalThis.matchMedia('(pointer: coarse)').matches : false
@@ -2480,8 +2487,16 @@ class Crowd {
         this.duels.set(fight.foe, duel)
       }
       if (fight.swings > duel.swings) {
-        state.blowAt = time + NPC_LANDS + (fight.far ? NPC_FLIGHT : 0)
-        if (fight.far) this.shoot(at, state, one.craft, time + NPC_LANDS)
+        // Cuando da el clip de ese golpe (gente.js clash) o, sin los clips, la pose.
+        const clips = this.ctx.fights && this.ctx.fights.ready()
+        const lands = clips ? landsOf(CRAFTS[one.craft], fight.swings) : SWING.lands
+        state.blowAt = time + lands + (fight.far ? NPC_FLIGHT : 0)
+        if (fight.far) this.shoot(at, state, one.craft, time + lands)
+        const weapon = CRAFTS[one.craft]
+        this.noises.push(
+          { kind: 'whiff', at: time + lands - (fight.far ? 0 : WHIFF_LEAD), from: at, weapon },
+          { kind: 'hit', at: state.blowAt, from: at, weapon, on: state.kind }
+        )
       }
       if (fight.hurts > duel.hurts) this.strike(state.id, time)
       duel.swings = fight.swings
@@ -2514,6 +2529,21 @@ class Crowd {
     shot.to.set(state.pos.x, state.model.hover + this.tall(state) * 0.55, state.pos.z)
     shot.mesh.position.copy(shot.from)
     shot.mesh.lookAt(shot.to)
+  }
+
+  // Lo que se oye de las peleas de los aventureros: mas bajo cuanto mas lejos del
+  // heroe.
+  listen(time) {
+    if (!this.noises.length) return
+    const hero = this.ctx.hero.root.position
+    this.noises = this.noises.filter(({ kind, at, from, weapon, on }) => {
+      if (at > time) return true
+      const near = 1 - Math.hypot(from.x - hero.x, from.z - hero.z) / NPC_EARSHOT
+      const gain = NPC_LOUD * Math.max(0, near)
+      // Lo atrasado (la pestana estuvo tapada) no suena todo junto.
+      if (gain > 0 && time - at < 0.3 && this.ctx.cue) this.ctx.cue(kind, 0.1, { weapon, on, gain })
+      return false
+    })
   }
 
   fly(time) {
@@ -2577,6 +2607,7 @@ class Crowd {
     )
     this.balanceFigures(hero)
     this.fly(time)
+    this.listen(time)
     for (const state of [...this.foes.values()]) {
       // El golpe de un aventurero, cuando llega.
       if (state.blowAt >= 0 && time >= state.blowAt) {
@@ -2831,6 +2862,11 @@ const WEAPON_STYLE = {
   crossbow: 'shot',
   longbow: 'shot'
 }
+// Lo menos que se ve del heroe tomando envion, en segundos: el primer golpe de una
+// pelea, con el arma lista, sale en el acto.
+const WINDUP = 0.18
+// Lo que sigue cubierto despues de parar un golpe, en segundos.
+const COVER = 0.4
 // Los monstruos que pegan de lejos tiran algo: piedra, jabalina, flecha, rayo.
 const FOE_SHOT = {
   golem: 0xb2a174,
@@ -2863,8 +2899,10 @@ class Effects {
     this.lastImpact = -10
     this.heroBrace = -10
     this.heroStep = -10
-    // Cubierto (L4): el aro del heroe va celeste hasta el golpe que para.
+    // Cubierto (L4): el aro del heroe va celeste hasta el golpe que para. El cuerpo
+    // aguanta cubierto un momento mas (COVER).
     this.guarding = false
+    this.coverUntil = -10
     // La recarga de los dos durante el turno (tripo-combate.mjs chargeLine): la
     // muestran las barras de carga y los arcos de los aros.
     this.heroCharge = chargeLine(1, 1, 0, 0)
@@ -2879,6 +2917,8 @@ class Effects {
     ctx.scene.add(this.group)
     this.last = null
     this.engaged = null
+    // El arma del ultimo golpe del heroe, para como suena al dar.
+    this.weapon = null
     this.spot = null
     this.barHp = 0
     this.zoom = { k: 0, base: 0 }
@@ -2890,6 +2930,7 @@ class Effects {
     this.slashAt = -10
     this.slashYaw = 0
     this.slashSide = 1
+    this.slashTilt = 0
     this.boltAt = -10
     this.burstAt = -10
     this.boltFrom = new THREE.Vector3()
@@ -3262,7 +3303,16 @@ class Effects {
     this.guarding = false
     const lead = turnLead(before, after)
     const blows = events.some((event) => event.who === 'hero' || event.who === 'foe')
-    const land = blows ? Math.max(time + lead, this.lastImpact + IMPACT_GAP) : time + lead
+    // Con los clips de pelea el golpe se ve venir: arranca antes de dar (golpes.js).
+    const fighter = this.fighter()
+    const style = styleOf(after.weapon)
+    const flight = fighter ? STYLES[style].flight || 0 : 0
+    let windup = fighter && events.some((event) => event.who === 'hero') ? WINDUP + flight : 0
+    // Y la guardia tiene que estar arriba cuando llega el golpe que para.
+    if (fighter && events.some((event) => event.who === 'guard')) windup = Math.max(windup, WINDUP)
+    const land = blows
+      ? Math.max(time + lead, this.lastImpact + IMPACT_GAP, time + windup)
+      : time + lead
     const lines = turnCharges(before, after, events, time, land)
     this.heroCharge = lines.hero
     this.foeCharge = lines.foe
@@ -3275,8 +3325,15 @@ class Effects {
     for (const event of events) {
       if (event.who === 'hero') {
         foeHp = Math.max(0, foeHp - event.amount)
+        if (fighter) fighter.strike(style, { in: at - flight - time })
         this.queue.push(
-          { at: Math.max(time, at - 0.12), kind: 'swing', weapon: after.weapon, id: before.id },
+          {
+            at: Math.max(time, at - (flight || 0.12)),
+            kind: 'swing',
+            weapon: after.weapon,
+            id: before.id,
+            flight
+          },
           {
             at,
             kind: 'foe-hit',
@@ -3359,6 +3416,9 @@ class Effects {
       hero.rotation.y += delta * Math.min(1, dt * 10)
     }
     this.dolly(dt)
+    // Con los clips de pelea el cuerpo se mueve solo: la figura apenas acompana.
+    const fighter = this.fighter()
+    if (fighter) fighter.block(this.guarding || time < this.coverUntil)
     // El heroe se lanza al golpe y retrocede si le pegan: la figura, no la celda.
     const lunge = time - this.heroLunge
     const recoil = time - this.heroRecoil
@@ -3366,7 +3426,7 @@ class Effects {
     let lean = 0
     if (lunge >= 0 && lunge < 0.3) {
       const k = Math.sin((lunge / 0.3) * Math.PI)
-      forward += k * 0.55
+      forward += k * (fighter ? 0.25 : 0.55)
       lean += k * 0.3
     }
     if (recoil >= 0 && recoil < 0.3) {
@@ -3386,7 +3446,7 @@ class Effects {
     }
     for (const child of hero.children) {
       child.position.z = forward
-      child.rotation.x = lean
+      child.rotation.x = fighter ? 0 : lean
     }
     // El tajo gira y se apaga; el proyectil vuela; la onda se abre.
     const slash = time - this.slashAt
@@ -3396,7 +3456,11 @@ class Effects {
       // y barre de un lado al otro (el siguiente tajo, al reves).
       const k = slash / 0.28
       this.slash.material.opacity = (1 - k * k) * 0.95
-      this.slash.rotation.y = this.slashYaw - Math.PI / 2 + (k - 0.5) * 1.4 * this.slashSide
+      this.slash.rotation.set(this.slashTilt, 0, 0)
+      this.slash.rotateY((k - 0.5) * 1.4 * this.slashSide)
+      this.slash.quaternion.premultiply(
+        TURN.setFromAxisAngle(this.slash.up, this.slashYaw - Math.PI / 2)
+      )
       this.slash.position.set(hero.position.x, 1.1, hero.position.z)
     }
     const bolt = time - this.boltAt
@@ -3548,6 +3612,11 @@ class Effects {
     camera.position.copy(target).add(arm)
   }
 
+  // La pelea del heroe con los clips de Blender (golpes.js), o null si no estan.
+  fighter() {
+    return (this.ctx.fighter && this.ctx.fighter()) || null
+  }
+
   // Lo que pasa en un momento de la cola.
   play(item, time) {
     const hero = this.ctx.hero.root.position
@@ -3559,18 +3628,28 @@ class Effects {
       // Un turno sin golpe con el arma recargando: se planta.
       this.heroBrace = time
     } else if (item.kind === 'swing') {
-      this.heroLunge = time
-      this.cue('whiff')
       const style = WEAPON_STYLE[item.weapon] || 'punch'
+      // El que tira de lejos no se lanza; sin los clips, si: es lo unico que se ve.
+      if (style !== 'shot' || !this.fighter()) this.heroLunge = time
+      this.weapon = item.weapon || null
+      this.cue('whiff', 0, { weapon: this.weapon })
       if (style === 'shot' && spot) {
         this.boltFrom.set(hero.x, 1.35, hero.z)
         this.boltTo.set(spot.x, Math.max(0.8, spot.top * 0.6), spot.z)
-        this.boltAt = time + 0.02
+        // Con los clips sale justo cuando el arma suelta, y llega con el golpe.
+        this.boltAt = item.flight ? time : time + 0.02
         this.bolt.material.color.setHex(0xe8d8a0)
       } else if (spot) {
-        this.slashAt = time
+        // El arco sigue al golpe del clip; sin los clips va acostado, uno para cada
+        // lado. Una estocada o un puno no dejan arco.
+        const fighter = this.fighter()
+        const arc = fighter
+          ? arcOf(styleOf(item.weapon), fighter.blows)
+          : { side: -this.slashSide, tilt: 0 }
+        this.slashAt = arc ? time : -10
         this.slashYaw = Math.atan2(spot.x - hero.x, spot.z - hero.z)
-        this.slashSide = -this.slashSide
+        this.slashSide = arc ? arc.side : this.slashSide
+        this.slashTilt = arc ? arc.tilt : 0
         const tone = { smash: 0xffd080, punch: 0xffe8d0, thrust: 0xfff8e0 }[style] || 0xfff2c8
         this.slash.material.color.setHex(tone)
         this.slash.scale.setScalar(style === 'smash' ? 1.25 : style === 'punch' ? 0.7 : 1)
@@ -3586,10 +3665,13 @@ class Effects {
       this.number(`-${item.amount}`, '#fff4e0', x, spot.top + 0.1, z, time, 0, size)
       this.barHp = item.hp
       this.impact(item.share, 0.8)
-      this.cue(item.hp === 0 ? 'kill' : 'hit', item.share)
+      this.cue('hit', item.share, { weapon: this.weapon, on: spot.kind })
+      if (item.hp === 0) this.cue('kill')
       // Lo de la poca vida se marca dicho solo si hablo: si le tocaba esperar,
       // lo intenta en el proximo golpe.
       const talker = this.talker
+      const fighter = this.fighter()
+      if (item.hp === 0 && fighter) fighter.cheer(0.5)
       if (item.hp === 0) this.say('monster_death')
       else if (talker && !talker.foeLow && item.hp / talker.foeMax < LOW_HP) {
         talker.foeLow = !!this.say('monster_low')
@@ -3608,7 +3690,10 @@ class Effects {
       this.shownHp = item.hp
       // Lo que paro la guardia (L4) se ve en el color del numero, celeste.
       this.guarding = false
+      if (item.blocked > 0) this.coverUntil = time + COVER
       this.heroRecoil = time
+      const fighter = this.fighter()
+      if (fighter && !(item.blocked > 0)) fighter.hurt()
       this.burstAt = time
       this.burst.position.set(hero.x, 1.0, hero.z)
       this.burst.material.color.setHex(0xff5040)
@@ -3681,8 +3766,8 @@ class Effects {
   // La pausa del golpe y el temblor, segun la parte de la vida que se llevo
   // (el golpe al heroe tiembla un poco mas que el del heroe).
   // El sonido y la vibracion de la pagina, si los dio (tripo-sonido.mjs).
-  cue(kind, share = 0) {
-    if (this.feel && this.feel.cue) this.feel.cue(kind, share)
+  cue(kind, share = 0, about = {}) {
+    if (this.feel && this.feel.cue) this.feel.cue(kind, share, about)
   }
 
   impact(share, weight) {
@@ -4174,7 +4259,7 @@ export function createMeadow(ctx) {
   const feel = {
     stop: (ms) => stop.kick(ms, realTime),
     shake: (amount) => (ctx.shake ? ctx.shake(amount) : null),
-    cue: (kind, share) => (ctx.cue ? ctx.cue(kind, share) : null),
+    cue: (kind, share, about) => (ctx.cue ? ctx.cue(kind, share, about) : null),
     voice: (event, info) => (ctx.voice ? ctx.voice(event, info) : null),
     voiceBox: () => (ctx.voiceBox ? ctx.voiceBox() : null),
     contact: () => pace.contact(fightTime)

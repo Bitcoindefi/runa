@@ -159,6 +159,12 @@ Cada cosa esta en un solo lugar y nada tapa a otra:
   cualquier pantalla el de un golpe comun mide como mucho un decimo del lado
   corto.
 
+- El golpe se ve venir: cada arma tiene su guardia y su golpe
+  ([animaciones.md](animaciones.md)), y el arma llega cuando sale el numero. El
+  primer golpe de una pelea espera `WINDUP` (0,18 s) para que se vea el envion.
+- Cada arma suena distinto al tirar y al pegar, y la piedra y el hueso suenan a lo
+  suyo ([voces.md](voces.md)).
+
 ## La barra de carga
 
 Muestra la recarga real del arma, la que dice el estado del juego

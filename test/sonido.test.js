@@ -1,5 +1,13 @@
 const { test } = require('brittle')
+const fs = require('bare-fs')
+const path = require('bare-path')
 const sonido = require('../scripts/tripo-sonido.mjs')
+const { STYLES } = require('../scripts/tripo-golpes.mjs')
+const { items: ITEMS, foes: FOES } = require('../lib/content.js')
+const { FOES: CHAPTER_FOES } = require('../lib/chapter-zero/foes.js')
+const MANIFEST = require('../assets/sfx/manifest.json')
+
+const SFX_DIR = path.join(__dirname, '..', 'assets', 'sfx')
 
 const ANDROID =
   'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36'
@@ -208,13 +216,107 @@ test('sonido: the ElevenLabs list is short, valid and cheap', (t) => {
     else t.ok(item.seconds <= 2, item.id + ' is a short one-shot')
     seconds += item.seconds
   }
-  t.ok(seconds * sonido.SFX_CREDITS_PER_SECOND < 1000, 'the whole list fits a small budget')
+  t.ok(seconds * sonido.SFX_CREDITS_PER_SECOND < 1500, 'the whole list fits a small budget')
   for (const kind of ['whiff', 'hit', 'block', 'growl', 'hurt', 'step_stone', 'step_earth']) {
     t.ok(
       sonido.SFX.some((item) => item.kind === kind),
       kind + ' has an ElevenLabs sample'
     )
   }
+})
+
+test('sonido: every weapon has its own swing and its own hit', (t) => {
+  const weapons = Object.values(ITEMS)
+    .filter((item) => item.kind === 'weapon')
+    .map((item) => item.id)
+  t.ok(weapons.length > 5)
+  const own = (kind, tag) =>
+    sonido.SFX.some((item) => item.kind === kind && (item.for || []).includes(tag))
+  for (const weapon of [...weapons, ...Object.keys(STYLES)]) {
+    t.ok(own('whiff', weapon), weapon + ' cuts the air its own way')
+    t.ok(own('hit', weapon), weapon + ' lands its own way')
+  }
+  const known = new Set([sonido.ANY, ...Object.keys(STYLES), ...Object.values(sonido.MATERIALS)])
+  for (const item of sonido.SFX) {
+    const strange = (item.for || []).filter((tag) => !known.has(tag))
+    t.alike(strange, [], item.id + ' is for something real')
+  }
+  for (const [foe, made] of Object.entries(sonido.MATERIALS)) {
+    t.ok(own('hit', made), made + ' has its own hit')
+    t.ok(foe === 'colossus' || FOES[foe] || CHAPTER_FOES[foe], foe + ' is a foe of the game')
+  }
+  for (const kind of ['whiff', 'hit']) {
+    t.ok(own(kind, sonido.ANY), kind + ' has one for whatever has none')
+  }
+
+  t.alike(sonido.tagsOf(), ['*'])
+  t.alike(sonido.tagsOf({ weapon: 'spear' }), ['spear', '*'])
+  t.alike(sonido.tagsOf({ weapon: null, on: 'golem' }), ['stone', 'unarmed', '*'])
+  t.alike(sonido.tagsOf({ weapon: 'spear', on: 'mosquito' }), ['spear', '*'])
+})
+
+test('sonido: every mp3 of the list is there and says what it is for', (t) => {
+  for (const item of sonido.SFX) {
+    const entry = MANIFEST.sfx[item.id]
+    t.ok(entry && fs.existsSync(path.join(SFX_DIR, entry.file)), item.id + ' is generated')
+    if (!entry) continue
+    t.is(entry.prompt, item.prompt, item.id + ' was made with the prompt of the list')
+    t.alike(entry.for, item.for, item.id + ' keeps what it is for')
+  }
+  t.is(Object.keys(MANIFEST.sfx).length, sonido.SFX.length, 'and there is nothing else')
+})
+
+test('sonido: the mp3s of a weapon come with it, the rest when they are needed', async (t) => {
+  const { win } = fakeWindow(DESKTOP)
+  win.document.baseURI = 'http://runa.test/'
+  const sfx = {
+    swing: { file: 'swing.mp3', kind: 'whiff', for: ['*', 'sword'] },
+    swing_spear: { file: 'swing_spear.mp3', kind: 'whiff', for: ['spear'] },
+    hit: { file: 'hit.mp3', kind: 'hit' },
+    hit_spear: { file: 'hit_spear.mp3', kind: 'hit', for: ['spear'] },
+    hit_stone: { file: 'hit_stone.mp3', kind: 'hit', for: ['stone'] }
+  }
+  const asked = []
+  win.fetch = (url) => {
+    const name = String(url).split('/').pop()
+    asked.push(name)
+    if (name === 'manifest.json') {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ sfx }) })
+    }
+    const bytes = { ok: true, file: name, seconds: 0.6 }
+    return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(bytes) })
+  }
+  const settle = async () => {
+    for (let i = 0; i < 6; i++) await tick()
+  }
+  const s = sonido.createSound({ win, random: () => 0 })
+  s.equip('spear')
+  win.fire('keydown')
+  await settle()
+  t.alike(
+    asked.slice().sort(),
+    ['hit.mp3', 'hit_spear.mp3', 'manifest.json', 'swing.mp3', 'swing_spear.mp3'],
+    'what is common and what the weapon in the hand needs'
+  )
+  t.ok(s.play('hit', 0, { weapon: 'spear', on: 'golem' }))
+  t.is(asked[asked.length - 1], 'hit_stone.mp3', 'the stone is asked when it is first hit')
+  t.is(s.state().samples.played, 1, 'and meanwhile the spear sounds')
+  await settle()
+  const before = asked.length
+  s.equip('spear')
+  s.equip('spear')
+  t.is(asked.length, before, 'nothing is asked twice')
+})
+
+test('sonido: the fight of somebody else is heard, not felt', (t) => {
+  const { win, log } = fakeWindow(ANDROID)
+  const s = sonido.createSound({ win })
+  win.fire('keydown')
+  t.ok(s.cue('hit', 0.1, { gain: 0.4 }), 'it sounds')
+  t.is(log.buzz.length, 0, 'the phone does not shake')
+  t.ok(s.cue('hit', 0.1), 'and it does not cover the blow of the hero')
+  t.is(log.buzz.length, 1)
+  t.absent(s.cue('hit', 0.1, { gain: 0 }), 'too far: nothing')
 })
 
 test('sonido: steps follow the walk, the floor and the map', (t) => {

@@ -36,9 +36,10 @@ y Hiperbórea no tienen: ahí los monstruos están contados.
 ## Dónde se ven
 
 - **Página 3D:** `live().folk` trae a cada uno, con su pelea (`fight`: el monstruo, si
-  pega de lejos y cuántos golpes van). `scripts/tripo-gente.js` anima la guardia y el
-  golpe (`strikePose()` en `scripts/tripo-vecinos.mjs`) y `scripts/tripo-pradera.js`
-  la reacción del monstruo, la flecha y el rayo. El nombre va en verde.
+  pega de lejos y cuántos golpes van). `scripts/tripo-gente.js` les pone los mismos
+  clips que al héroe ([animaciones.md](animaciones.md)) y `scripts/tripo-pradera.js`
+  hace la reacción del monstruo, la flecha y el rayo. Sus golpes se oyen más bajo
+  cuanto más lejos están. El nombre va en verde.
 - **Terminal:** un dibujo con el arma de cada oficio, amarillo cuando pelea.
 
 ## Sumar uno

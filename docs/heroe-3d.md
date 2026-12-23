@@ -186,6 +186,9 @@ fundido de 0,18 s, y vuelve a `Idle` 170 ms despues del ultimo paso, asi no
 parpadea entre celda y celda. Si el archivo no trae `Run`, corre con `Walk`
 acelerado; si no esta, camina `heroe.glb` como antes, con el balanceo.
 
+Los golpes, las guardias y el resto de la pelea son otros clips, hechos en Blender
+sobre el mismo esqueleto: [animaciones.md](animaciones.md).
+
 Como se hizo, el 9 de octubre, con la CLI de Higgsfield:
 
 1. El auto-rig de Higgsfield (`3d_rigging`) rechazo cuatro veces el heroe
