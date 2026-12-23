@@ -223,6 +223,8 @@ export function createParty(ctx) {
     if (!runa || !view || !(index >= 0 && index < view.rows.length)) return
     runa.partyCursor = index
     runa.partyConfirm = ''
+    // Tocar la misma fila cancela: el pedido de confirmar no queda abajo.
+    before = null
   }
 
   root.addEventListener('click', (event) => {

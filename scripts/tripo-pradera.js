@@ -3300,8 +3300,11 @@ class Effects {
     // La guardabosques o un aventurero: a quien le habla la tecla (st.person).
     // Al aventurero que esta libre, sin companero, tambien se lo contrata (U).
     if (st.person) {
-      const hire = !touch && hireHere(st) ? ' · U ' + L('hire', 'contratar') : ''
-      return key('E') + L('talk to ', 'hablar con ') + st.person.name + hire
+      const hire = !touch && hireHere(st)
+      // Al lado de una piedra de viaje, la E es de la piedra (lo dice el otro cartel).
+      if (st.near) return hire ? 'U · ' + L('hire ', 'contratar a ') + st.person.name : ''
+      const also = hire ? ' · U ' + L('hire', 'contratar') : ''
+      return key('E') + L('talk to ', 'hablar con ') + st.person.name + also
     }
     if (close(meadow.crypt, 6, 3)) {
       return L('X · step on it to go down to the crypt', 'X · pisala para bajar a la cripta')
@@ -3794,7 +3797,7 @@ class Effects {
       const size = numberScale(item.share)
       const [x, z] = this.apart(spot, hero)
       this.number(`-${item.amount}`, '#fff4e0', x, spot.top + 0.1, z, time, 0, size)
-      this.barHp = Math.min(this.barHp, item.hp)
+      this.foeLife(item)
       this.impact(item.share, 0.8)
       this.cue('hit', item.share, { weapon: this.weapon, on: spot.kind })
       if (item.hp === 0) this.cue('kill')
@@ -3896,6 +3899,12 @@ class Effects {
     }
   }
 
+  // La barra de arriba baja con el golpe que se ve. El ultimo golpe de una pelea puede
+  // caer con la siguiente ya empezada: ese no es de este monstruo.
+  foeLife(item) {
+    if (item.id === this.engaged) this.barHp = Math.min(this.barHp, item.hp)
+  }
+
   // El golpe del companero: se ve y se oye como el del heroe, mas bajo y sin la pausa
   // ni el temblor, que son del que juega.
   mateHit(item, spot, time) {
@@ -3908,7 +3917,7 @@ class Effects {
     const [x, z] = at ? this.apart(spot, at) : [spot.x, spot.z]
     const size = numberScale(item.share)
     this.number(`-${item.amount}`, '#c4f0a0', x, spot.top + 0.45, z, time, 0, size)
-    this.barHp = Math.min(this.barHp, item.hp)
+    this.foeLife(item)
     const weapon = item.mate ? item.mate.style : null
     this.cue('hit', item.share, { weapon, on: spot.kind, gain: MATE_LOUD })
     if (item.hp > 0) return

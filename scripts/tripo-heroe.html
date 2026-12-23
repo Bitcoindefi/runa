@@ -1915,12 +1915,12 @@
       // frase sale cuando ya se fue.
       let underBar = 0
       const topBoxes = ['stats', 'minimap', 'gait', 'chat', 'meadow-hint']
+      const frameOf = (el) => {
+        const box = el && !el.hidden ? el.getBoundingClientRect() : null
+        return box && box.width > 0 && box.height > 0 ? box : null
+      }
+      const boxOf = (id) => frameOf(document.getElementById(id))
       const fightHud = () => {
-        const boxOf = (id) => {
-          const el = document.getElementById(id)
-          const box = el && !el.hidden ? el.getBoundingClientRect() : null
-          return box && box.width > 0 && box.height > 0 ? box : null
-        }
         const bar = boxOf('foebar')
         if (bar) underBar = bar.bottom + 6
         return underBar ? { top: underBar, boxes: topBoxes.map(boxOf).filter(Boolean) } : null
@@ -1941,7 +1941,13 @@
         win: window,
         project: onScreen,
         lang: () => settings.lang,
-        most: matchMedia('(pointer: coarse)').matches ? 1 : 2
+        most: matchMedia('(pointer: coarse)').matches ? 1 : 2,
+        // Con el globo del monstruo, que habla al caer: a la vez se despide el companero.
+        panels: () =>
+          [
+            frameOf(document.querySelector('.voz-globo')),
+            ...['stats', 'minimap', 'gait'].map(boxOf)
+          ].filter(Boolean)
       })
       // Los vecinos del mapa que se ve. Al salir de un pueblo la partida ya esta en
       // el otro mapa y este sigue a la vista hasta que el nuevo este armado: los de
@@ -1957,14 +1963,16 @@
         return lastFolk.map === world.map ? lastFolk.list : null
       }
       function townTalk() {
-        if (screen !== 'play' || !live || !live.folk || !world || !world.built.talkers) return []
+        if (screen !== 'play' || !live || !world) return []
         if (!exploring(live) || dialogue.open() || atlas.isOpen()) return []
         // Con el mapa nuevo todavia tapado por el cuadro anterior no va.
         if (warming || !live.world || live.world.map !== world.map) return []
         const pos = hero.root.position
         // Lo del companero va primero: se lo acaba de contratar o despedir.
         const own = companion.talker()
-        return [...(own ? [own] : []), ...world.built.talkers()].map((line) => ({
+        // En la cripta y en la torre no hay vecinos, pero el companero habla igual.
+        const others = live.folk && world.built.talkers ? world.built.talkers() : []
+        return [...(own ? [{ ...own, whole: true }] : []), ...others].map((line) => ({
           ...line,
           far: Math.hypot(line.at.x - pos.x, line.at.z - pos.z)
         }))
@@ -6271,7 +6279,8 @@
         }
         const playing = screen === 'play' && !!live
         const here = playing && world && live.world && live.world.map === world.map
-        floor = here && live.party && live.party.ally ? cellRules() : null
+        // Tambien sin nadie contratado: el que se despide camina hasta perderse.
+        floor = here && live.party ? cellRules() : null
         companion.update(
           dt * (meadow ? meadow.timeScale() : 1),
           playing ? live : null,
@@ -8158,12 +8167,15 @@
         const runa = session && session.runa
         if (!runa) return null
         const f = runa.field
-        // La cripta y los campamentos: lo que frena es lo del juego (isWalkable)
-        // y las puertas son sus escaleras y la U. Los datos de la pradera que el
-        // Field les deja (campamentos, entrada de la cripta) no valen adentro.
-        if (f && f.player && (f.mode === 'dungeon' || f.mode === 'barbarian-camp')) {
+        // La cripta, los campamentos, la torre de Babel e Hiperborea: lo que frena
+        // es lo del juego (isWalkable) y las puertas son sus escaleras y la U. Los
+        // datos de la pradera que el Field les deja (campamentos, entrada de la
+        // cripta) no valen adentro.
+        const walled = ['dungeon', 'barbarian-camp', 'babel', 'hyperborea']
+        if (f && f.player && walled.includes(f.mode)) {
           const lay = f.layout || {}
-          const exits = [lay.up, lay.down, lay.exit].filter(Boolean)
+          const doors = f.mode === 'hyperborea' ? [f.gate, f.towerDoor] : []
+          const exits = [lay.up, lay.down, lay.exit, ...doors].filter(Boolean)
           return {
             x: f.player.x,
             y: f.player.y,
@@ -9218,6 +9230,8 @@
       // La hoja abierta del menu: la de la sala se refresca sola mientras esta.
       let pausePage = ''
       function openPause() {
+        // El panel del grupo se dibuja encima del menu y seguiria cobrando.
+        if (session && session.runa && session.runa.partyOpen) session.runa.closeParty()
         paused = true
         document.body.classList.add('paused')
         dialogue.hide()
@@ -9751,10 +9765,11 @@
             setAct('t', act(buttons.t))
           } else {
             setAct('t', null)
-            // El inventario trae sus propios botones y tapa la grilla.
+            // El inventario y el grupo traen sus propios botones; en el del grupo
+            // un doble toque no paga.
             setAct(
               'enter',
-              st.overlay !== 'inventory' && {
+              !['inventory', 'party'].includes(st.overlay) && {
                 icon: 'check',
                 label: st.overlay === 'shop' ? L('Buy', 'Comprar') : L('OK', 'OK'),
                 dim: boxUp

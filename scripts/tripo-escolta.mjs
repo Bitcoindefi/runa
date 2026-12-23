@@ -36,6 +36,8 @@ const MARK = 0.12
 const KEEP = 6
 // Si no puede avanzar en este rato, salta al camino del heroe.
 const STUCK = 0.8
+// Y en la pelea, si en este rato no se acerco a su lugar, pelea desde donde esta.
+const NO_WAY = 0.5
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 
@@ -166,6 +168,8 @@ export class Escort {
     this.stuck = 0
     this.spot = null
     this.spotFor = null
+    // Lo mas cerca que llego de su lugar en la pelea.
+    this.closest = Infinity
     // Cuanto hace que esta tapado en la pelea y cuantas veces se corrio.
     this.hidden = 0
     this.moved = 0
@@ -293,7 +297,7 @@ export class Escort {
     if (foe) {
       if (this.spotFor !== foe.id || (this.spot && dist(this.spot, foe) > 5)) {
         this.spotFor = foe.id
-        this.spot = battleSpot(this, hero, foe, ranged, free, eye)
+        this.goTo(battleSpot(this, hero, foe, ranged, free, eye))
         this.hidden = this.moved = 0
       }
       this.hidden = inView(this.spot, hero, foe, eye) ? 0 : this.hidden + dt
@@ -302,12 +306,18 @@ export class Escort {
         const better = battleSpot(this, hero, foe, ranged, free, eye)
         this.hidden = 0
         if (inView(better, hero, foe, eye)) {
-          this.spot = better
+          this.goTo(better)
           this.moved++
         }
       }
       const left = this.walk(dt, this.spot, TO_FIGHT, free, ARRIVED)
       this.fighting = left <= ARRIVED * 2
+      // Una columna en el medio: el lugar esta libre, pero no se llega derecho.
+      if (left < this.closest - 0.02) {
+        this.closest = left
+        this.stuck = 0
+      } else if (!this.fighting) this.stuck += dt
+      if (this.stuck > NO_WAY) this.goTo({ x: this.x, z: this.z })
       // Llegado, y casi: de frente al monstruo.
       if (left < 0.6) this.face(foe, dt, 9)
       // Despues de la pelea el camino empieza donde quedo.
@@ -338,7 +348,14 @@ export class Escort {
     }
   }
 
-  // Camina hacia un punto; si hay algo en el medio, lo bordea por el eje libre.
+  goTo(spot) {
+    this.spot = spot
+    this.closest = Infinity
+    this.stuck = 0
+  }
+
+  // Camina hacia un punto; si hay algo en el medio, lo bordea por el eje libre, sin
+  // pasarse de largo.
   // Devuelve cuanto le falta.
   walk(dt, to, speed, free, near) {
     const left = dist(this, to)
@@ -349,19 +366,19 @@ export class Escort {
     const step = Math.min(left, speed * dt)
     const [ux, uz] = [(to.x - this.x) / left, (to.z - this.z) / left]
     const tries = [
-      [ux, uz],
-      [Math.sign(ux), 0],
-      [0, Math.sign(uz)]
+      [ux, uz, step],
+      [Math.sign(ux), 0, Math.min(step, Math.abs(to.x - this.x))],
+      [0, Math.sign(uz), Math.min(step, Math.abs(to.z - this.z))]
     ]
     const boxed = !free(this.x, this.z)
-    for (const [dx, dz] of tries) {
-      if (!dx && !dz) continue
-      const [x, z] = [this.x + dx * step, this.z + dz * step]
+    for (const [dx, dz, far] of tries) {
+      if ((!dx && !dz) || far < 0.001) continue
+      const [x, z] = [this.x + dx * far, this.z + dz * far]
       if (!boxed && !free(x, z)) continue
       this.x = x
       this.z = z
       // El paso que se ve, sin saltos de un cuadro a otro.
-      this.speed += (step / dt - this.speed) * Math.min(1, dt * 14)
+      this.speed += (far / dt - this.speed) * Math.min(1, dt * 14)
       if (this.speed > 0.15) this.turn(Math.atan2(dx, dz), dt, 9)
       return dist(this, to)
     }

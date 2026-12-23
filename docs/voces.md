@@ -256,6 +256,17 @@ Un mp3 que ya existe no se vuelve a pedir, salvo que haya cambiado el texto de s
 Para rehacer uno que no gusta, o despues de cambiar una voz, hay que borrarlo antes. Si
 una frase falla, las demas siguen, y otra corrida pide solo las que faltan.
 
+El generador no toca el volumen. Dara, Bastian, Odo, Vaelis y Eira salieron unos 5 dB mas
+bajo que la gente del pueblo, y se subieron con ffmpeg hasta la voz del medio
+(-17,4 LUFS), lo mismo a todas las frases de cada voz:
+
+```sh
+ffmpeg -i 3.mp3 -af "volume=4.7dB,alimiter=limit=0.84:attack=2:release=60:level=disabled" \
+  -ar 22050 -ac 1 -c:a libmp3lame -b:a 48k salida.mp3
+```
+
+Si se rehace una de esas voces hay que volver a medirla (`ffmpeg -af ebur128`).
+
 La pagina busca el mp3 por el texto exacto en `manifest.json`: primero en `own`
 (`{ id: { texto: mp3 } }`), lo que dicen varios, como `BUSY` y `TIRED`; despues en
 `lines` (`{ texto: mp3 }`), lo que dice uno solo. `dialogue.say(id, texto)` hace sonar la

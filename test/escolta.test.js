@@ -125,6 +125,28 @@ test('escolta: en la pelea se para donde pega y mira al monstruo', (t) => {
   }
 })
 
+test('escolta: si una columna no lo deja llegar, pelea desde donde esta', (t) => {
+  const hero = { x: 0, z: 0, yaw: Math.PI / 2 }
+  const foe = { id: 7, x: 1.4, z: 0 }
+  // Sus lugares estan libres, pero en el medio hay una pared larga.
+  const free = (x) => x < -0.6 || x > 0.2
+  const escort = new Escort()
+  escort.place(hero, free, { x: -1.2, z: -0.3 })
+  let run = 0
+  let walls = 0
+  for (let i = 0; i < 240; i++) {
+    const [x, z] = [escort.x, escort.z]
+    escort.step(1 / 60, hero, { foe, free })
+    if (!free(escort.x)) walls++
+    if (i > 120) run += Math.hypot(escort.x - x, escort.z - z)
+  }
+  t.is(walls, 0, 'nunca en la pared')
+  t.ok(escort.x < -0.6, 'no la atraveso')
+  t.ok(run < 0.01, `quieto, no temblando: ${run.toFixed(3)} m`)
+  t.ok(escort.fighting, 'y en guardia')
+  t.is(escort.speed, 0)
+})
+
 test('escolta: battleSpot elige el lado libre, y sin lados va detras del heroe', (t) => {
   const hero = { x: 0, z: 0 }
   const foe = { x: 1.4, z: 0 }

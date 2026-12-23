@@ -251,6 +251,8 @@ test('party: at the tavern, U offers all of them and asks twice for the money', 
   game.player.gold = 100
   atTavern(game)
   t.ok(bare(game.view()).includes('u contratar'))
+  game.update({ type: 'resize', width: 80, height: 24 })
+  t.ok(bare(game.view()).includes('u contratar'), 'whole at 80 columns too')
   press(game, 'u')
   t.ok(game.partyOpen)
   const model = game.partyModel()
@@ -278,6 +280,13 @@ test('party: at the tavern, U offers all of them and asks twice for the money', 
   t.is(game.partySaid.text, party.adventurer('dara').yes)
   press(game, 'u')
   t.ok(game.partyModel().rows[0].hired)
+  // El contrato no sube de nivel con el heroe; lo que piden los demas, si.
+  const { level, maxhp } = game.player.ally
+  game.player.xp = xpFor(8)
+  const [mine, other] = game.partyModel().rows
+  t.alike([mine.level, mine.maxhp], [level, maxhp], 'the contract stays as it was signed')
+  t.is(other.level, party.terms(other.id, 8).level)
+  game.player.xp = 0
 
   press(game, 'x')
   t.ok(game.player.ally, 'the first X only warns')
@@ -381,15 +390,28 @@ test('party: the screen fits and is whole in both languages', (t) => {
   states.push(() => press(game, 'down'))
   for (const [width, height] of [
     [100, 30],
-    [80, 24]
+    [80, 24],
+    [64, 18],
+    [64, 16]
   ]) {
     game.update({ type: 'resize', width, height })
+    if (game.player.ally) game.player.dismiss()
+    game.player.gold = 60
+    game.partyCursor = 0
+    game.partyConfirm = ''
     for (const step of states) {
       step()
       for (const language of ['es', 'en']) {
         game.language = language
         const lines = bare(game.view()).split('\n')
         t.ok(lines.length <= height, `${lines.length} lines of ${height}`)
+        const { ally, confirm } = game.partyModel()
+        const ask = { es: confirm === 'dismiss' ? 'x otra vez' : 'enter otra vez' }
+        ask.en = confirm === 'dismiss' ? 'x again' : 'enter again'
+        if (confirm) {
+          t.ok(lines.join('\n').includes(ask[language]), `${width}x${height}: ${confirm}`)
+        }
+        if (ally) t.ok(lines.join('\n').includes(`${ally.hp}/${ally.maxhp}`), 'the life is whole')
         t.ok(
           lines.every((line) => line.length <= width),
           `nothing wider than ${width}`

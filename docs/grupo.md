@@ -11,7 +11,7 @@ contratar. El que contratás camina con vos por todos los mapas y pelea a tu lad
   vez. En la página también hay un botón en la caja de diálogo, uno en el celular
   (Contratar) y una entrada en el menú de pausa.
 - **Cuánto:** 20 de oro más 12 por nivel, por adelantado. Va con tu nivel si es más alto
-  que el suyo.
+  que el suyo, y se queda en ese aunque vos subas.
 - **Hasta cuándo:** diez peleas terminadas, ganadas o perdidas. Una retirada no cuenta.
   Después se despide y vuelve a su ronda. Si lo despedís antes, el oro no vuelve.
 - **Va uno por vez.** El oro, la experiencia y los materiales son todos tuyos.
@@ -49,7 +49,8 @@ próximo golpe.
 - Va a la par del héroe por el lado libre y en un pasillo se pone atrás. Si queda entre
   la cámara y el héroe, se pasa al otro lado.
 - En la pelea busca un lugar libre donde se lo vea entero. Si la cámara se acomoda y queda
-  tapado, se corre, hasta dos veces.
+  tapado, se corre, hasta dos veces. Si una columna no lo deja llegar, pelea desde donde
+  está.
 - Es solo dibujo: el juego sabe que va con el héroe, no en qué punto está.
 - `runaCompanero()` y `runaGrupo()` en la consola dicen cómo está cada uno.
 

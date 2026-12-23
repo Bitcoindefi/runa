@@ -139,6 +139,11 @@ export function createCompanion(ctx) {
     ctx.voice(said.id, text)
   }
 
+  function stand() {
+    const fighter = body.duel && body.duel.down && mate.fighter()
+    if (fighter) fighter.rise()
+  }
+
   // En que pelea esta: desde el contacto hasta que cae el ultimo golpe que se ve.
   function follow(st) {
     const { meadow } = ctx
@@ -146,6 +151,8 @@ export function createCompanion(ctx) {
     if (rival && st.fight) {
       if (!body.duel || body.duel.foe !== rival.id || body.duel.over) {
         const joins = !!(st.fight.ally && st.fight.ally.id === body.id && st.fight.ally.hp > 0)
+        // De una pelea a la otra sin respiro: el que cayo en la anterior se levanta.
+        stand()
         body.duel = {
           foe: rival.id,
           joins,
@@ -160,8 +167,7 @@ export function createCompanion(ctx) {
     } else if (body.duel) {
       body.duel.over = true
       if (settling()) return
-      const fighter = body.duel.down && body.folk && body.folk.fighter(body.id)
-      if (fighter) fighter.rise()
+      stand()
       body.duel = null
     }
   }

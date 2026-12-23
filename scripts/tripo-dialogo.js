@@ -103,6 +103,12 @@ const CSS = `
   #dialogo .cara { width: 64px; height: 64px; font-size: 30px; }
   #dialogo .accion { min-height: 44px; min-width: 120px; }
 }
+/* En un telefono acostado el boton va al costado: abajo haria crecer la caja hasta los
+   botones de la grilla. */
+@media (pointer: coarse) and (max-height: 520px) {
+  #dialogo .accion { position: absolute; top: 10px; right: 10px; margin: 0; }
+  #dialogo:has(.accion:not([hidden])) .cuerpo { padding-right: 132px; }
+}
 `
 
 export function createDialogue({
