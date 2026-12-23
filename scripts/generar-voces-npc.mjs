@@ -1,21 +1,24 @@
 #!/usr/bin/env node
-// Genera las voces de los NPC con ElevenLabs: una voz por NPC (Voice Design) y
-// un mp3 por frase (Text to Speech), con los datos de scripts/tripo-voces-npc.mjs.
+// Genera las voces de los NPC con ElevenLabs: una voz por NPC (Voice Design, o una
+// ya hecha si trae `voice`) y un mp3 por frase (Text to Speech), con los datos de
+// scripts/tripo-voces-npc.mjs.
 // Corre en la compu de quien lo genera; la clave nunca sale de aca.
 //
 //   node scripts/generar-voces-npc.mjs            cuenta letras, no gasta
 //   node scripts/generar-voces-npc.mjs --yes      genera lo que falta
 //
-// Escribe assets/voces-npc/voces.json (id de voz por NPC),
-// assets/voces-npc/<id>/en/<n>.mp3 y assets/voces-npc/manifest.json (texto
-// exacto en ingles -> mp3, y en faces los retratos de assets/retratos-npc).
-// Con --yes y nada pendiente solo rehace el manifiesto, sin gastar.
+// Escribe assets/voces-npc/voces.json (id de cada voz disenada),
+// assets/voces-npc/<id>/en/<n>.mp3 y assets/voces-npc/manifest.json (en lines,
+// texto exacto en ingles -> mp3; en own, lo que dicen varios, por NPC; en faces,
+// los retratos de assets/retratos-npc). Un mp3 que ya existe no se vuelve a pedir,
+// salvo que haya cambiado su texto. Con --yes y nada pendiente solo rehace el
+// manifiesto, sin gastar.
 
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { NPC_VOICES, allNpcLines, npcSample } from './tripo-voces-npc.mjs'
+import { NPC_VOICES, allNpcLines, npcManifest, npcSample, recordLines } from './tripo-voces-npc.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const OUT = path.join(ROOT, 'assets', 'voces-npc')
@@ -25,6 +28,7 @@ const YES = process.argv.includes('--yes')
 const MODEL = 'eleven_multilingual_v2'
 const DESIGN_MODEL = 'eleven_multilingual_ttv_v2'
 const FORMAT = 'mp3_22050_32'
+const SETTINGS = { stability: 0.5, similarity_boost: 0.75, style: 0.3 }
 const ENV = path.join(os.homedir(), '.config', 'elevenlabs', '.env')
 const LIMIT = 25000
 
@@ -83,8 +87,9 @@ async function call(key, route, body, binary = false) {
 }
 
 async function voiceFor(key, id, voices) {
-  if (voices[id] && voices[id].voice_id) return voices[id].voice_id
   const npc = NPC_VOICES[id]
+  if (npc.voice) return npc.voice
+  if (voices[id] && voices[id].voice_id) return voices[id].voice_id
   console.log(`  disenando la voz de ${id}...`)
   const designed = await call(key, '/v1/text-to-voice/design', {
     voice_description: npc.brief,
@@ -104,11 +109,20 @@ async function voiceFor(key, id, voices) {
   return saved.voice_id
 }
 
-function buildManifest() {
-  const lines = {}
-  for (const line of allNpcLines()) {
-    if (fs.existsSync(path.join(OUT, line.file))) lines[line.text] = line.file
-  }
+const recorded = (line) => fs.existsSync(path.join(OUT, line.file))
+
+// Lo que dice cada mp3 segun el ultimo manifiesto: archivo -> texto.
+function spokenTexts() {
+  const { lines = {}, own = {} } = readJson(path.join(OUT, 'manifest.json'), {})
+  const all = [lines, ...Object.values(own)].flatMap((texts) => Object.entries(texts))
+  return new Map(all.map(([text, file]) => [file, text]))
+}
+
+// Un mp3 con el texto viejo (fallo al rehacerlo) queda anotado con lo que dice.
+function buildManifest(spoken) {
+  const here = allNpcLines()
+    .filter(recorded)
+    .map((line) => ({ ...line, text: spoken.get(line.file) || line.text }))
   // Los retratos que hay (Rosebud): la caja de dialogo no pide los que faltan.
   const faces = fs.existsSync(FACES)
     ? fs
@@ -117,50 +131,50 @@ function buildManifest() {
         .map((name) => name.slice(0, -'.webp'.length))
         .sort()
     : []
-  return { version: 1, lang: 'en', model: MODEL, format: FORMAT, lines, faces }
+  return { version: 1, lang: 'en', model: MODEL, format: FORMAT, ...npcManifest(here), faces }
 }
 
 async function main() {
-  const todo = allNpcLines().filter((line) => !fs.existsSync(path.join(OUT, line.file)))
+  const spoken = spokenTexts()
+  const changed = (line) => spoken.has(line.file) && spoken.get(line.file) !== line.text
+  const todo = allNpcLines().filter((line) => !recorded(line) || changed(line))
   const ttsChars = todo.reduce((sum, line) => sum + line.text.length, 0)
   const voices = readJson(path.join(OUT, 'voces.json'), {})
-  const designIds = [...new Set(todo.map((line) => line.id))].filter((id) => !voices[id])
+  const ids = [...new Set(todo.map((line) => line.id))]
+  const designIds = ids.filter((id) => !NPC_VOICES[id].voice && !voices[id])
   const designChars = designIds.reduce((sum, id) => sum + npcSample(id).length, 0)
   console.log(
     `${todo.length} frases (${ttsChars} letras) y ${designIds.length} voces nuevas (~${designChars} letras de muestra).`
   )
   if (ttsChars + designChars > LIMIT) throw new Error(`Pasa el tope de ${LIMIT} letras`)
   if (!YES) return console.log('Sin --yes no se gasta nada.')
-  // Varios NPC a la vez, de a tres, para que no tarde tanto. Sin nada pendiente
-  // no hace falta la clave: solo se rehace el manifiesto.
-  const ids = [...new Set(todo.map((line) => line.id))]
-  const key = ids.length ? readKey() : null
-  const work = async (id) => {
-    try {
-      const voice = await voiceFor(key, id, voices)
-      for (const line of todo.filter((item) => item.id === id)) {
-        const audio = await call(
-          key,
-          `/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=${FORMAT}`,
-          {
-            text: line.text,
-            model_id: MODEL,
-            voice_settings: { stability: 0.5, similarity_boost: 0.75, style: 0.3 }
-          },
-          true
-        )
-        const file = path.join(OUT, line.file)
-        fs.mkdirSync(path.dirname(file), { recursive: true })
-        fs.writeFileSync(file, audio)
-        console.log(`  ${line.file}`)
-      }
-    } catch (error) {
-      console.error(`  ${id}: ${error.message}`)
-    }
+  // Sin nada pendiente no hace falta la clave: solo se rehace el manifiesto.
+  const key = todo.length ? readKey() : null
+  const record = async (line, voice) => {
+    const audio = await call(
+      key,
+      `/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=${FORMAT}`,
+      {
+        text: line.text,
+        model_id: MODEL,
+        voice_settings: { ...SETTINGS, ...NPC_VOICES[line.id].settings }
+      },
+      true
+    )
+    const file = path.join(OUT, line.file)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, audio)
+    spoken.set(line.file, line.text)
+    console.log(`  ${line.file}`)
   }
-  for (let at = 0; at < ids.length; at += 3) await Promise.all(ids.slice(at, at + 3).map(work))
-  writeJson(path.join(OUT, 'manifest.json'), buildManifest())
+  const failed = await recordLines(todo, (id) => voiceFor(key, id, voices), record)
+  for (const { line, error } of failed) console.error(`  ${line.file}: ${error.message}`)
+  writeJson(path.join(OUT, 'manifest.json'), buildManifest(spoken))
   console.log('Listo: assets/voces-npc/manifest.json')
+  if (failed.length) {
+    console.error(`Faltan ${failed.length} frases: con --yes otra vez se piden solo esas.`)
+    process.exitCode = 1
+  }
 }
 
 main().catch((error) => {

@@ -221,7 +221,9 @@ export function turnEvents(before, after) {
  * cada linea con type, by y amount, lib/world.js event). Las lineas de un turno
  * son las de numero (n) mayor que before.logged. null si no se puede leer asi
  * (L1 apagado, una pelea vieja o lineas que ya no estan): entonces se cuenta
- * por las vidas. El golpe que mata se cuenta hasta la vida que le quedaba.
+ * por las vidas. El golpe que mata se cuenta hasta la vida que le quedaba. Con un
+ * companero (L9) sus golpes van como `who: 'ally'`, con el tick en que pego, y los
+ * del monstruo que se lleva el, con `target: 'ally'`: no bajan la vida del heroe.
  * @param {object} before
  * @param {object} after
  * @returns {object[]|null}
@@ -238,6 +240,8 @@ export function loggedEvents(before, after) {
   const events = []
   let foeHp = num(before.foeHp)
   let hp = num(before.hp)
+  const mate = before.ally || null
+  let mateHp = mate ? num(mate.hp) : 0
   for (const line of fresh) {
     const amount = Math.max(0, num(line.amount))
     if (line.type === 'hit' && line.by === 'hero') {
@@ -247,6 +251,18 @@ export function loggedEvents(before, after) {
         const share = dealt / Math.max(1, num(before.foeMaxhp, 1))
         events.push({ who: 'hero', amount: dealt, share })
       }
+    } else if (line.type === 'hit' && line.by === 'ally') {
+      const dealt = Math.min(amount, Math.max(0, foeHp))
+      foeHp -= dealt
+      if (dealt > 0) {
+        const share = dealt / Math.max(1, num(before.foeMaxhp, 1))
+        events.push({ who: 'ally', amount: dealt, share, tick: num(line.tick) })
+      }
+    } else if (line.type === 'hit' && line.by === 'foe' && line.target === 'ally') {
+      const taken = Math.min(amount, Math.max(0, mateHp))
+      mateHp -= taken
+      const share = taken / Math.max(1, num(mate && mate.maxhp, 1))
+      if (taken > 0) events.push({ who: 'foe', target: 'ally', amount: taken, share })
     } else if (line.type === 'hit' && line.by === 'foe') {
       const taken = Math.min(amount, Math.max(0, hp))
       hp -= taken
@@ -267,7 +283,7 @@ export function loggedEvents(before, after) {
       events.push({ who: 'retreat', clean: !!line.clean })
     }
   }
-  if (!events.some((event) => event.who !== 'guard')) {
+  if (!events.some((event) => event.who !== 'guard' && event.who !== 'ally')) {
     const far = num(before.dist) > num(before.reach, 1)
     events.push({ who: far ? 'advance' : 'recharge' })
   }
@@ -330,6 +346,8 @@ function blowReadout(fight, ticks, turn, state) {
 // recarga si ya alcanza al heroe, o cuando llegue caminando.
 function foeFirst(fight) {
   const cd = Math.max(1, num(fight.foeCd))
+  // L9: el golpe es para el companero, que esta a su alcance: no espera al heroe.
+  if (fight.target === 'ally') return cd
   const gap = num(fight.dist) - num(fight.foeReach, 1)
   if (gap <= 0) return cd
   const near = num(fight.dist) > num(fight.reach, 1) ? num(fight.speed) : 0

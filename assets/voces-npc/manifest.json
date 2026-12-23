@@ -19,7 +19,50 @@
     "in NOX even rumors are traded indoors": "nox-merchant/en/1.mp3",
     "the night can heal too, if you know how to listen": "nox-priestess/en/1.mp3",
     "cold mushrooms glow without fire and feed the whole town": "nox-mycologist/en/1.mp3",
-    "the palace was carved upward in search of a moon we never see": "nox-sentinel/en/1.mp3"
+    "the palace was carved upward in search of a moon we never see": "nox-sentinel/en/1.mp3",
+    "done. you pick the road and my spear goes first": "dara/en/3.mp3",
+    "all settled. if you need me, follow the buzzing of the mosquitoes": "dara/en/4.mp3",
+    "the mosquitoes come right back: clearing the meadow is a figure of speech": "dara/en/5.mp3",
+    "if a mosquito is beating you, guard with G before it strikes and hit back": "dara/en/6.mp3",
+    "gold in one hand and a sword in the other. that is how I like to work": "bastian/en/3.mp3",
+    "a deal well done. not all my clients end up in one piece": "bastian/en/4.mp3",
+    "a golem hits hard but slowly: guard when its bar fills up": "bastian/en/5.mp3",
+    "a shield slows you a little and saves you a lot. Vera sells one in RUNA": "bastian/en/6.mp3",
+    "I will walk behind you. if an arrow whistles, do not turn around": "yara/en/3.mp3",
+    "back to the wastes for me. fewer people and more wind": "yara/en/4.mp3",
+    "if you are losing, back off with b right after they hit you: you leave without another blow": "yara/en/5.mp3",
+    "there is gold in the palisades for whoever clears them out. I do not go in alone": "yara/en/6.mp3",
+    "fine. you hit it first and I break whatever is left": "odo/en/3.mp3",
+    "the contract is over. my hammer needs a nap": "odo/en/4.mp3",
+    "at the bottom of the crypt there is a skeleton king. do not go down without potions": "odo/en/5.mp3",
+    "to go down the crypt you have to clear each level. the dead let no one through": "odo/en/6.mp3",
+    "I accept. nobody in NOX needs to know": "vaelis/en/3.mp3",
+    "our deal ends here. may the moon watch over your road": "vaelis/en/4.mp3",
+    "touch the travel stone at each gate: after that you cross the meadow without walking": "vaelis/en/5.mp3",
+    "the northern portal leads to the Colossus. go in at full health or do not go in": "vaelis/en/6.mp3",
+    "follow the road marks: the portal lies north, the crypt south, and barbarian palisades east": "eira/en/1.mp3"
+  },
+  "own": {
+    "dara": {
+      "not now: let me finish this one": "dara/en/1.mp3",
+      "I am catching my breath. I will be back in the fight soon": "dara/en/2.mp3"
+    },
+    "bastian": {
+      "not now: let me finish this one": "bastian/en/1.mp3",
+      "I am catching my breath. I will be back in the fight soon": "bastian/en/2.mp3"
+    },
+    "yara": {
+      "not now: let me finish this one": "yara/en/1.mp3",
+      "I am catching my breath. I will be back in the fight soon": "yara/en/2.mp3"
+    },
+    "odo": {
+      "not now: let me finish this one": "odo/en/1.mp3",
+      "I am catching my breath. I will be back in the fight soon": "odo/en/2.mp3"
+    },
+    "vaelis": {
+      "not now: let me finish this one": "vaelis/en/1.mp3",
+      "I am catching my breath. I will be back in the fight soon": "vaelis/en/2.mp3"
+    }
   },
   "faces": [
     "aldren",

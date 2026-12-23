@@ -14,6 +14,10 @@ const NEAR = 11
 const FAR = 17
 // Lo mas arriba que llega, en px: debajo del borde de la ventana.
 const TOP = 8
+// Lo que queda entre el globo y el borde o el panel que esquiva, en px.
+const GAP = 6
+// Cada cuanto se vuelve a mirar donde estan los paneles (s).
+const LOOK = 0.5
 
 const STYLE = `
 .charla {
@@ -50,13 +54,33 @@ const STYLE = `
 }
 `
 
+// Corre un globo lo menos posible para que no lo tape ninguna de las cajas.
+function dodge(x, y, w, h, boxes, width) {
+  // Dos vueltas: esquivar una caja puede llevarlo abajo de otra.
+  for (const box of [...boxes, ...boxes]) {
+    if (x >= box.right + GAP || x + w + GAP <= box.left) continue
+    if (y >= box.bottom + GAP || y + h + GAP <= box.top) continue
+    const ways = [
+      { x: box.right + GAP, y, far: box.right + GAP - x },
+      { x: box.left - w - GAP, y, far: x + w + GAP - box.left },
+      { x, y: box.bottom + GAP, far: box.bottom + GAP - y }
+    ].filter((way) => way.x >= GAP && way.x + w <= width - GAP)
+    const [best] = ways.sort((a, b) => a.far - b.far)
+    if (best) [x, y] = [best.x, best.y]
+  }
+  return [x, y]
+}
+
 /**
  * `project(at)` da el punto de la pantalla de un punto del mundo, o null si queda
- * detras de la camara; `lang()` el idioma ('en' o 'es'); `most` cuantos a la vez.
+ * detras de la camara; `lang()` el idioma ('en' o 'es'); `most` cuantos a la vez;
+ * `panels()`, las cajas de los paneles que esquiva el que tiene que leerse (`whole`).
  */
-export function createChatter({ win, project, lang, most = 2 }) {
+export function createChatter({ win, project, lang, most = 2, panels = () => [] }) {
   const doc = win.document
   const pool = []
+  let boxes = []
+  let looked = Infinity
 
   function make() {
     if (!pool.length) {
@@ -85,7 +109,7 @@ export function createChatter({ win, project, lang, most = 2 }) {
   return {
     /**
      * Cada cuadro. `lines` son los que hablan ahora: { id, text: [en, es], at (el
-     * punto sobre su cabeza), far (m del heroe) }; vacio, se apagan todos.
+     * punto sobre su cabeza), far (m del heroe), whole }; vacio, se apagan todos.
      */
     update(lines, dt) {
       const near = lines.filter((line) => line.far < FAR).sort((a, b) => a.far - b.far)
@@ -99,6 +123,11 @@ export function createChatter({ win, project, lang, most = 2 }) {
         shown.push({ ...line, spot })
       }
       for (const slot of pool) if (!shown.some((line) => line.id === slot.id)) hide(slot)
+      looked += dt
+      if (looked > LOOK && shown.some((line) => line.whole)) {
+        boxes = panels()
+        looked = 0
+      }
       for (const line of shown) {
         const { spot } = line
         let slot = pool.find((one) => one.id === line.id)
@@ -119,8 +148,9 @@ export function createChatter({ win, project, lang, most = 2 }) {
         }
         slot.seen += dt
         const fade = Math.min(1, slot.seen / 0.18) * Math.min(1, (FAR - line.far) / (FAR - NEAR))
-        const x = Math.max(6, Math.min(win.innerWidth - slot.w - 6, spot.x - slot.w / 2))
-        const y = Math.max(TOP, spot.y - slot.h - 8)
+        let x = Math.max(GAP, Math.min(win.innerWidth - slot.w - GAP, spot.x - slot.w / 2))
+        let y = Math.max(TOP, spot.y - slot.h - 8)
+        if (line.whole) [x, y] = dodge(x, y, slot.w, slot.h, boxes, win.innerWidth)
         slot.box.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`
         slot.box.style.opacity = fade.toFixed(2)
       }

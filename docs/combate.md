@@ -1,4 +1,4 @@
-# Combate: reglas L1 a L8, armas por tamano y barra de carga
+# Combate: reglas L1 a L9, armas por tamano y barra de carga
 
 Las reglas del combate viven en `lib/combat-rules.js`, cada una detras de una
 constante de `COMBAT_RULES`: volver a la regla de antes es cambiar un valor, sin
@@ -27,6 +27,7 @@ Hay tres relojes y los tres se nombran en segundos:
 | L6    | El golpe al Coloso respeta la recarga del arma (en el reloj del juego) y pega `(1 + atk) * bossStrikeScale`, menos la defensa del Coloso. Cada ataque del Coloso se carga `telegraph * bossTelegraphTicks` ticks (nunca menos que sus cuadros) y la pausa siguiente se acorta lo mismo, asi su ritmo no cambia.                                                                                      | `bossCooldown: true`, `bossStrikeScale: 2`, `bossTelegraphTicks: 10`, `bossMinGap: 12` | `bossCooldown: false`, `bossTelegraphTicks: 0`      |
 | L7    | El golpe del duelo se prepara `duelWindup` ticks del reloj del juego y cae en el tick ordenado que termina la carga, midiendo la distancia en ese momento: alejarse durante la carga del rival lo esquiva. La recarga empieza al apretar. Los dos lados anuncian la carga en sus stats y solo vale si coinciden; un par que no la conoce no manda nada y el duelo queda con golpe instantaneo.       | `duelWindup: 5` (0,33 s)                                                               | `duelWindup: 0`                                     |
 | L8    | Las habilidades (`docs/habilidades.md`): `1` arma la tecnica del arma (sube el proximo golpe, nunca contra un rival con la vida llena), `2` el golpe de escudo (frena la recarga del rival) y `3` el segundo aliento (cura, una vez por pelea). En el duelo van `1` y `2` solo si los dos lados las anuncian (`agreedSkills`), y el aliento nunca.                                                   | `skills: true`                                                                         | `skills: false`                                     |
+| L9    | Con un aventurero contratado (`docs/grupo.md`), el pelea al lado con su arma y su recarga. Sus golpes no terminan el turno del heroe. Uno de cada `allyDraw` golpes del monstruo va para el, si esta a su alcance; con la guardia puesta (L4) va para el heroe.                                                                                                                                      | `allyDraw: 3`                                                                          | `allyDraw: 0` (nunca le pegan)                      |
 
 ### Teclas y botones
 

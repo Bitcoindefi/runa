@@ -10,6 +10,9 @@
 //
 //   const dialogue = createDialogue({ sound: () => settings.sound !== false })
 //   dialogue.show({ id: 'cedric', name: 'sir Cedric, square knight', text })
+//   dialogue.say('dara', text)   // solo la voz, sin abrir la caja
+//   dialogue.show({ ..., action: { label: 'Hire', run } })   // un boton en la caja:
+//                     // tocarlo corre run() y no adelanta ni cierra el texto
 //   dialogue.open()   // true mientras la caja esta a la vista
 //   dialogue.onTop()  // true si la caja va arriba (celular): tapa lo de arriba
 //   dialogue.hide()
@@ -61,6 +64,23 @@ const CSS = `
 #dialogo .texto { margin: 4px 0 0; min-height: 2.8em; }
 #dialogo .nota { display: block; margin-top: 4px; color: #a99a7a; font-size: 13px; }
 #dialogo .nota:empty { display: none; }
+#dialogo .accion {
+  display: block;
+  margin-top: 8px;
+  min-height: 36px;
+  padding: 4px 16px;
+  border: 1px solid #e7c56a;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #4a3816, #2a1f0c);
+  color: #f7dc92;
+  font: inherit;
+  font-weight: bold;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#dialogo .accion[hidden] { display: none; }
+#dialogo .accion:active { background: #5a4520; }
+#dialogo .accion:focus-visible { outline: 3px solid #fff0bf; outline-offset: 2px; }
 #dialogo .flecha {
   position: absolute;
   right: 12px;
@@ -81,6 +101,13 @@ const CSS = `
     gap: 10px;
   }
   #dialogo .cara { width: 64px; height: 64px; font-size: 30px; }
+  #dialogo .accion { min-height: 44px; min-width: 120px; }
+}
+/* En un telefono acostado el boton va al costado: abajo haria crecer la caja hasta los
+   botones de la grilla. */
+@media (pointer: coarse) and (max-height: 520px) {
+  #dialogo .accion { position: absolute; top: 10px; right: 10px; margin: 0; }
+  #dialogo:has(.accion:not([hidden])) .cuerpo { padding-right: 132px; }
 }
 `
 
@@ -115,7 +142,11 @@ export function createDialogue({
   const arrow = doc.createElement('span')
   arrow.className = 'flecha'
   arrow.textContent = '▼'
-  body.append(name, words, small)
+  const act = doc.createElement('button')
+  act.type = 'button'
+  act.className = 'accion'
+  act.hidden = true
+  body.append(name, words, small, act)
   box.append(face, body, arrow)
   doc.body.append(box)
 
@@ -127,6 +158,7 @@ export function createDialogue({
   let started = 0
   let frame = 0
   let onClose = null
+  let onAction = null
 
   // El manifiesto se pide una sola vez: al empezar la partida (preload) o, si
   // no, la primera vez que alguien habla. Si la red falla, se vuelve a pedir la
@@ -192,14 +224,29 @@ export function createDialogue({
     arrow.hidden = false
   }
 
-  // La voz del NPC: si existe, el ritmo de las letras sigue su duracion.
-  async function speak(text) {
-    const data = await loadManifest()
-    const file = data && data.lines && data.lines[text]
-    if (!file || !sound() || box.hidden || full !== text) return
+  // El mp3 con el que `id` dice ese texto, en lugar del que este sonando, o null. Lo
+  // que dicen varios (own) va por NPC; lo demas, por el texto solo (lines).
+  function voiceOf(data, id, text) {
+    const own = data && data.own && data.own[id]
+    const file = (own && own[text]) || (data && data.lines && data.lines[text])
+    if (!file || !sound()) return null
     stopVoice()
-    const voice = new win.Audio(new URL(file, voicesRoot).href)
-    audio = voice
+    audio = new win.Audio(new URL(file, voicesRoot).href)
+    return audio
+  }
+
+  // La voz sola, sin abrir la caja: el que se contrata o se va.
+  async function say(id, text) {
+    const voice = voiceOf(await loadManifest(), id, text)
+    if (voice) voice.play().catch(() => {})
+  }
+
+  // La voz del NPC: si existe, el ritmo de las letras sigue su duracion.
+  async function speak(id, text) {
+    const data = await loadManifest()
+    if (box.hidden || full !== text) return
+    const voice = voiceOf(data, id, text)
+    if (!voice) return
     voice.addEventListener('loadedmetadata', () => {
       if (audio !== voice || !isFinite(voice.duration) || voice.duration <= 0) return
       // Un poco mas rapido que la voz, para que el texto no quede atras.
@@ -209,7 +256,21 @@ export function createDialogue({
     voice.play().catch(() => {})
   }
 
-  function show({ id, name: label, text, note, close } = {}) {
+  // El boton de la caja, o ninguno.
+  function setAction(action) {
+    if (doc.activeElement === act) act.blur()
+    onAction = action && typeof action.run === 'function' ? action.run : null
+    act.textContent = onAction ? action.label || '' : ''
+    act.hidden = !onAction
+  }
+
+  function runAction() {
+    // Sin el foco: la tecla que viene es del juego.
+    act.blur()
+    if (!box.hidden && onAction) onAction()
+  }
+
+  function show({ id, name: label, text, note, close, action } = {}) {
     stopVoice()
     win.cancelAnimationFrame(frame)
     full = String(text || '...')
@@ -218,13 +279,14 @@ export function createDialogue({
     onClose = close || null
     name.textContent = label || ''
     small.textContent = note || ''
+    setAction(action)
     words.textContent = ''
     arrow.hidden = true
     setFace(id, label || '')
     box.hidden = false
     started = performance.now()
     frame = win.requestAnimationFrame(tick)
-    speak(full)
+    speak(id, full)
   }
 
   function hide() {
@@ -232,6 +294,7 @@ export function createDialogue({
     stopVoice()
     win.cancelAnimationFrame(frame)
     box.hidden = true
+    setAction(null)
     const done = onClose
     onClose = null
     if (done) done()
@@ -248,13 +311,35 @@ export function createDialogue({
   }
 
   box.addEventListener('pointerdown', (event) => {
-    event.preventDefault()
     event.stopPropagation()
+    // El toque en el boton es del boton.
+    if (act.contains(event.target)) return
+    event.preventDefault()
     advance()
   })
+  act.addEventListener('click', runAction)
+  // Con el teclado: Tab va al boton y otro Tab vuelve al juego; con el foco ahi, Enter
+  // o Espacio lo aprietan. Antes que la pagina (capture), que usa esas teclas.
+  win.addEventListener(
+    'keydown',
+    (event) => {
+      if (box.hidden || act.hidden || event.ctrlKey || event.metaKey || event.altKey) return
+      const { target } = event
+      if (target && target.closest && target.closest('input, textarea')) return
+      const on = doc.activeElement === act
+      if (event.key === 'Tab') on ? act.blur() : act.focus()
+      else if (on && (event.key === 'Enter' || event.key === ' ')) {
+        if (!event.repeat) runAction()
+      } else return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    },
+    true
+  )
 
   return {
     show,
+    say,
     hide,
     advance,
     // Pedir el manifiesto antes de la primera charla, para que la voz y el

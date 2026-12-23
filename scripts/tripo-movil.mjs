@@ -54,6 +54,9 @@ export const TOUCH = {
     ['el paso; pulsa f', 'el paso; toca Golpear'],
     [': enter acepta, n rechaza', ': toca Aceptar o Rechazar'],
     ['; pulsa r para rendirte', '; toca Rendirse para salir'],
+    ['; pulsa enter otra vez', '; toca Confirmar para pagar'],
+    ['pulsa x otra vez para despedir', 'toca Confirmar para despedir'],
+    ['se contratan: pulsa u', 'se contratan: toca Contratar'],
     [' proximo golpe (f)', ' proximo golpe']
   ],
   en: [
@@ -65,6 +68,9 @@ export const TOUCH = {
     ['the way; press f', 'the way; tap Strike'],
     [': enter accepts, n declines', ': tap Accept or Decline'],
     ['; press r to surrender', '; tap Give up to leave'],
+    ['; press enter again', '; tap Confirm to pay'],
+    ['press x again to dismiss', 'tap Confirm to dismiss'],
+    ['for hire: press u', 'for hire: tap Hire'],
     [' next hit (f)', ' next hit']
   ]
 }

@@ -98,6 +98,7 @@ import {
   figureCap
 } from './combate.js'
 import { SWING } from './vecinos.js'
+import { hireHere } from './grupo-datos.js'
 import { CRAFTS, STYLES, arcOf, landsOf, styleOf } from './golpes.js'
 
 // Este modulo corre en el navegador; el lint del repo lo revisa como codigo de Node.
@@ -392,7 +393,8 @@ function meadowMap(kit, field, names) {
         color: 'green'
       })),
       // Los aventureros, en su campamento hasta que la partida diga donde andan.
-      ...(field.patrols ? field.patrols.band : []).map(({ who }) => ({
+      // Van todos: el que esta con el heroe vuelve cuando termina su contrato.
+      ...(field.patrols ? field.patrols.everyone() : []).map((who) => ({
         id: who.id,
         name: who.name,
         role: who.role,
@@ -2164,6 +2166,8 @@ const NPC_EARSHOT = 18
 const NPC_LOUD = 0.55
 // El arma corta el aire este rato antes de dar.
 const WHIFF_LEAD = 0.1
+// Los del companero, que pelea al lado del heroe, se oyen un poco mas.
+const MATE_LOUD = 0.65
 
 class Crowd {
   constructor(ctx, world, L) {
@@ -2422,6 +2426,9 @@ class Crowd {
       taken: null,
       rival: null,
       blowAt: -1,
+      // A quien mira el de la pelea del heroe mientras le pega al companero.
+      glance: null,
+      glanceUntil: -10,
       tag,
       offset: new THREE.Vector3(),
       // La figura de Tripo: null (sin pedir), la que carga, la puesta o NO_FIGURE.
@@ -2510,8 +2517,14 @@ class Crowd {
     }
   }
 
+  // Lo que tira el companero del heroe, que sale ya y tarda `flight` segundos.
+  shootAt(from, id, craft, time, flight) {
+    const state = this.foes.get(id)
+    if (state) this.shoot(from, state, craft, time, flight)
+  }
+
   // Una flecha o un rayo que sale de `from` hacia un monstruo a la hora `start`.
-  shoot(from, state, craft, start) {
+  shoot(from, state, craft, start, flight = NPC_FLIGHT) {
     let shot = this.shots.find((one) => one.start < 0)
     if (!shot) {
       const mesh = new THREE.Mesh(
@@ -2525,6 +2538,7 @@ class Crowd {
     }
     shot.mesh.material.color.setHex(NPC_SHOT[craft] || NPC_SHOT.bow)
     shot.start = start
+    shot.flight = flight
     shot.from.set(from.x, 1.35, from.z)
     shot.to.set(state.pos.x, state.model.hover + this.tall(state) * 0.55, state.pos.z)
     shot.mesh.position.copy(shot.from)
@@ -2549,7 +2563,7 @@ class Crowd {
   fly(time) {
     for (const shot of this.shots) {
       if (shot.start < 0) continue
-      const k = (time - shot.start) / NPC_FLIGHT
+      const k = (time - shot.start) / shot.flight
       if (k >= 1) shot.start = -1
       shot.mesh.visible = k >= 0 && k < 1
       if (shot.mesh.visible) shot.mesh.position.lerpVectors(shot.from, shot.to, k)
@@ -2642,11 +2656,11 @@ class Crowd {
       }
       // Mira hacia donde va; quieto, al heroe si esta cerca.
       let want = state.yaw
+      const rival = state.rival || (time < state.glanceUntil ? state.glance : null)
       if (moving) want = Math.atan2(state.to.x - state.from.x, state.to.z - state.from.z)
-      else if (state.rival) {
-        want = Math.atan2(state.rival.x - state.pos.x, state.rival.z - state.pos.z)
-      } else if (engaged || near < 9) want = Math.atan2(-dx, -dz)
-      const turn = engaged || state.rival ? 10 : moving ? 8 : 2.5
+      else if (rival) want = Math.atan2(rival.x - state.pos.x, rival.z - state.pos.z)
+      else if (engaged || near < 9) want = Math.atan2(-dx, -dz)
+      const turn = engaged || rival ? 10 : moving ? 8 : 2.5
       const delta = Math.atan2(Math.sin(want - state.yaw), Math.cos(want - state.yaw))
       state.yaw += delta * Math.min(1, dt * turn)
       const pose = this.pose(state, time, k, moving)
@@ -2812,6 +2826,12 @@ class Crowd {
     if (state) state.lunge = time
   }
 
+  // El de la pelea se da vuelta hacia el companero del heroe hasta `until`.
+  glance(id, at, until) {
+    const state = this.foes.get(id)
+    if (state) Object.assign(state, { glance: { x: at.x, z: at.z }, glanceUntil: until })
+  }
+
   // Donde se ve (para los numeros y los golpes), cuanto mide y que es.
   spot(id) {
     const state = this.foes.get(id)
@@ -2892,6 +2912,7 @@ class Effects {
     this.busyUntil = -10
     // Cuando cayo el ultimo golpe que se mostro: el siguiente, IMPACT_GAP despues.
     this.lastImpact = -10
+    this.lastMate = -10
     this.heroBrace = -10
     this.heroStep = -10
     // Cubierto (L4): el aro del heroe va celeste hasta el golpe que para. El cuerpo
@@ -2902,8 +2923,10 @@ class Effects {
     // muestran las barras de carga y los arcos de los aros.
     this.heroCharge = chargeLine(1, 1, 0, 0)
     this.foeCharge = chargeLine(1, 1, 0, 0)
-    // La vida del heroe que se ve: baja con el golpe que se muestra (heroHp).
+    // La vida del heroe que se ve: baja con el golpe que se muestra (heroHp). La del
+    // companero, igual (allyHp).
     this.shownHp = null
+    this.shownAlly = null
     // Con quien se pelea (para que hable: voces-player.js) y si ya dijo lo de
     // la poca vida de cada uno en esta pelea.
     this.talker = null
@@ -3071,6 +3094,11 @@ class Effects {
     return this.engaged !== null || this.queue.length ? this.shownHp : null
   }
 
+  // La del companero, igual.
+  allyHp() {
+    return this.engaged !== null || this.queue.length ? this.shownAlly : null
+  }
+
   // El arma con la que el heroe esta en guardia, o undefined si no pelea. El juego
   // termina la pelea en el acto, pero el ultimo golpe tarda en caer: hasta ahi, sigue.
   armed() {
@@ -3139,6 +3167,7 @@ class Effects {
       crowd.fallAt = 0
       this.barHp = fight.foeHp
       this.shownHp = fight.hp
+      this.shownAlly = fight.ally ? fight.ally.hp : null
       const spot = crowd.spot(fight.id)
       if (spot) this.number('!', '#ffd040', spot.x, spot.top + 0.9, spot.z, time)
       const now = (cd, max) => charge(cd, max)
@@ -3174,7 +3203,7 @@ class Effects {
           tick: tail && tail.tick > this.last.tick ? tail.tick : this.last.tick,
           foeHp: won ? 0 : this.last.foeHp,
           hp,
-          log: log.slice(-8),
+          log: log.slice(-12),
           logged: tail && Number.isFinite(Number(tail.n)) ? tail.n : this.last.logged
         }
         const blow = this.turn(this.last, after, time)
@@ -3269,7 +3298,14 @@ class Effects {
     if (!at || !meadow) return ''
     const close = (p, rx, ry) => Math.abs(p.x - at.x) <= rx && Math.abs(p.y - at.y) <= ry
     // La guardabosques o un aventurero: a quien le habla la tecla (st.person).
-    if (st.person) return key('E') + L('talk to ', 'hablar con ') + st.person.name
+    // Al aventurero que esta libre, sin companero, tambien se lo contrata (U).
+    if (st.person) {
+      const hire = !touch && hireHere(st)
+      // Al lado de una piedra de viaje, la E es de la piedra (lo dice el otro cartel).
+      if (st.near) return hire ? 'U · ' + L('hire ', 'contratar a ') + st.person.name : ''
+      const also = hire ? ' · U ' + L('hire', 'contratar') : ''
+      return key('E') + L('talk to ', 'hablar con ') + st.person.name + also
+    }
     if (close(meadow.crypt, 6, 3)) {
       return L('X · step on it to go down to the crypt', 'X · pisala para bajar a la cripta')
     }
@@ -3311,6 +3347,11 @@ class Effects {
     const style = styleOf(after.weapon)
     const flight = fighter ? STYLES[style].flight || 0 : 0
     let windup = fighter && events.some((event) => event.who === 'hero') ? WINDUP + flight : 0
+    // El golpe del companero tambien se ve venir, y el turno se cierra despues.
+    const mate = this.mate()
+    if (events.some((event) => event.who === 'ally')) {
+      windup = Math.max(windup, WINDUP + (mate ? mate.flight : 0))
+    }
     // Y la guardia tiene que estar arriba cuando llega el golpe que para.
     if (fighter && events.some((event) => event.who === 'guard')) windup = Math.max(windup, WINDUP)
     const land = blows
@@ -3319,12 +3360,15 @@ class Effects {
     const lines = turnCharges(before, after, events, time, land)
     this.heroCharge = lines.hero
     this.foeCharge = lines.foe
+    // El companero pega en el medio del turno, cuando le toco en el juego.
+    const mateTimes = this.mateTimes(before, after, events, time, land, mate)
     let at = land
     let early = time
     let landed = false
     let blow = 0
     let foeHp = before.foeHp
     let hp = before.hp
+    let allyHp = before.ally ? before.ally.hp : 0
     for (const event of events) {
       if (event.who === 'hero') {
         foeHp = Math.max(0, foeHp - event.amount)
@@ -3349,10 +3393,56 @@ class Effects {
             hp: foeHp
           }
         )
-        blow = at - time
+        blow = Math.max(blow, at - time)
         this.lastImpact = at
         landed = true
         at += 0.28
+      } else if (event.who === 'ally') {
+        foeHp = Math.max(0, foeHp - event.amount)
+        const when = mateTimes.shift()
+        if (mate) this.queue.push({ ...when, kind: 'ally-swing', id: before.id, mate })
+        this.queue.push({
+          at: when.lands,
+          kind: 'foe-hit',
+          mate,
+          // El heroe sigue en guardia hasta que cae (armed).
+          weapon: after.weapon,
+          id: before.id,
+          amount: event.amount,
+          share: event.share,
+          hp: foeHp
+        })
+        blow = Math.max(blow, when.lands - time)
+        // El que lo voltea cierra el turno: nadie mas pega despues.
+        if (foeHp === 0) {
+          this.lastImpact = Math.max(this.lastImpact, when.lands)
+          landed = true
+        }
+      } else if (event.who === 'foe' && event.target === 'ally') {
+        allyHp = Math.max(0, allyHp - event.amount)
+        this.queue.push(
+          {
+            at: Math.max(time, at - 0.42),
+            kind: 'foe-turn',
+            id: before.id,
+            until: at + 0.35,
+            mate
+          },
+          { at: Math.max(time, at - 0.16), kind: 'foe-swing', id: before.id, mate },
+          {
+            at,
+            kind: 'ally-hit',
+            id: before.id,
+            weapon: after.weapon,
+            amount: event.amount,
+            share: event.share,
+            hp: allyHp,
+            mate
+          }
+        )
+        this.lastImpact = at
+        landed = true
+        at += 0.32
       } else if (event.who === 'foe') {
         hp = Math.max(0, hp - event.amount)
         this.queue.push({ at: Math.max(time, at - 0.16), kind: 'foe-swing', id: before.id })
@@ -3380,6 +3470,34 @@ class Effects {
     }
     this.busyUntil = Math.max(this.busyUntil, landed ? this.lastImpact : time + lead)
     return blow
+  }
+
+  // Cuando da cada golpe del companero y cuando arranca, para que se vea venir: su
+  // tick, puesto en los segundos del turno. Nunca despues del golpe que lo cierra, asi
+  // la vida del monstruo baja en orden.
+  mateTimes(before, after, events, time, land, mate) {
+    const ticks = Math.max(1, after.tick - before.tick)
+    const style = mate ? mate.style : 'unarmed'
+    const clips = !!(mate && mate.fighter())
+    const flight = mate ? mate.flight : 0
+    let last = Math.max(time, this.lastMate + IMPACT_GAP)
+    let blows = mate ? mate.blows : 0
+    return events
+      .filter((event) => event.who === 'ally')
+      .map(({ tick }) => {
+        const share = Math.max(0, Math.min(1, (tick - before.tick) / ticks))
+        const lands = Math.max(last, time + share * (land - time), time + WINDUP + flight)
+        last = lands + IMPACT_GAP
+        this.lastMate = lands
+        blows++
+        const wind = clips ? landsOf(style, blows) : SWING.lands
+        return { at: Math.max(time, lands - flight - wind), lands, flight }
+      })
+  }
+
+  // El companero del heroe como se lo ve (companero.js mate), o null.
+  mate() {
+    return (this.ctx.mate && this.ctx.mate()) || null
   }
 
   // El oro y la experiencia sobre el monstruo que cae: lo que el juego dijo que
@@ -3657,6 +3775,19 @@ class Effects {
         this.slash.material.color.setHex(ARC_TONE[style] || 0xfff2c8)
         this.slash.scale.setScalar(ARC_SIZE[style] || 1)
       }
+    } else if (item.kind === 'ally-swing') {
+      const { mate, lands, flight } = item
+      mate.strike(lands - flight - time)
+      // La flecha sale cuando la suelta; el arma de cerca corta el aire antes de dar.
+      const out = Math.max(time, lands - (flight || WHIFF_LEAD))
+      this.queue.push({ at: out, kind: 'ally-whiff', id: item.id, mate, flight })
+    } else if (item.kind === 'ally-whiff') {
+      const { mate, flight } = item
+      const from = mate.where()
+      if (flight && from) this.crowd.shootAt(from, item.id, mate.craft, time, flight)
+      this.cue('whiff', 0, { weapon: mate.style, gain: MATE_LOUD })
+    } else if (item.kind === 'foe-hit' && spot && item.mate !== undefined) {
+      this.mateHit(item, spot, time)
     } else if (item.kind === 'foe-hit' && spot) {
       this.crowd.hit(item.id, time)
       this.burstAt = time
@@ -3666,7 +3797,7 @@ class Effects {
       const size = numberScale(item.share)
       const [x, z] = this.apart(spot, hero)
       this.number(`-${item.amount}`, '#fff4e0', x, spot.top + 0.1, z, time, 0, size)
-      this.barHp = item.hp
+      this.foeLife(item)
       this.impact(item.share, 0.8)
       this.cue('hit', item.share, { weapon: this.weapon, on: spot.kind })
       if (item.hp === 0) this.cue('kill')
@@ -3675,17 +3806,40 @@ class Effects {
       const talker = this.talker
       const fighter = this.fighter()
       if (item.hp === 0 && fighter) fighter.cheer(0.5)
+      const mate = item.hp === 0 && this.mate()
+      if (mate) mate.cheer()
       if (item.hp === 0) this.say('monster_death')
       else if (talker && !talker.foeLow && item.hp / talker.foeMax < LOW_HP) {
         talker.foeLow = !!this.say('monster_low')
       } else this.say('monster_hurt')
+    } else if (item.kind === 'foe-turn') {
+      const at = item.mate && item.mate.where()
+      if (at) this.crowd.glance(item.id, at, item.until)
+    } else if (item.kind === 'ally-hit') {
+      this.shownAlly = item.hp
+      const { mate } = item
+      const at = mate && mate.where()
+      if (!at) return
+      if (item.hp > 0) mate.hurt()
+      else mate.fall()
+      this.burstAt = time
+      this.burst.position.set(at.x, 1.0, at.z)
+      this.burst.material.color.setHex(0xff8040)
+      this.sparkle(at.x, 1.3, at.z, 0xff9050, time)
+      const [x, z] = spot ? this.apart(at, spot) : [at.x, at.z]
+      this.number(`-${item.amount}`, '#ffb27a', x, 2.1, z, time, 0, numberScale(item.share))
+      if (item.hp === 0) {
+        this.number(this.L('out!', 'cayo!'), '#ffb27a', at.x, 2.6, at.z, time, 0.35)
+      }
+      this.cue('hit', item.share, { weapon: null, on: 'hero', gain: MATE_LOUD })
     } else if (item.kind === 'foe-swing') {
       this.crowd.strike(item.id, time)
       this.cue('growl')
       const shot = spot ? FOE_SHOT[spot.kind] : undefined
+      const to = (item.mate && item.mate.where()) || hero
       if (shot !== undefined) {
         this.boltFrom.set(spot.x, Math.max(0.9, spot.top * 0.6), spot.z)
-        this.boltTo.set(hero.x, 1.2, hero.z)
+        this.boltTo.set(to.x, 1.2, to.z)
         this.boltAt = time + 0.04
         this.bolt.material.color.setHex(shot)
       }
@@ -3743,6 +3897,35 @@ class Effects {
       this.heroRecoil = time
       this.say('player_retreat')
     }
+  }
+
+  // La barra de arriba baja con el golpe que se ve. El ultimo golpe de una pelea puede
+  // caer con la siguiente ya empezada: ese no es de este monstruo.
+  foeLife(item) {
+    if (item.id === this.engaged) this.barHp = Math.min(this.barHp, item.hp)
+  }
+
+  // El golpe del companero: se ve y se oye como el del heroe, mas bajo y sin la pausa
+  // ni el temblor, que son del que juega.
+  mateHit(item, spot, time) {
+    this.crowd.hit(item.id, time)
+    this.burstAt = time
+    this.burst.position.set(spot.x, Math.max(0.3, spot.top * 0.55), spot.z)
+    this.burst.material.color.setHex(0xd8f4c0)
+    this.sparkle(spot.x, Math.max(0.6, spot.top * 0.6), spot.z, 0xc8f0a8, time)
+    const at = item.mate && item.mate.where()
+    const [x, z] = at ? this.apart(spot, at) : [spot.x, spot.z]
+    const size = numberScale(item.share)
+    this.number(`-${item.amount}`, '#c4f0a0', x, spot.top + 0.45, z, time, 0, size)
+    this.foeLife(item)
+    const weapon = item.mate ? item.mate.style : null
+    this.cue('hit', item.share, { weapon, on: spot.kind, gain: MATE_LOUD })
+    if (item.hp > 0) return
+    this.cue('kill')
+    this.say('monster_death')
+    const fighter = this.fighter()
+    if (fighter) fighter.cheer(0.5)
+    if (item.mate) item.mate.cheer()
   }
 
   // El monstruo de la pelea dice algo (voces-player.js, si la pagina lo dio):
@@ -4292,6 +4475,11 @@ export function createMeadow(ctx) {
     return fx ? fx.heroHp() : null
   }
 
+  // La del companero, igual.
+  function allyHp() {
+    return fx ? fx.allyHp() : null
+  }
+
   function timeScale() {
     return stop.scale(realTime)
   }
@@ -4447,6 +4635,7 @@ export function createMeadow(ctx) {
     rival,
     armed,
     heroHp,
+    allyHp,
     timeScale,
     folk,
     greet,

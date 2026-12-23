@@ -55,7 +55,7 @@ test('adventurers: their data is whole, honest and in both languages', (t) => {
       who.id + ' carries things that exist'
     )
     t.absent(FIELD_GUIDES.some((guide) => guide.id === who.id))
-    for (const text of [who.role, ...who.tips]) {
+    for (const text of [who.role, ...who.tips, who.yes, who.bye]) {
       t.ok(/^[ -~]+$/.test(text), 'ASCII: ' + text)
       t.ok(text.length <= 90, 'short: ' + text)
       t.ok(en[text] && !DASHES.test(en[text]), 'in English: ' + text)
