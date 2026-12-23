@@ -59,3 +59,10 @@ En `lib/charlas.js`. Cada renglón es `[quién habla, inglés, castellano]`: has
 caracteres, de 2 a 4 renglones y por turnos. Si cuenta algo del juego, tiene que
 ser cierto. `test/paseos.test.js` revisa los textos, que los lugares sean
 caminables, que los caminos entren en el tiempo y que nadie atraviese una pared.
+
+Una charla puede dejar de ser cierta: la que espera al Coloso cuando ya cayó, o la
+que pide que alguien cace mosquitos cuando ya cobraste esa misión. Eso va en `until`
+(número de charla y lo que la deja vieja). En esa partida los dos se encuentran
+igual, pero callados.
+
+Lo que cada uno le dice al jugador es otra cosa: [dialogos.md](dialogos.md).

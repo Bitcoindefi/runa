@@ -7547,6 +7547,7 @@
         // Las voces y los retratos de los NPC (dialogo.js) se piden ya, no en la
         // primera charla.
         dialogue.preload()
+        asked = null
         // Al hablarle a un NPC (E, Enter o espacio a su lado), el NPC en 3D vuelve
         // a su celda, mira al heroe y asiente. Se mira antes de la tecla, con lo
         // mismo que decide el juego (Runa.enter y Field.interact).
@@ -7572,9 +7573,8 @@
           }
           const npc = talkKey ? townNpc() : null
           if (talkKey) greetNear()
-          const result = pressKey(name)
-          if (npc) showNpc(npc)
-          return result
+          if (npc) asked = { npc, before: session.runa.spoken, until: performance.now() + 1000 }
+          return pressKey(name)
         }
         if (how.load && !session.load(how.load)) {
           const message = session.runa.menuMessage
@@ -7629,6 +7629,7 @@
         if (!session) return
         live = session.state()
         const st = live
+        if (asked) hearAnswer()
         if (dialogue.open() && !stillTalking(st)) dialogue.hide()
         // Los mapas fijos vienen del juego; la pradera, si pradera.js la dibuja.
         const at = st.world || (meadow && meadow.worldAt(st))
@@ -10236,6 +10237,17 @@
         return !!who && Math.max(Math.abs(who.x - x), Math.abs(who.y - y)) <= 2
       }
 
+      // A quien se le hablo con la tecla. El juego la atiende un instante despues, y lo
+      // que contesta depende de la partida: la caja se abre cuando ya hablo.
+      let asked = null
+      function hearAnswer() {
+        const { npc, before, until } = asked
+        if (session.runa.spoken !== before) {
+          asked = null
+          showNpc(npc)
+        } else if (performance.now() > until) asked = null
+      }
+
       // La caja de dialogo con retrato y voz (dialogo.js), tambien en la partida.
       function showNpc(npc) {
         // Uno que pasea se detuvo entre dos celdas: `at` es el lugar exacto.
@@ -10245,10 +10257,13 @@
         // El que se contrata, o el posadero que avisa: el boton abre el grupo (U), y la
         // caja se cierra sola con esa pantalla (stillTalking).
         const hire = L('Hire', 'Contratar')
+        // Lo que acaba de decir en la partida, que depende de como va.
+        const { spoken } = session.runa
+        const line = spoken && spoken.id === npc.id ? spoken.line : npc.line
         dialogue.show({
           id: npc.id,
           name: tr(npc.name) + (npc.role ? ', ' + tr(npc.role) : ''),
-          text: npc.line ? tr(npc.line) : '...',
+          text: line ? tr(line) : '...',
           action: offersHire(session.state(), npc)
             ? { label: touchPad ? hire : hire + ' (U)', run: () => session && session.press('u') }
             : null
