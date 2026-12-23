@@ -1,7 +1,7 @@
 // La caja de dialogo de los NPC, como en un RPG clasico: retrato a la
 // izquierda, nombre en dorado, el texto que aparece letra por letra al ritmo de
 // la voz, una flecha que titila al terminar. Tocar, clic o Enter adelanta: si
-// todavia escribe, completa el texto y corta la voz; si ya termino, cierra.
+// todavia escribe, completa el texto y la voz sigue; si ya termino, cierra.
 //
 // Todo es perezoso: el manifiesto de voces, el mp3 y el retrato se piden solo
 // cuando se habla con ese NPC. Sin mp3 o con el sonido apagado, el texto se

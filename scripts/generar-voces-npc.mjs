@@ -8,7 +8,9 @@
 //   node scripts/generar-voces-npc.mjs --yes              genera lo que falta
 //   node scripts/generar-voces-npc.mjs --yes --only lina,teo
 //   node scripts/generar-voces-npc.mjs --yes --redo dara  graba otra vez todo lo suyo
-//   otras opciones: --takes 3, --env <archivo>
+//   node scripts/generar-voces-npc.mjs --yes --redo dara/en/3.mp3  o solo esa
+//   otras opciones: --takes 3, --env <archivo>. --redo todos graba todo otra vez, y con
+//   --only no se pide nada de los demas.
 //
 // Cada toma se escucha con Speech to Text (scripts/voces-oido.mjs): si no dice la frase,
 // se pide otra, hasta --takes, y queda la mejor. Despues ffmpeg le saca lo que suena antes
@@ -78,11 +80,13 @@ const NAMES = [
   ...['Runa', 'Nox', 'Hyperborea', 'Thule', 'Ultima', 'Babel', 'Colossus']
 ]
 
+// Uno que esta y no se entiende corta todo: tomarlo por vacio seria pagar de nuevo lo grabado.
 const readJson = (file, fallback) => {
+  if (!fs.existsSync(file)) return fallback
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'))
-  } catch {
-    return fallback
+  } catch (error) {
+    throw new Error(`${path.relative(ROOT, file)} no se entiende: ${error.message}`)
   }
 }
 const writeJson = (file, data) => {
@@ -251,6 +255,9 @@ function dropOld(lines) {
 async function main() {
   const before = readJson(path.join(OUT, 'manifest.json'), {})
   const lines = npcFiles(before)
+  const names = [...Object.keys(NPC_VOICES), 'todos', ...lines.map(({ file }) => file)]
+  const odd = [...ONLY.filter((id) => !NPC_VOICES[id]), ...REDO.filter((id) => !names.includes(id))]
+  if (odd.length) throw new Error(`No se quien es: ${odd.join(', ')}`)
   const known = new Set(
     [before.lines || {}, ...Object.values(before.own || {})].flatMap((texts) =>
       Object.values(texts)
@@ -259,8 +266,8 @@ async function main() {
   // Grabada es la que esta en el manifiesto: un mp3 suelto no se sabe que dice.
   const recorded = (line) => known.has(line.file) && fs.existsSync(path.join(OUT, line.file))
   const wanted = ({ id }) => !ONLY.length || ONLY.includes(id)
-  const again = ({ id }) => REDO.includes(id) || REDO.includes('todos')
-  const todo = lines.filter((line) => again(line) || (wanted(line) && !recorded(line)))
+  const again = ({ id, file }) => [id, file, 'todos'].some((name) => REDO.includes(name))
+  const todo = lines.filter((line) => wanted(line) && (again(line) || !recorded(line)))
   const ttsChars = todo.reduce((sum, line) => sum + line.text.length, 0)
   const voices = readJson(path.join(OUT, 'voces.json'), {})
   const designIds = [...new Set(todo.map((line) => line.id))].filter(
@@ -294,11 +301,17 @@ async function main() {
       const dir = fs.mkdtempSync(path.join(temp, 't-'))
       let best = null
       for (let take = 1; take <= TAKES && (!best || best.bad > 0); take++) {
-        const audio = await call(old ? oldKey : key, route, body, true)
-        const raw = path.join(dir, `toma-${take}.mp3`)
-        const heard = await listen(key, audio, line.text, raw)
-        const bad = faults(line.text, heard, NAMES)
-        if (!best || bad < best.bad) best = { raw, heard, bad, take }
+        try {
+          const audio = await call(old ? oldKey : key, route, body, true)
+          const raw = path.join(dir, `toma-${take}.mp3`)
+          const heard = await listen(key, audio, line.text, raw)
+          const bad = faults(line.text, heard, NAMES)
+          if (!best || bad < best.bad) best = { raw, heard, bad, take }
+        } catch (error) {
+          // Ya hay una toma pagada: sirve esa.
+          if (!best) throw error
+          break
+        }
       }
       await finish(best.raw, best.heard.at, path.join(OUT, line.file), dir)
       kept.add(line.file)
@@ -320,7 +333,11 @@ async function main() {
   }
   for (const { line, error } of failed) console.error(`  ${line.file}: ${error.message}`)
   if (failed.length) {
-    console.error(`Faltan ${failed.length} frases: con --yes otra vez se piden solo esas.`)
+    // Una que se queria regrabar sigue con el mp3 de antes: --yes solo no la vuelve a pedir.
+    const same = failed.map(({ line }) => line.file).filter((file) => kept.has(file))
+    const missing = failed.length - same.length
+    if (missing) console.error(`Faltan ${missing} frases: con --yes otra vez se piden solo esas.`)
+    if (same.length) console.error(`Quedaron como estaban: --yes --redo ${same.join(',')}`)
     process.exitCode = 1
   }
 }

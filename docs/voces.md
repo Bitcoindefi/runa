@@ -249,6 +249,7 @@ Los datos estan en `scripts/tripo-voces-npc.mjs` y los audios en
 node scripts/generar-voces-npc.mjs                    # cuenta letras, no gasta
 node scripts/generar-voces-npc.mjs --yes              # graba lo que falta
 node scripts/generar-voces-npc.mjs --yes --redo dara  # graba otra vez todo lo de Dara
+node scripts/generar-voces-npc.mjs --yes --redo dara/en/3.mp3  # o una sola
 ```
 
 Que hace con cada frase:

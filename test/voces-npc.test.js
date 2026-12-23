@@ -150,7 +150,10 @@ test('voces de NPC: el manifiesto nombra justo los mp3 que hay, cada uno con su 
 test('voces de NPC: los mp3 de cada persona llevan version', (t) => {
   t.alike(Object.keys(manifest.v).sort(), Object.keys(NPC_VOICES).sort())
   for (const [id, v] of Object.entries(manifest.v)) {
-    const files = lines.filter((line) => line.id === id).map((line) => line.file)
+    // Una frase sin grabar ya falla arriba: aca se saltea, para no cortar la corrida.
+    const files = lines
+      .filter((line) => line.id === id && fs.existsSync(path.join(ROOT, line.file)))
+      .map((line) => line.file)
     const hash = crypto.createHash('sha256')
     for (const file of files.sort()) hash.update(fs.readFileSync(path.join(ROOT, file)))
     t.is(hash.digest('hex').slice(0, 8), v, id)
@@ -199,6 +202,9 @@ test('voces de NPC: una toma que no dice la frase se nota', (t) => {
   t.alike(plainWords("Don't pay 15 or 120 coins!"), [
     ...['dont', 'pay', 'fifteen', 'or', 'one', 'hundred', 'twenty', 'coins']
   ])
+  // Escrito de otra manera, suena igual.
+  t.is(missed('kill 110 mosquitos', 'Kill one hundred and ten mosquitoes.'), 0)
+  t.alike(plainWords('one hundred and you'), ['one', 'hundred', 'and', 'you'])
   t.is(missed('the leather is fifteen coins', 'The leather is 15 coins.'), 0)
   t.is(missed('see Theryn, in NOX', 'See Therin in Nox.', ['Theryn']), 0)
   t.ok(missed('see Theryn, in NOX', 'See Bruno in Nox.', ['Theryn']) > 0)

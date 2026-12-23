@@ -16,17 +16,25 @@ function numberWords(n) {
   return [String(n)]
 }
 
-/** Las palabras de una frase, sin signos y con los numeros en letras. */
+/**
+ * Las palabras de una frase, sin signos y con los numeros en letras. Lo que se escribe de dos
+ * maneras y suena igual queda de una: "mosquitoes", "one hundred and ten".
+ */
 export function plainWords(text) {
-  return text
+  const words = text
     .toLowerCase()
     .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
     .replace(/['’]/g, '')
+    .replace(/oes\b/g, 'os')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
     .split(' ')
     .filter(Boolean)
     .flatMap((word) => (/^\d+$/.test(word) ? numberWords(Number(word)) : [word]))
+  const number = (word) => ONES.includes(word) || TENS.includes(word)
+  return words.filter(
+    (word, i) => !(word === 'and' && words[i - 1] === 'hundred' && number(words[i + 1]))
+  )
 }
 
 function distance(a, b, same) {
