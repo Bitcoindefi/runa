@@ -38,12 +38,12 @@ export function seconds(L, value) {
 /**
  * Con quien se puede contratar en este momento (live().party.hire), o null: sin nadie
  * al lado, con uno ya contratado, si esta peleando, o si U no lo abriria (una pelea, un
- * duelo, un desafio, otra pantalla).
+ * duelo, un desafio, otra pantalla). Desde la charla si: U la cierra y abre el grupo.
  */
 export function hireHere(st) {
   const party = st && st.party
   if (!party || !party.hire || party.hire.busy || party.ally) return null
-  if (st.title || st.naming || st.overlay || st.invite) return null
+  if (st.title || st.naming || (st.overlay && st.overlay !== 'talk') || st.invite) return null
   if (st.duel || st.combat || st.fight) return null
   return party.hire
 }

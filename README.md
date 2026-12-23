@@ -362,6 +362,8 @@ o `Enter` la cierran y devuelven a la pantalla anterior.
 | Nombre y reino   | escribir, ←/→, `Enter`, `Esc` | Editar, elegir origen o volver       |
 | Ciudad y pradera | `WASD` / flechas              | Moverse                              |
 | Mundo            | `E` / `Enter` / `Espacio`     | Hablar o interactuar                 |
+| Charla           | flechas, `Enter`, `1` a `4`   | Elegir qué contestar y decirlo       |
+| Charla           | `E` / `Esc`                   | Irse                                 |
 | Pradera          | `E` cerca de Eira             | Consultar las rutas del camino real  |
 | Jugador cercano  | `E`                           | Enviar un desafío PvP                |
 | Estatua central  | `E`                           | Abrir rankings de nivel y PvP        |
@@ -376,6 +378,7 @@ o `Enter` la cierran y devuelven a la pantalla anterior.
 | Combate          | `F` / `Espacio` / `Enter`     | Atacar: el turno hasta el golpe      |
 | Combate          | `P` / `G` / `B`               | Poción, guardia o retirada           |
 | Tienda           | flechas, `Enter`, `X`, `Esc`  | Elegir, equipar, quitar o salir      |
+| Tienda y forja   | `P`                           | Hablar con quien atiende             |
 | Inventario       | `I`, flechas, `Enter`, `X`    | Abrir, elegir, equipar o quitar      |
 | Grupo            | `U`, flechas, `Enter`, `X`    | Contratar o despedir a un aventurero |
 | Hogar `C`        | `E`, ←/→, `Enter`, `X`, `Esc` | Depositar, retirar o equipar         |

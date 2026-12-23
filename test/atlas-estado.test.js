@@ -10,6 +10,8 @@ const estado = require('../scripts/tripo-estado.js')
 const KING = MAPS.castle.npcs.find((npc) => npc.id === 'aldren')
 
 function press(game, name) {
+  // Un Enter suelto, no el dedo apoyado.
+  game.enterAt = -Infinity
   return game.onKey({ type: 'key', is: (...keys) => keys.includes(name) })
 }
 
@@ -148,6 +150,7 @@ test('atlas: live state names the region, target and route', (t) => {
 
   game.walker.placeAt('castle', KING.x, KING.y + 1)
   press(game, 'e')
+  press(game, 'enter')
   const trial = estado.live(game).atlas
   t.is(trial.target.kind, 'ring')
   t.alike(

@@ -115,7 +115,7 @@ test('NOX: la sacerdotisa, el posadero y la alquimista hablan con su nombre', (t
   t.is(nym.x, 224)
   t.is(nym.y, 117)
   game.interactNpc(nym)
-  t.is(last(game), 'Nym: ya estas descansado')
+  t.is(game.talk.name, 'Nym', 'sin nada que curar, se conversa')
 
   const alchemist = MAPS.nox.npcs.find((n) => n.action && n.action.shop === 'potions')
   t.ok(alchemist, 'NOX tiene alquimista frente a la botica')
@@ -127,7 +127,7 @@ test('NOX: la sacerdotisa, el posadero y la alquimista hablan con su nombre', (t
   runa.interactNpc(MAPS.city.npcs.find((n) => n.id === 'alma'))
   t.is(last(runa), 'hermana Alma cura todas tus heridas', 'RUNA no cambia')
   runa.interactNpc(MAPS.city.npcs.find((n) => n.id === 'bruno'))
-  t.is(last(runa), 'Bruno: ya estas descansado')
+  t.is(runa.talk.name, 'Bruno')
 })
 
 test('NOX: las puertas dicen el nombre de sus edificios', (t) => {

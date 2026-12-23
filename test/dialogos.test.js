@@ -16,8 +16,11 @@ const { FORGE } = require('../lib/forge.js')
 const { shops, ECONOMY } = require('../lib/shop.js')
 const { t: translate, withLanguage } = require('../lib/locale.js')
 const {
+  CHOICES,
   CONDITIONS,
+  answer,
   asides,
+  choices,
   greeting,
   holds,
   metFrom,
@@ -40,38 +43,72 @@ for (const npc of [
   people.set(npc.id, npc)
 }
 
-// Todas las lineas propias: [donde, linea].
+// Todo lo que dice la gente y todo lo que puede decir el heroe: [donde, frase].
 const lines = []
-for (const [id, { greet, paid = {} }] of Object.entries(DIALOGOS)) {
+const asks = []
+for (const [id, { greet, topics = [], shop, bye, quests = {} }] of Object.entries(DIALOGOS)) {
+  const learn = (scope, list) => {
+    for (const one of list) {
+      asks.push([`${id}.${scope}.${one.id}`, one])
+      one.answers.forEach((said, i) => lines.push([`${id}.${scope}.${one.id}.${i}`, said]))
+    }
+  }
   for (const one of greet) lines.push([`${id}.${one.id}`, one])
-  for (const [quest, list] of Object.entries(paid)) {
-    list.forEach((one, i) => lines.push([`${id}.${quest}.${i}`, one]))
+  learn('topics', topics)
+  for (const one of [shop, bye]) if (one) asks.push([`${id}.leave`, one])
+  for (const [quest, words] of Object.entries(quests)) {
+    learn(`${quest}.offer`, words.offer)
+    learn(`${quest}.active`, words.active)
+    for (const key of ['accept', 'decline']) {
+      asks.push([`${id}.${quest}.${key}`, words[key]])
+      lines.push([`${id}.${quest}.${key}`, words[key].answer])
+    }
+    words.paid.forEach((one, i) => lines.push([`${id}.${quest}.paid.${i}`, one]))
+    for (const key of ['already', 'epilogue']) {
+      if (words[key]) lines.push([`${id}.${quest}.${key}`, words[key]])
+    }
   }
 }
 const written = lines.filter(([, one]) => !one.own)
 
 test('dialogos: everyone in the game has something to say, and nobody else', (t) => {
   t.alike(Object.keys(DIALOGOS).sort(), [...people.keys()].sort())
-  for (const [id, { greet, paid = {} }] of Object.entries(DIALOGOS)) {
+  for (const [id, { greet, quests = {} }] of Object.entries(DIALOGOS)) {
     t.is(new Set(greet.map((one) => one.id)).size, greet.length, id + ' names each line once')
     if (greet.some((one) => one.own)) t.ok(people.get(id).line, id + ' has a line of their own')
     else t.ok(crew.has(id), id + ' keeps their tips')
-    for (const quest of Object.keys(paid)) t.is(QUESTS[quest].giver, id, quest)
+    for (const quest of Object.keys(quests)) t.is(QUESTS[quest].giver, id, quest)
   }
+  for (const { id, giver } of Object.values(QUESTS)) t.ok(DIALOGOS[giver].quests[id], id)
 })
 
 test('dialogos: every line fits the terminal in both languages', (t) => {
-  const seen = { en: new Set(), es: new Set() }
-  for (const [where, one] of written) {
-    for (const lang of ['en', 'es']) {
-      const text = one[lang]
-      const fine =
-        text === text.trim() && text.length > 0 && text.length <= 90 && /^[\x20-\x7e]+$/.test(text)
-      if (!fine || /--| - |\.$/.test(text)) t.fail(`${where} ${lang}: ${text}`)
-      if (seen[lang].has(text)) t.fail(`${where} repeats: ${text}`)
-      seen[lang].add(text)
+  const pairs = { en: new Map(), es: new Map() }
+  for (const [list, most] of [
+    [written, 90],
+    [asks, 24]
+  ]) {
+    for (const [where, one] of list) {
+      for (const [lang, other] of [
+        ['en', 'es'],
+        ['es', 'en']
+      ]) {
+        const text = one[lang]
+        const size = text.length > 0 && text.length <= most
+        const fine = size && text === text.trim() && /^[\x20-\x7e]+$/.test(text)
+        if (!fine || /--| - |\.$/.test(text)) t.fail(`${where} ${lang}: ${text}`)
+        // Una frase tiene una sola traduccion: el registro se traduce por la frase.
+        const known = pairs[lang].get(text)
+        if (known && known !== one[other]) t.fail(`${where} has two translations: ${text}`)
+        pairs[lang].set(text, one[other])
+      }
     }
   }
+  t.alike(
+    asks.filter(([, one]) => english(one.es) !== one.en).map(([where]) => where),
+    [],
+    'what the hero can say is read whole in English'
+  )
   for (const [id, { line }] of people) if (line) t.ok(/^[\x20-\x7e]+$/.test(line), id)
 })
 
@@ -93,7 +130,7 @@ test('dialogos: the English log keeps every sentence whole', (t) => {
 })
 
 test('dialogos: every condition is one the rules know', (t) => {
-  const used = new Set(lines.flatMap(([, one]) => Object.keys(one.when || {})))
+  const used = new Set([...lines, ...asks].flatMap(([, one]) => Object.keys(one.when || {})))
   for (const key of used) t.ok(CONDITIONS[key], key)
   for (const key of Object.keys(CONDITIONS)) t.ok(used.has(key), key + ' is used')
 })
@@ -131,13 +168,23 @@ function* states() {
   const bare = { noArmor: true, noShield: true, fullSet: false, shard: false }
   const clad = { noArmor: false, noShield: false, fullSet: false, shard: false }
   const gears = [
-    { ...bare, weapon: null, plus: 0, forged: false, bones: 0, gold: 0, potions: 0 },
-    { ...bare, weapon: 'dagger', plus: 0, forged: false, bones: 0, gold: 30, potions: 2 },
-    { ...clad, weapon: 'dagger', plus: 0, forged: false, bones: 0, gold: 30, potions: 0 },
-    { ...clad, weapon: 'sword', plus: 5, forged: true, bones: 9, gold: 4, potions: 1 },
+    { ...bare, level: 1, weapon: null, plus: 0, forged: false, bones: 0, gold: 0, potions: 0 },
+    { ...bare, level: 2, weapon: 'dagger', plus: 0, forged: false, bones: 0, gold: 30, potions: 2 },
+    {
+      ...clad,
+      level: 3,
+      weapon: 'crossbow',
+      plus: 0,
+      forged: false,
+      bones: 0,
+      gold: 30,
+      potions: 0
+    },
+    { ...clad, level: 4, weapon: 'sword', plus: 5, forged: true, bones: 9, gold: 4, potions: 1 },
     {
       ...clad,
       noShield: true,
+      level: 5,
       weapon: 'sword',
       plus: 3,
       forged: true,
@@ -149,6 +196,7 @@ function* states() {
       ...clad,
       fullSet: true,
       shard: true,
+      level: 9,
       weapon: 'warhammer',
       plus: 5,
       forged: true,
@@ -180,6 +228,7 @@ function* states() {
 
 // Que mira cada condicion del estado, para probar una sola vez lo que a alguien le da igual.
 const READS = {
+  levelUnder: 'level',
   huntUnder: 'hunted',
   unarmed: 'weapon',
   plusFrom: 'plus',
@@ -192,9 +241,11 @@ const READS = {
 
 test('dialogos: nobody is left without words, and no line is out of reach', (t) => {
   const reads = new Map()
-  for (const [id, { greet, paid = {} }] of Object.entries(DIALOGOS)) {
-    const all = [...greet, ...Object.values(paid).flat()]
-    const keys = all.flatMap((one) => Object.keys(one.when || {}).map((key) => READS[key] || key))
+  for (const id of Object.keys(DIALOGOS)) {
+    const own = [...lines, ...asks].filter(([where]) => where.startsWith(id + '.'))
+    const keys = own.flatMap(([, one]) =>
+      Object.keys(one.when || {}).map((key) => READS[key] || key)
+    )
     if (id === 'aldren') keys.push('story')
     if (id === 'cedric') keys.push('hunt')
     reads.set(id, { keys: [...new Set(keys)], done: new Set() })
@@ -202,20 +253,33 @@ test('dialogos: nobody is left without words, and no line is out of reach', (t) 
   const heard = new Set()
   const silent = new Set()
   for (const state of states()) {
-    for (const [id, { paid = {} }] of Object.entries(DIALOGOS)) {
+    for (const [id, { bye, quests = {} }] of Object.entries(DIALOGOS)) {
       const { keys, done } = reads.get(id)
       const stamp = keys.map((key) => JSON.stringify(state[key])).join('|')
       if (done.has(stamp)) continue
       done.add(stamp)
-      const due =
-        id === 'cedric'
-          ? state.hunt === 'ready' && 'mosquito_hunt'
-          : state.story.status === 'ready' && STORY[state.story.chapter - 1]
-      if (due && paid[due]) {
-        const one = payment(id, due, state)
+      const status = id === 'cedric' ? state.hunt : state.story.status
+      const quest = id === 'cedric' ? 'mosquito_hunt' : STORY[state.story.chapter - 1]
+      const words = quests[quest]
+      if (words && status === 'ready') {
+        const one = payment(id, quest, state)
         if (one) heard.add(one)
-        else silent.add(`${id} paga ${due}`)
+        else silent.add(`${id} paga ${quest}`)
         continue
+      }
+      // Preguntar todo, de a uno, hasta que solo quede irse.
+      const asked = new Set()
+      for (let more = !!bye; more; ) {
+        const shown = choices(id, state, { quest: words && quest, status, shop: true, asked })
+        if (shown.length < 1 || shown.length > CHOICES) silent.add(`${id}: ${shown.length}`)
+        for (const one of shown) {
+          const said = answer(one, state)
+          if (said) heard.add(said)
+          else if (!['bye', 'shop'].includes(one.kind)) silent.add(`${id}.${one.key}`)
+        }
+        const next = shown.find((one) => one.kind === 'ask')
+        if (next) asked.add(next.key)
+        more = !!next
       }
       for (let turn = 0; turn < 4; turn++) {
         const one = greeting(id, state, turn)
@@ -226,7 +290,9 @@ test('dialogos: nobody is left without words, and no line is out of reach', (t) 
   }
   t.alike([...silent], [])
   t.alike(
-    lines.filter(([, one]) => !heard.has(one)).map(([where]) => where),
+    lines
+      .filter(([where, one]) => !heard.has(one) && !/\.(already|epilogue)$/.test(where))
+      .map(([where]) => where),
     [],
     'each line has a moment'
   )
@@ -257,6 +323,8 @@ test('dialogos: what they say about prices is true', (t) => {
 // --- En la partida -------------------------------------------------------------
 
 function press(game, name) {
+  // Un Enter suelto, no el dedo apoyado.
+  game.enterAt = -Infinity
   return game.onKey({ type: 'key', is: (...keys) => keys.includes(name) })
 }
 
@@ -273,6 +341,7 @@ function play(opts = {}) {
 function talkTo(game, id) {
   game.shop = null
   game.closeSmithy()
+  game.closeTalk()
   const npc = people.get(id)
   game.interactNpc(npc)
   return game.spoken.line
@@ -306,17 +375,19 @@ test('dialogos: lines that take turns do not repeat back to back', (t) => {
 test('dialogos: the king follows the story and pays with his own words', (t) => {
   const game = play()
   t.is(talkTo(game, 'aldren'), people.get('aldren').line)
+  t.is(talkTo(game, 'aldren'), lineOf('aldren', 'again-1'), 'he waits for an answer')
+  press(game, 'enter')
   t.is(game.quests.king_trial.status, 'active')
   t.is(talkTo(game, 'aldren'), lineOf('aldren', 'active-1'))
   game.quests.king_trial.progress = QUESTS.king_trial.count
-  t.is(talkTo(game, 'aldren'), DIALOGOS.aldren.paid.king_trial[0].es)
+  t.is(talkTo(game, 'aldren'), DIALOGOS.aldren.quests.king_trial.paid[0].es)
   t.is(game.quests.king_trial.status, 'completed')
-  t.is(talkTo(game, 'aldren'), lineOf('aldren', 'active-2'))
+  t.is(talkTo(game, 'aldren'), lineOf('aldren', 'again-2'))
 
   const cedric = play()
   cedric.met.add('cedric')
   cedric.quests.mosquito_hunt = { status: 'active', progress: 20 }
-  t.is(talkTo(cedric, 'cedric'), DIALOGOS.cedric.paid.mosquito_hunt[0].es)
+  t.is(talkTo(cedric, 'cedric'), DIALOGOS.cedric.quests.mosquito_hunt.paid[0].es)
   t.is(talkTo(cedric, 'cedric'), lineOf('cedric', 'done'))
 })
 
@@ -344,6 +415,7 @@ test('dialogos: the ranger and the adventurers know how the game goes', (t) => {
   game.field = field
   const eira = FIELD_GUIDES[0]
   const ask = () => {
+    game.closeTalk()
     field.player.x = eira.x
     field.player.y = eira.y + 1
     press(game, 'e')

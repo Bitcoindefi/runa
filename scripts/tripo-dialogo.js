@@ -13,6 +13,11 @@
 //   dialogue.say('dara', text)   // solo la voz, sin abrir la caja
 //   dialogue.show({ ..., action: { label: 'Hire', run } })   // un boton en la caja:
 //                     // tocarlo corre run() y no adelanta ni cierra el texto
+//   dialogue.show({ ..., text: [una, otra], choices: ['I accept', 'not now'], cursor,
+//     choose: (index) => {} })   // la charla: las respuestas son botones, y mientras
+//                     // esten la caja no se cierra sola: eso lo decide el juego
+//   dialogue.mark(1)    // la respuesta marcada con las flechas
+//   dialogue.writing()  // true mientras el texto todavia se escribe
 //   dialogue.open()   // true mientras la caja esta a la vista
 //   dialogue.onTop()  // true si la caja va arriba (celular): tapa lo de arriba
 //   dialogue.hide()
@@ -30,8 +35,8 @@ const CSS = `
   width: min(620px, calc(100vw - 32px));
   box-sizing: border-box;
   display: flex;
-  gap: 12px;
-  align-items: flex-start;
+  flex-direction: column;
+  gap: 10px;
   padding: 12px 14px 18px;
   background: linear-gradient(180deg, rgba(22, 18, 12, 0.94), rgba(10, 8, 6, 0.94));
   border: 2px solid #c9a24a;
@@ -45,6 +50,7 @@ const CSS = `
   -webkit-tap-highlight-color: transparent;
 }
 #dialogo[hidden] { display: none; }
+#dialogo .dice { flex: none; display: flex; gap: 12px; align-items: flex-start; }
 #dialogo .cara {
   flex: 0 0 auto;
   width: 84px;
@@ -61,7 +67,9 @@ const CSS = `
 #dialogo .cara img { width: 100%; height: 100%; object-fit: cover; display: block; }
 #dialogo .cuerpo { flex: 1; min-width: 0; }
 #dialogo .nombre { color: #e7c56a; font-weight: bold; letter-spacing: 0.02em; }
-#dialogo .texto { margin: 4px 0 0; min-height: 2.8em; }
+#dialogo .texto { margin: 4px 0 0; min-height: 2.8em; white-space: pre-line; }
+/* Lo que falta escribir ya ocupa su lugar: los botones de abajo no se corren. */
+#dialogo .falta { visibility: hidden; }
 #dialogo .nota { display: block; margin-top: 4px; color: #a99a7a; font-size: 13px; }
 #dialogo .nota:empty { display: none; }
 #dialogo .accion {
@@ -81,6 +89,48 @@ const CSS = `
 #dialogo .accion[hidden] { display: none; }
 #dialogo .accion:active { background: #5a4520; }
 #dialogo .accion:focus-visible { outline: 3px solid #fff0bf; outline-offset: 2px; }
+/* La charla: las respuestas van abajo, a todo el ancho. Si no entran, corren adentro. */
+#dialogo.elige { padding-bottom: 14px; max-height: calc(100dvh - 150px); }
+#dialogo:not(.elige) .respuestas { display: none; }
+#dialogo .respuestas {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+/* Hay mas abajo de lo que entra: el borde se apaga. */
+#dialogo .respuestas.sigue {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 36px), rgba(0, 0, 0, 0.25));
+  mask-image: linear-gradient(#000 calc(100% - 36px), rgba(0, 0, 0, 0.25));
+}
+#dialogo .respuestas button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 4px 12px;
+  border: 1px solid #6d5728;
+  border-radius: 6px;
+  background: rgba(58, 44, 16, 0.6);
+  color: #f3ead6;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+#dialogo .respuestas button:hover { background: rgba(90, 69, 32, 0.8); }
+#dialogo .respuestas button.marcada {
+  border-color: #e7c56a;
+  background: linear-gradient(180deg, #4a3816, #2a1f0c);
+  color: #f7dc92;
+  box-shadow: 0 0 0 1px #e7c56a;
+}
+#dialogo .respuestas kbd { font: inherit; font-size: 13px; color: #c9a24a; }
 #dialogo .flecha {
   position: absolute;
   right: 12px;
@@ -98,16 +148,33 @@ const CSS = `
     width: calc(100vw - 32px);
     font-size: 15px;
     padding: 10px 10px 16px;
-    gap: 10px;
   }
+  #dialogo .dice { gap: 10px; }
   #dialogo .cara { width: 64px; height: 64px; font-size: 30px; }
   #dialogo .accion { min-height: 44px; min-width: 120px; }
+  /* Debajo del minimapa (atlas.js) y sin tapar los controles. */
+  #dialogo.elige {
+    padding-bottom: 10px;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 128px - 190px);
+  }
+  #dialogo .respuestas { grid-template-columns: 1fr; }
+  #dialogo .respuestas button { min-height: 44px; }
+  #dialogo .respuestas kbd { display: none; }
 }
 /* En un telefono acostado el boton va al costado: abajo haria crecer la caja hasta los
    botones de la grilla. */
 @media (pointer: coarse) and (max-height: 520px) {
   #dialogo .accion { position: absolute; top: 10px; right: 10px; margin: 0; }
   #dialogo:has(.accion:not([hidden])) .cuerpo { padding-right: 132px; }
+  #dialogo.elige {
+    top: calc(env(safe-area-inset-top, 0px) + 12px);
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 12px - 146px);
+    gap: 6px;
+    padding: 8px 10px;
+  }
+  #dialogo.elige .texto { min-height: 0; }
+  #dialogo .respuestas { grid-template-columns: 1fr 1fr; }
+  #dialogo .respuestas button { min-height: 40px; }
 }
 `
 
@@ -147,7 +214,12 @@ export function createDialogue({
   act.className = 'accion'
   act.hidden = true
   body.append(name, words, small, act)
-  box.append(face, body, arrow)
+  const says = doc.createElement('div')
+  says.className = 'dice'
+  says.append(face, body)
+  const answers = doc.createElement('div')
+  answers.className = 'respuestas'
+  box.append(says, answers, arrow)
   doc.body.append(box)
 
   let manifest = null
@@ -159,6 +231,8 @@ export function createDialogue({
   let frame = 0
   let onClose = null
   let onAction = null
+  let lines = []
+  let onChoose = null
 
   // El manifiesto se pide una sola vez: al empezar la partida (preload) o, si
   // no, la primera vez que alguien habla. Si la red falla, se vuelve a pedir la
@@ -206,22 +280,30 @@ export function createDialogue({
     })
   }
 
+  const written = doc.createTextNode('')
+  const missing = doc.createElement('span')
+  missing.className = 'falta'
+  missing.setAttribute('aria-hidden', 'true')
+  words.append(written, missing)
+  function write(count) {
+    shown = count
+    written.data = full.slice(0, shown)
+    missing.textContent = full.slice(shown)
+  }
+
   function tick(now) {
     if (box.hidden) return
     const count = Math.min(full.length, Math.floor(((now - started) / 1000) * speed))
-    if (count !== shown) {
-      shown = count
-      words.textContent = full.slice(0, shown)
-    }
+    if (count !== shown) write(count)
     if (shown < full.length) frame = win.requestAnimationFrame(tick)
-    else arrow.hidden = false
+    else arrow.hidden = !!onChoose
   }
 
   function finish() {
     win.cancelAnimationFrame(frame)
-    shown = full.length
-    words.textContent = full
-    arrow.hidden = false
+    write(full.length)
+    // Con respuestas para elegir, la flecha no va: Enter dice la marcada.
+    arrow.hidden = !!onChoose
   }
 
   // El mp3 con el que `id` dice ese texto, en lugar del que este sonando, o null. Lo
@@ -241,19 +323,66 @@ export function createDialogue({
     if (voice) voice.play().catch(() => {})
   }
 
-  // La voz del NPC: si existe, el ritmo de las letras sigue su duracion.
-  async function speak(id, text) {
+  // La voz del NPC, una linea detras de otra: si existe, el ritmo de las letras sigue
+  // la duracion de la primera. En la primera linea sin voz se calla.
+  async function speak(id, said, index = 0) {
     const data = await loadManifest()
-    if (box.hidden || full !== text) return
-    const voice = voiceOf(data, id, text)
+    if (box.hidden || lines !== said || index >= said.length) return
+    const voice = voiceOf(data, id, said[index])
     if (!voice) return
     voice.addEventListener('loadedmetadata', () => {
-      if (audio !== voice || !isFinite(voice.duration) || voice.duration <= 0) return
+      if (index || audio !== voice || !isFinite(voice.duration) || voice.duration <= 0) return
       // Un poco mas rapido que la voz, para que el texto no quede atras.
-      speed = Math.max(12, (full.length / voice.duration) * 1.05)
+      speed = Math.max(12, (said[0].length / voice.duration) * 1.05)
       started = performance.now() - (shown / speed) * 1000
     })
+    voice.addEventListener('ended', () => {
+      if (audio === voice) speak(id, said, index + 1)
+    })
     voice.play().catch(() => {})
+  }
+
+  // Las respuestas de la charla, o ninguna.
+  function setChoices(choices, choose) {
+    onChoose = choices && choices.length && typeof choose === 'function' ? choose : null
+    box.classList.toggle('elige', !!onChoose)
+    answers.replaceChildren(
+      ...(onChoose ? choices : []).map((text, index) => {
+        const button = doc.createElement('button')
+        button.type = 'button'
+        // Las flechas y los numeros eligen: Tab no hace falta.
+        button.tabIndex = -1
+        const number = doc.createElement('kbd')
+        number.textContent = String(index + 1)
+        const label = doc.createElement('span')
+        label.textContent = text
+        button.append(number, label)
+        button.addEventListener('click', () => {
+          button.blur()
+          if (!box.hidden && onChoose) onChoose(index)
+        })
+        return button
+      })
+    )
+  }
+
+  function more() {
+    const { scrollHeight, scrollTop, clientHeight } = answers
+    answers.classList.toggle('sigue', scrollHeight - scrollTop - clientHeight > 6)
+  }
+  answers.addEventListener('scroll', more, { passive: true })
+  win.addEventListener('resize', more)
+
+  function mark(cursor) {
+    const buttons = [...answers.children]
+    buttons.forEach((button, index) => {
+      button.classList.toggle('marcada', index === cursor)
+      if (index === cursor) button.setAttribute('aria-current', 'true')
+      else button.removeAttribute('aria-current')
+    })
+    if (cursor > 0 && buttons[cursor]) buttons[cursor].scrollIntoView({ block: 'nearest' })
+    else answers.scrollTop = 0
+    more()
   }
 
   // El boton de la caja, o ninguno.
@@ -270,23 +399,39 @@ export function createDialogue({
     if (!box.hidden && onAction) onAction()
   }
 
-  function show({ id, name: label, text, note, close, action } = {}) {
+  // `still`: ya se dijo; vuelve a la vista entero y callado.
+  function show({
+    id,
+    name: label,
+    text,
+    note,
+    close,
+    action,
+    choices,
+    cursor,
+    choose,
+    still
+  } = {}) {
     stopVoice()
     win.cancelAnimationFrame(frame)
-    full = String(text || '...')
-    shown = 0
+    lines = [].concat(text || []).map(String)
+    if (!lines.length) lines = ['...']
+    full = lines.join('\n')
     speed = 32
     onClose = close || null
     name.textContent = label || ''
     small.textContent = note || ''
     setAction(action)
-    words.textContent = ''
+    setChoices(choices, choose)
+    write(0)
     arrow.hidden = true
     setFace(id, label || '')
     box.hidden = false
+    mark(cursor || 0)
+    if (still) return finish()
     started = performance.now()
     frame = win.requestAnimationFrame(tick)
-    speak(id, full)
+    speak(id, lines)
   }
 
   function hide() {
@@ -295,25 +440,27 @@ export function createDialogue({
     win.cancelAnimationFrame(frame)
     box.hidden = true
     setAction(null)
+    setChoices(null)
     const done = onClose
     onClose = null
     if (done) done()
   }
 
-  // Adelantar: completa el texto y corta la voz; si ya estaba completo, cierra.
+  // Adelantar: completa el texto y corta la voz; si ya estaba completo, cierra. Con
+  // respuestas para elegir no cierra: falta contestar.
   function advance() {
     if (box.hidden) return false
     if (shown < full.length) {
       stopVoice()
       finish()
-    } else hide()
+    } else if (!onChoose) hide()
     return true
   }
 
   box.addEventListener('pointerdown', (event) => {
     event.stopPropagation()
     // El toque en el boton es del boton.
-    if (act.contains(event.target)) return
+    if (act.contains(event.target) || answers.contains(event.target)) return
     event.preventDefault()
     advance()
   })
@@ -347,6 +494,8 @@ export function createDialogue({
     preload: () => {
       loadManifest()
     },
+    mark,
+    writing: () => !box.hidden && shown < full.length,
     open: () => !box.hidden,
     onTop: () => !!(win.matchMedia && win.matchMedia(TOP).matches),
     element: box
