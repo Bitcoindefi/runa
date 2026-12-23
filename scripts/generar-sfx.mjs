@@ -10,8 +10,8 @@
 //   node scripts/generar-sfx.mjs --yes --only swing,hit_blade
 //   node scripts/generar-sfx.mjs --tune swing,hit_blade  los recorta y nivela otra vez
 //
-// La clave se lee de ~/.config/elevenlabs/.env (ELEVENLABS_API_KEY=...) o de
-// --env <archivo>. No se imprime nunca.
+// La clave sale del .env del proyecto o de --env <archivo>
+// (scripts/elevenlabs-clave.mjs). No se imprime nunca.
 //
 // Escribe assets/sfx/<id>.mp3 y assets/sfx/manifest.json (que mp3 hay, de que
 // sonido, con que pedido, cuantos segundos y su version). Un mp3 que ya existe no se vuelve
@@ -29,6 +29,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readKey } from './elevenlabs-clave.mjs'
 import { SFX, SFX_CREDITS_PER_SECOND } from './tripo-sonido.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -48,29 +49,10 @@ const BUDGET = Number(option('budget', Infinity))
 const MODEL = option('model', 'eleven_text_to_sound_v3')
 const FORMAT = option('format', 'mp3_44100_128')
 const INFLUENCE = Number(option('influence', 0.5))
-const ENV = option('env', path.join(os.homedir(), '.config', 'elevenlabs', '.env'))
 
 function fail(message) {
   console.error(message)
   process.exit(1)
-}
-
-// La clave del .env, sin mostrarla. Solo ELEVENLABS_API_KEY.
-function readKey() {
-  if (!fs.existsSync(ENV)) {
-    fail(`No encontre ${ENV}.\nCrealo con una linea ELEVENLABS_API_KEY=...`)
-  }
-  const text = fs.readFileSync(ENV, 'utf8').replace(/^ï»¿/, '')
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim()
-    if (!line.startsWith('ELEVENLABS_API_KEY')) continue
-    const value = line
-      .slice(line.indexOf('=') + 1)
-      .trim()
-      .replace(/^["']|["']$/g, '')
-    if (line.includes('=') && value) return value
-  }
-  fail(`${ENV} no tiene ELEVENLABS_API_KEY=... (o esta vacia).`)
 }
 
 // Un pedido a la API, una sola vez. Los errores dicen el codigo y el detalle
@@ -218,7 +200,7 @@ async function main() {
     if (YES) writeManifest()
     return
   }
-  const key = readKey()
+  const key = readKey(option('env', ''))
   const before = await credits(key)
   console.log(`Creditos: ${before.limit - before.used} de ${before.limit}.`)
   fs.mkdirSync(OUT, { recursive: true })

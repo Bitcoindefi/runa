@@ -46,8 +46,10 @@ y Hiperbórea no tienen: ahí los monstruos están contados.
 
 ## Sumar uno
 
-Una entrada en `ADVENTURERS`, su voz en `NPC_VOICES` (`scripts/tripo-voces-npc.mjs`)
-y, si querés que tenga su cara, otra en `BY_ID`
+Una entrada en `ADVENTURERS`, su voz en la tabla `VOICES`
+(`scripts/tripo-voces-npc.mjs`) y, si querés que tenga su cara, otra en `BY_ID`
 (`scripts/tripo-vecinos.mjs`). Lo que dice al hablarle va en ASCII y se traduce en
-`lib/locales/en.json`; los globos van en los dos idiomas. `test/aventureros.test.js`
-revisa los textos, que se llegue a cada lugar, y juega 16 minutos de pradera.
+`lib/locales/en.json`; los globos van en los dos idiomas. Después hay que grabarlo:
+`node scripts/generar-voces-npc.mjs --yes` ([voces.md](voces.md)); sin sus mp3,
+`test/voces-npc.test.js` falla. `test/aventureros.test.js` revisa los textos, que se
+llegue a cada lugar, y juega 16 minutos de pradera.

@@ -1,7 +1,7 @@
 // La caja de dialogo de los NPC, como en un RPG clasico: retrato a la
 // izquierda, nombre en dorado, el texto que aparece letra por letra al ritmo de
 // la voz, una flecha que titila al terminar. Tocar, clic o Enter adelanta: si
-// todavia escribe, completa el texto y corta la voz; si ya termino, cierra.
+// todavia escribe, completa el texto y la voz sigue; si ya termino, cierra.
 //
 // Todo es perezoso: el manifiesto de voces, el mp3 y el retrato se piden solo
 // cuando se habla con ese NPC. Sin mp3 o con el sonido apagado, el texto se
@@ -10,7 +10,8 @@
 //
 //   const dialogue = createDialogue({ sound: () => settings.sound !== false })
 //   dialogue.show({ id: 'cedric', name: 'sir Cedric, square knight', text })
-//   dialogue.say('dara', text)   // solo la voz, sin abrir la caja
+//   dialogue.say('dara', text)   // solo la voz, sin abrir la caja (text: una linea o varias)
+//   dialogue.hush()              // callarla
 //   dialogue.show({ ..., action: { label: 'Hire', run } })   // un boton en la caja:
 //                     // tocarlo corre run() y no adelanta ni cierra el texto
 //   dialogue.show({ ..., text: [una, otra], choices: ['I accept', 'not now'], cursor,
@@ -231,7 +232,6 @@ export function createDialogue({
   let frame = 0
   let onClose = null
   let onAction = null
-  let lines = []
   let onChoose = null
 
   // El manifiesto se pide una sola vez: al empezar la partida (preload) o, si
@@ -239,7 +239,8 @@ export function createDialogue({
   // proxima vez (un 404 si queda como nulo).
   function loadManifest() {
     if (!manifest) {
-      manifest = fetch(new URL('manifest.json', voicesRoot))
+      // Siempre el de ahora: dice que mp3 hay y su version.
+      manifest = fetch(new URL('manifest.json', voicesRoot), { cache: 'no-cache' })
         .then((res) => (res.ok ? res.json() : null))
         .catch(() => {
           manifest = null
@@ -249,7 +250,10 @@ export function createDialogue({
     return manifest
   }
 
-  function stopVoice() {
+  // Quien esta diciendo sus lineas: al callarlo no sigue con la que falta.
+  let saying = null
+  function hush() {
+    saying = null
     if (!audio) return
     audio.pause()
     audio.src = ''
@@ -306,41 +310,45 @@ export function createDialogue({
     arrow.hidden = !!onChoose
   }
 
-  // El mp3 con el que `id` dice ese texto, en lugar del que este sonando, o null. Lo
-  // que dicen varios (own) va por NPC; lo demas, por el texto solo (lines).
+  // La direccion del mp3 con el que `id` dice ese texto, o null. Lo que dicen varios (own)
+  // va por NPC; lo demas, por el texto solo (lines). La version (v) de esa persona va en la
+  // direccion: un mp3 grabado otra vez no sale del cache del navegador.
   function voiceOf(data, id, text) {
     const own = data && data.own && data.own[id]
     const file = (own && own[text]) || (data && data.lines && data.lines[text])
-    if (!file || !sound()) return null
-    stopVoice()
-    audio = new win.Audio(new URL(file, voicesRoot).href)
-    return audio
+    if (!file) return null
+    const url = new URL(file, voicesRoot)
+    const version = data.v && data.v[file.split('/')[0]]
+    if (version) url.searchParams.set('v', version)
+    return url.href
   }
 
-  // La voz sola, sin abrir la caja: el que se contrata o se va.
-  async function say(id, text) {
-    const voice = voiceOf(await loadManifest(), id, text)
-    if (voice) voice.play().catch(() => {})
-  }
-
-  // La voz del NPC, una linea detras de otra: si existe, el ritmo de las letras sigue
-  // la duracion de la primera. En la primera linea sin voz se calla.
-  async function speak(id, said, index = 0) {
+  // La voz del NPC, una linea detras de otra, en lugar de la que este sonando. En la
+  // primera sin voz se calla. `pace` recibe cuanto dura la primera.
+  async function speak(id, said, pace) {
+    hush()
+    const mine = (saying = {})
     const data = await loadManifest()
-    if (box.hidden || lines !== said || index >= said.length) return
-    const voice = voiceOf(data, id, said[index])
-    if (!voice) return
-    voice.addEventListener('loadedmetadata', () => {
-      if (index || audio !== voice || !isFinite(voice.duration) || voice.duration <= 0) return
-      // Un poco mas rapido que la voz, para que el texto no quede atras.
-      speed = Math.max(12, (said[0].length / voice.duration) * 1.05)
-      started = performance.now() - (shown / speed) * 1000
-    })
-    voice.addEventListener('ended', () => {
-      if (audio === voice) speak(id, said, index + 1)
-    })
-    voice.play().catch(() => {})
+    const next = (index) => {
+      if (saying !== mine || index >= said.length) return
+      const url = voiceOf(data, id, said[index])
+      if (!url || !sound()) return
+      const voice = (audio = new win.Audio(url))
+      voice.addEventListener('loadedmetadata', () => {
+        const known = isFinite(voice.duration) && voice.duration > 0
+        if (!index && pace && audio === voice && known) pace(voice.duration)
+      })
+      voice.addEventListener('ended', () => {
+        if (audio === voice) next(index + 1)
+      })
+      voice.play().catch(() => {})
+    }
+    next(0)
   }
+
+  // La voz sola, sin abrir la caja: el que se contrata o se va, o la charla con la
+  // pantalla de texto a la vista.
+  const say = (id, text) => speak(id, [].concat(text))
 
   // Las respuestas de la charla, o ninguna.
   function setChoices(choices, choose) {
@@ -412,10 +420,10 @@ export function createDialogue({
     choose,
     still
   } = {}) {
-    stopVoice()
+    hush()
     win.cancelAnimationFrame(frame)
-    lines = [].concat(text || []).map(String)
-    if (!lines.length) lines = ['...']
+    const lines = [].concat(text || []).map(String)
+    if (!lines.length) lines.push('...')
     full = lines.join('\n')
     speed = 32
     onClose = close || null
@@ -431,12 +439,16 @@ export function createDialogue({
     if (still) return finish()
     started = performance.now()
     frame = win.requestAnimationFrame(tick)
-    speak(id, lines)
+    speak(id, lines, (seconds) => {
+      // Un poco mas rapido que la voz, para que el texto no quede atras.
+      speed = Math.max(12, (lines[0].length / seconds) * 1.05)
+      started = performance.now() - (shown / speed) * 1000
+    })
   }
 
   function hide() {
     if (box.hidden) return
-    stopVoice()
+    hush()
     win.cancelAnimationFrame(frame)
     box.hidden = true
     setAction(null)
@@ -446,14 +458,12 @@ export function createDialogue({
     if (done) done()
   }
 
-  // Adelantar: completa el texto y corta la voz; si ya estaba completo, cierra. Con
+  // Adelantar: completa el texto y la voz sigue; si ya estaba completo, cierra. Con
   // respuestas para elegir no cierra: falta contestar.
   function advance() {
     if (box.hidden) return false
-    if (shown < full.length) {
-      stopVoice()
-      finish()
-    } else if (!onChoose) hide()
+    if (shown < full.length) finish()
+    else if (!onChoose) hide()
     return true
   }
 
@@ -487,6 +497,7 @@ export function createDialogue({
   return {
     show,
     say,
+    hush,
     hide,
     advance,
     // Pedir el manifiesto antes de la primera charla, para que la voz y el
