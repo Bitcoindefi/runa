@@ -258,12 +258,18 @@ test('party: at the tavern, U offers all of them and asks twice for the money', 
   press(game, 'enter')
   t.is(game.player.ally.id, 'dara')
   t.is(game.player.gold, 100 - party.terms('dara', 1).price)
+  t.absent(game.partyOpen, 'the deal closes the list')
+  t.is(game.partySaid.text, party.adventurer('dara').yes)
+  press(game, 'u')
   t.ok(game.partyModel().rows[0].hired)
 
   press(game, 'x')
   t.ok(game.player.ally, 'the first X only warns')
   press(game, 'x')
   t.is(game.player.ally, null)
+  t.is(game.partySaid.text, party.adventurer('dara').bye)
+  t.is(game.partySaid.n, 2)
+  press(game, 'u')
   press(game, 'escape')
   t.absent(game.partyOpen)
 
@@ -290,7 +296,6 @@ test('party: in the meadow the one beside the hero can be hired, and leaves the 
   press(game, 'enter')
   press(game, 'enter')
   t.is(game.player.ally.id, 'odo')
-  press(game, 'escape')
   field.tick()
   t.absent(band().includes('odo'))
   t.absent((field.snapshot().people || []).some((one) => one.id === 'odo'))
@@ -352,12 +357,12 @@ test('party: the screen fits and is whole in both languages', (t) => {
   game.player.gold = 60
   atTavern(game)
   press(game, 'u')
-  const states = [() => {}, () => press(game, 'enter'), () => press(game, 'enter')]
-  states.push(
-    () => press(game, 'x'),
-    () => press(game, 'x'),
-    () => press(game, 'down')
-  )
+  const hire = () => {
+    press(game, 'enter')
+    press(game, 'u')
+  }
+  const states = [() => {}, () => press(game, 'enter'), hire, () => press(game, 'x')]
+  states.push(() => press(game, 'down'))
   for (const [width, height] of [
     [100, 30],
     [80, 24]
