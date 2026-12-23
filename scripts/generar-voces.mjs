@@ -13,7 +13,8 @@
 //   node scripts/generar-voces.mjs --yes --fx --crudas <carpeta>  efecto a lo que hay
 //
 // La clave se lee de ~/.config/elevenlabs/.env (ELEVENLABS_API_KEY=...) o de
-// --env <archivo>. No se imprime nunca.
+// --env <archivo>. No se imprime nunca. No es la del .env del proyecto: las voces de
+// assets/voces/voces.json son de esa cuenta, y en la otra no existen.
 //
 // Escribe:
 //   assets/voces/voces.json                  el id de voz de cada monstruo

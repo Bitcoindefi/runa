@@ -1,6 +1,6 @@
 {
   "cedric": {
-    "voice_id": "gqiWlxML5RvymIpWCMHt",
+    "voice_id": "PENEb5DkSFDbpKken8Ez",
     "name": "Sir Cedric",
     "description": "A middle aged knight, strong and confident baritone, slightly gruff, British accent, speaks with urgency and courage."
   },
@@ -10,47 +10,47 @@
     "description": "An older man in his sixties, a wise medieval king. Deep, regal, warm and calm voice with a gentle British accent, slow and dignified."
   },
   "elian": {
-    "voice_id": "L3o44RFZyHjlzeHsnNqy",
+    "voice_id": "vTMJwOEkiECxn26D9mYT",
     "name": "Elian",
     "description": "An adult man, royal herald, clear projecting tenor voice, cheerful and formal, British accent."
   },
   "brom": {
-    "voice_id": "Q8NtZPp5PqAAFMRUGfaw",
+    "voice_id": "n1UR7fEfKFCSqx82Eaoy",
     "name": "Brom",
     "description": "A burly adult blacksmith, deep rough bass voice, friendly and blunt, northern English accent."
   },
   "iris": {
-    "voice_id": "hp0EoBCDgh3lX0jxg9o9",
+    "voice_id": "Dmi6tpxPz9RkS52kSq23",
     "name": "Iris",
     "description": "An adult woman alchemist, soft curious mezzo voice, thoughtful and a little mysterious, British accent."
   },
   "vera": {
-    "voice_id": "G2zOIJahIEUvhMxkoLcG",
+    "voice_id": "gQWH81G7H3LROJ40z3Jr",
     "name": "Vera",
     "description": "An adult woman armorer in her forties, firm and practical alto voice, confident, Scottish accent."
   },
   "alma": {
-    "voice_id": "1vyTjL2xoolL602maznX",
+    "voice_id": "j4qnzb0xg9cKpKfaVcgO",
     "name": "Sister Alma",
     "description": "An older woman priestess, serene gentle and kind voice, slow and soothing, British accent."
   },
   "roan": {
-    "voice_id": "X7fQtwnlgI4PF1cyKGBP",
+    "voice_id": "Bdwxz5ZraiYgRcOG9MlD",
     "name": "Roan",
     "description": "An adult male town guard, stern steady voice, disciplined and direct, English accent."
   },
   "bruno": {
-    "voice_id": "7aS26IUpsJD9lacHJQyt",
+    "voice_id": "4D6IgJs99ar1sViUd4Wi",
     "name": "Bruno",
     "description": "A jolly adult innkeeper, warm hearty baritone with a laugh in it, welcoming, English accent."
   },
   "nox-alchemist": {
-    "voice_id": "YPqvI7gTrTQYwI40zvER",
+    "voice_id": "4Fc2Qu8hgwkHp2KVseM6",
     "name": "Mirael",
     "description": "An adult female elf alchemist, airy whispering mezzo voice, calm and otherworldly, elegant accent."
   },
   "nox-armorer": {
-    "voice_id": "vLdtjpiEkcAOebkqw3GW",
+    "voice_id": "uHvGi5FktRyV0CMavaVd",
     "name": "Zynrae",
     "description": "An adult female dark elf armor master, sharp proud alto voice, precise and cool, elegant accent."
   },
@@ -60,12 +60,12 @@
     "description": "An adult male dark elf weaponsmith, low cold smooth voice, quiet intensity, elegant accent."
   },
   "nox-priestess": {
-    "voice_id": "BZogVBzlxZm99T7r3ZgL",
+    "voice_id": "oNIptdIbnl5xcO8LgnKM",
     "name": "Ilyra",
     "description": "An adult female elf moon priestess, soft ethereal and serene voice, slow and melodic, elegant accent."
   },
   "nox-mycologist": {
-    "voice_id": "sVzNMppAjqWe0ULCwdB3",
+    "voice_id": "dSGhfH0N0AG1XHkZEmOo",
     "name": "Sael",
     "description": "An adult male elf gardener, gentle warm low voice, patient and kind, elegant accent."
   },
@@ -75,8 +75,83 @@
     "description": "An adult male elf merchant, sly silky voice, hushed and conspiratorial, elegant accent."
   },
   "nox-sentinel": {
-    "voice_id": "BCffH6KtBUQN457dZFco",
+    "voice_id": "UOQ1cH8tKyzJSd7xOZxy",
     "name": "Veyra",
     "description": "An adult female dark elf sentinel, firm watchful low voice, solemn and proud, elegant accent."
+  },
+  "nora": {
+    "voice_id": "ySfPkD1UmfO9JwAKrVDt",
+    "name": "Nora",
+    "description": "A woman in her thirties, a seasoned traveller. Earthy, relaxed mezzo voice, a little tired and amused, friendly. Light Irish accent."
+  },
+  "lina": {
+    "voice_id": "Sa4kJH0Ntpx6H0bBLFTX",
+    "name": "Lina",
+    "description": "A woman in her late fifties, a village neighbour. Warm, wry, slightly raspy alto voice, unhurried, with dry humour. Rural English accent."
+  },
+  "teo": {
+    "voice_id": "xBz3C5tvGrHlLmzdzSgB",
+    "name": "Teo",
+    "description": "A man in his forties, a royal gardener. Soft-spoken, mild baritone, tender and protective of his roses, patient. West Country English accent."
+  },
+  "mara": {
+    "voice_id": "91usCE4hUkLgIfo0Ov7T",
+    "name": "Mara",
+    "description": "A woman in her forties, a town baker. Bright, brisk, teasing mezzo voice, lively and practical, with a smile in it. London accent."
+  },
+  "gael": {
+    "voice_id": "AyVAbzPaFhhbpKfzBf5O",
+    "name": "Gael",
+    "description": "A man in his thirties, a map maker. Light, precise tenor voice, absent-minded and curious, slightly bookish. Southern English accent."
+  },
+  "ines": {
+    "voice_id": "Oxa6YVRmOPlpqi9TbQZr",
+    "name": "Ines",
+    "description": "A woman in her forties, a herbalist. Low, velvety, very calm voice, slow and reassuring. Very light Spanish accent."
+  },
+  "tadeo": {
+    "voice_id": "mEGruYirHdysNQHUnmpN",
+    "name": "Tadeo",
+    "description": "A man in his sixties, a town lamplighter. Gentle, husky, tender voice, quiet and fond, a little shy. Welsh accent."
+  },
+  "olmo": {
+    "voice_id": "uRTjuLxg31QfFtjhMC1d",
+    "name": "Olmo",
+    "description": "A man in his seventies, a council scribe. Thin, dry, papery tenor voice, pedantic and precise, dead serious. Formal British accent."
+  },
+  "sira": {
+    "voice_id": "2zJotJ2tHHZ5kjCePOzm",
+    "name": "Sira",
+    "description": "An adult woman in her mid twenties, a blacksmith apprentice. Energetic, eager, proud mezzo voice, quick and bright. Northern English accent."
+  },
+  "hermitana": {
+    "voice_id": "SfWowStJ59uQI6F3z3fb",
+    "name": "Ilse",
+    "description": "A woman in her seventies, a hermit of the frozen north. Weathered, low, gravelly voice, sparse and wise, slow. Light Scandinavian accent."
+  },
+  "peregrino": {
+    "voice_id": "ZOA3yaCfNJnPUePVn4fV",
+    "name": "Oren",
+    "description": "A man in his fifties, a pilgrim who has walked for years. Rough but soft baritone voice, contemplative and kind. Soft Scottish accent."
+  },
+  "pescadora": {
+    "voice_id": "fxcOpejOFVhsZepZIo0r",
+    "name": "Saga",
+    "description": "A woman in her thirties, an ice fisher. Clear, low mezzo voice, calm and laconic, steady. Light Scandinavian accent."
+  },
+  "nabu": {
+    "voice_id": "QWhTqJ6f6VnMIEA5Njph",
+    "name": "Nabu",
+    "description": "A man in his fifties, a scribe of clay bricks in ancient Babylon. Resonant, patient, solemn bass baritone voice with quiet wit. Light Middle Eastern accent."
+  },
+  "enhedu": {
+    "voice_id": "W6KIscykXfFvdEuBSCsN",
+    "name": "Enhedu",
+    "description": "A woman in her forties, an interpreter in the tower of Babel. Clear, musical, commanding contralto voice, serene. Light Middle Eastern accent."
+  },
+  "tabni": {
+    "voice_id": "JTOoH8HSyERjkelKv3op",
+    "name": "Tabni",
+    "description": "A woman in her forties, a bronze smith. Strong, hearty, gritty contralto voice, blunt and warm. Light Middle Eastern accent."
   }
 }

@@ -25,8 +25,7 @@ se conversa: elegís qué contestar, y una misión empieza solo cuando decís qu
 3. Si no queda ninguna, dice su línea de siempre (`line`, en `lib/map.js` o
    `lib/field.js`).
 
-`own: true` es justamente esa línea de siempre: es su presentación y ya tiene voz
-grabada.
+`own: true` es justamente esa línea de siempre: es su presentación.
 
 Las condiciones están todas en `CONDITIONS`, con un comentario cada una. Para sumar
 una hace falta el dato en `talkState()` y la regla en `CONDITIONS`.
@@ -102,8 +101,9 @@ cura.
 - **La charla en la página:** `live().talk` es `Runa.talkModel()` y `syncTalk` lo pone
   en la caja, con las respuestas como botones. La página no decide nada: cada botón
   manda su número al juego. Si el texto todavía se escribe, `Enter` antes lo completa.
-- **Voz:** solo las líneas que ya estaban grabadas. Las nuevas van en silencio
-  hasta que se graben.
+- **Voz:** en inglés, todo lo que dicen tiene su audio (`docs/voces.md`). Al agregar o
+  cambiar una frase hay que grabarla: `node scripts/generar-voces-npc.mjs --yes`. En
+  castellano se lee, sin voz.
 - El recorrido 3D sin partida sigue con la línea de siempre: ahí no hay partida que
   mirar.
 

@@ -7,8 +7,8 @@
 //   node scripts/generar-musica.mjs --yes           genera lo que falta
 //   node scripts/generar-musica.mjs --yes --only boss,meadow
 //
-// La clave se lee de ~/.config/elevenlabs/.env (ELEVENLABS_API_KEY=...) o de
-// --env <archivo>. No se imprime nunca.
+// La clave sale del .env del proyecto o de --env <archivo>
+// (scripts/elevenlabs-clave.mjs). No se imprime nunca.
 //
 // Escribe assets/musica/<mapa>.mp3 (mono, 48 kbps, con fundido corto al
 // principio y al final para esconder la costura del bucle) y
@@ -19,6 +19,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { readKey } from './elevenlabs-clave.mjs'
 import { TRACKS } from './tripo-musica-pistas.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -35,7 +36,6 @@ const YES = flag('yes')
 const ONLY = option('only', null)
 const SECONDS = Number(option('seconds', 60))
 const FORMAT = option('format', 'mp3_44100_64')
-const ENV = option('env', path.join(os.homedir(), '.config', 'elevenlabs', '.env'))
 const FFMPEG = option(
   'ffmpeg',
   path.join(
@@ -50,13 +50,6 @@ const LOOP =
   'Instrumental only, no vocals. Seamless loopable background music for a fantasy RPG, ' +
   'no intro and no ending, consistent tempo and key from start to finish, ' +
   'original composition, no references to existing songs or artists.'
-
-function readKey() {
-  const text = fs.readFileSync(ENV, 'utf8')
-  const match = /ELEVENLABS_API_KEY\s*=\s*"?([^\s"]+)/.exec(text)
-  if (!match) throw new Error(`No hay ELEVENLABS_API_KEY en ${ENV}`)
-  return match[1]
-}
 
 async function credits(key) {
   const res = await fetch(`${API}/v1/user/subscription`, { headers: { 'xi-api-key': key } })
@@ -118,7 +111,7 @@ async function main() {
   const todo = TRACKS.filter(
     (t) => (!wanted || wanted.includes(t.id)) && !fs.existsSync(path.join(OUT, `${t.id}.mp3`))
   )
-  const key = readKey()
+  const key = readKey(option('env', ''))
   const before = await credits(key)
   console.log(`Creditos: ${before.left} libres de ${before.limit}`)
   console.log(`Faltan ${todo.length} pistas: ${todo.map((t) => t.id).join(', ') || 'ninguna'}`)
