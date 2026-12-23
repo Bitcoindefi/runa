@@ -309,6 +309,8 @@ Cada pulsación de `F`, `Espacio` o una dirección contra el enemigo resuelve el
 
 `U` abre el grupo. Al lado del posadero de la taberna, o cara a cara en la pradera, contratás a un aventurero por diez peleas: camina con vos por todos los mapas y pelea a tu lado. Va uno por vez y cobra por adelantado ([docs/grupo.md](docs/grupo.md)).
 
+La gente habla según cómo va tu partida: si te conoce, si estás herido, qué capítulo de la historia seguís, qué llevás puesto y si el Coloso ya cayó ([docs/dialogos.md](docs/dialogos.md)).
+
 El archivo `script.txt` se vuelve a leer durante el combate:
 
 ```text

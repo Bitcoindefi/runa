@@ -246,6 +246,8 @@ en ingles en la caja de dialogo (`scripts/tripo-dialogo.js`). Los datos estan en
   Eira salen de `lib/`, traducidas con la misma cuenta que la pagina. Las de la ciudad
   estan escritas a mano. `test/voces-npc.test.js` revisa que todas sean las que muestra el
   juego.
+- Las lineas que dependen de la partida (`lib/dialogos.js`, ver `docs/dialogos.md`) no
+  tienen audio todavia: se leen en la caja y van en silencio.
 
 ```sh
 node scripts/generar-voces-npc.mjs         # cuenta letras, no gasta
