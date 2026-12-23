@@ -89,6 +89,10 @@ const MODULES = {
   // pruebas lo carguen en Bare), los moldes de su ropa y su pelo, y los modelos
   // animados en la escena.
   'ropa.js': path.join(__dirname, 'tripo-ropa.js'),
+  // Los clips de pelea: cual va con cada arma y como se mezclan (.mjs para que las
+  // pruebas lo carguen en Bare), y lo que los arma con three.js.
+  'golpes.js': path.join(__dirname, 'tripo-golpes.mjs'),
+  'golpes-player.js': path.join(__dirname, 'tripo-golpes-player.js'),
   'vecinos.js': path.join(__dirname, 'tripo-vecinos.mjs'),
   'gente.js': path.join(__dirname, 'tripo-gente.js'),
   // El armario y como se ven los cosmeticos (tinte, aura, piezas de Blender).
@@ -261,6 +265,11 @@ const CC0_FILE = /^[a-z0-9-]+\/(?:[\w-]+(?:\.gltf)?\.glb|Textures\/[\w-]+\.png)$
 const COSMETICOS = path.join(root, 'assets/cosmeticos')
 const COSMETICOS_PREFIX = '/assets/cosmeticos/'
 const COSMETICOS_FILE = /^[a-z0-9_]+\.glb$/
+// Los movimientos hechos en Blender (scripts/blender/), sin malla: un GLB por juego
+// de clips, que la pagina suma a los del heroe.
+const ANIMACIONES = path.join(root, 'assets/animaciones')
+const ANIMACIONES_PREFIX = '/assets/animaciones/'
+const ANIMACIONES_FILE = /^[a-z0-9-]+\.glb$/
 // Static props made with Spellcast3D and brought in by
 // scripts/spellcast3d/import.js: <pack>/<model>.glb (docs/tools/spellcast3d-guide.md).
 const SPELLCAST3D = path.join(root, 'assets/spellcast3d')
@@ -766,6 +775,12 @@ function serve() {
       if (COSMETICOS_FILE.test(pieza)) {
         return send(res, path.join(COSMETICOS, pieza), 'model/gltf-binary')
       }
+      const clips = urlPath.startsWith(ANIMACIONES_PREFIX)
+        ? urlPath.slice(ANIMACIONES_PREFIX.length)
+        : ''
+      if (ANIMACIONES_FILE.test(clips)) {
+        return send(res, path.join(ANIMACIONES, clips), 'model/gltf-binary')
+      }
       const cast = urlPath.startsWith(SPELLCAST3D_PREFIX)
         ? urlPath.slice(SPELLCAST3D_PREFIX.length)
         : ''
@@ -843,6 +858,8 @@ module.exports = {
   SPELLCAST3D_FILE,
   COSMETICOS,
   COSMETICOS_FILE,
+  ANIMACIONES,
+  ANIMACIONES_FILE,
   listModels,
   worldMap
 }

@@ -3146,3 +3146,4 @@ test('NOX tiene salida real a la pradera y la pradera devuelve a su puerta sur',
 })
 require('./spellcast3d.test.js')
 require('./aventureros.test.js')
+require('./golpes.test.js')

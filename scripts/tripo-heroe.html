@@ -1726,6 +1726,8 @@
       // peleas en el combate 3D de la pradera (chapterZeroPlaces).
       import { buildHyperborea, buildBabel, chapterZeroPlaces, atlasPicture } from './hiperborea.js'
       import { hangHands } from './gente.js'
+      import { arcOf, styleOf } from './golpes.js'
+      import { createFights } from './golpes-player.js'
       import { buildTitle } from './titulo.js'
       import { createEffects } from './efectos.js'
       import { createMeadow, ChargeBar } from './pradera.js'
@@ -1896,7 +1898,7 @@
         sound: () => settings.sound !== false,
         vibrate: () => settings.vibrate !== false
       })
-      const cue = (kind, share) => sound.cue(kind, share)
+      const cue = (kind, share, about) => sound.cue(kind, share, about)
       // Lo que dicen los monstruos en la pelea (voces-player.js): un globo sobre
       // el que habla y, si estan los mp3 de ElevenLabs, su voz. ?voces=N fija la
       // semilla de que dice cada uno.
@@ -2074,7 +2076,9 @@
           lookFrame(null)
           return true
         },
-        swing: () => swingSword(),
+        swing: (wait) => swingSword(wait),
+        // Los clips de pelea del heroe (golpes.js Fighter), o null si no llegaron.
+        fighter: () => heroFighter,
         // Para las capturas: lleva al heroe (solo la figura) a la celda (x, y) del
         // mapa 3D y pone la camara a `dist` metros, a `height` de alto y girada
         // `azimuth` grados desde el sur. La camara lo sigue ahi hasta que se mueva.
@@ -2771,6 +2775,37 @@
           clips: gltf.animations
         }))
       }
+      // Los clips de pelea (golpes.js), del heroe, el rival y los aventureros. Se
+      // bajan al salir del pueblo: ahi nadie pelea.
+      const fights = createFights({ load: (url) => retry(() => loader.loadAsync(url)) })
+      let heroFighter = null
+      // Si el heroe tiene a quien pegarle: el monstruo de la pelea, el rival del
+      // duelo o el Coloso a menos de 14 m.
+      function facingFoe() {
+        if (!world || !live || screen !== 'play') return false
+        if (world.map === 'coliseum') return !!live.arena
+        if (world.map !== 'boss') return !!meadow && meadow.armed() !== undefined
+        const rig = fight.rig
+        if (!rig || !live.boss || live.boss.defeated) return false
+        const { x, z } = rig.turn.position
+        return Math.hypot(x - hero.root.position.x, z - hero.root.position.z) < 14
+      }
+      // La guardia y los golpes del heroe, antes de mezclar sus clips. `real` es el
+      // reloj del dano (golpes.js Fighter.update).
+      function stance(dt, real) {
+        if (world && world.map !== 'city') fights.load()
+        sound.equip(worn.left_hand || null)
+        if (!heroFighter) {
+          heroFighter = fights.fighter({
+            object: avatarBody,
+            mixer,
+            socket: avatarHands.left_hand
+          })
+          if (!heroFighter) return
+        }
+        heroFighter.guard(facingFoe() ? styleOf(worn.left_hand) : null)
+        heroFighter.update(dt, gaitClip !== 'Idle', real)
+      }
       // Los cosmeticos (armario.js): el tinte, el aura y las piezas de Blender de
       // assets/cosmeticos/, que se bajan recien cuando alguien las lleva.
       const looks = createLooks({
@@ -3169,6 +3204,7 @@
         scene.remove(world.built.group)
         world.built.dispose()
         warming = null
+        if (heroFighter) heroFighter.reset()
         // Las etiquetas del mapa que se fue salen de la lista de sizeLabels.
         world.built.group.traverse((object) => labels.delete(object))
         world = null
@@ -3389,6 +3425,7 @@
                     models.has((SKINS[id] && SKINS[id].file) || id + '.glb')
                       ? handPiece(id, slot, NPC_SET)
                       : Promise.resolve(null),
+                  fights,
                   budget: touchPad ? 'phone' : 'desktop'
                 }
               : {})
@@ -4430,6 +4467,8 @@
         hurt: 0,
         swing: 0,
         shake: 0,
+        // Cuando empezo el ultimo tajo contra el Coloso (strikeFx).
+        swungAt: -Infinity,
         bits: [],
         // Lo que ya dijo el Coloso en esta pelea (bossTalk).
         talk: null
@@ -4851,10 +4890,33 @@
         })
       }
 
-      // El tajo del heroe: un arco dorado delante de el, que barre y se apaga.
-      function swingSword() {
+      // El arma que corta el aire dentro de `delay` segundos. Los que faltan sonar se
+      // callan si el duelo termina antes (hushWhiffs).
+      const whiffs = new Set()
+      function whiffIn(delay, about) {
+        if (delay <= 0) return cue('whiff', 0, about)
+        const timer = setTimeout(() => {
+          whiffs.delete(timer)
+          cue('whiff', 0, about)
+        }, delay * 1000)
+        whiffs.add(timer)
+      }
+      function hushWhiffs() {
+        for (const timer of whiffs) clearTimeout(timer)
+        whiffs.clear()
+      }
+
+      // El golpe del heroe, que da dentro de `wait` segundos: el clip de su arma y un
+      // arco dorado delante de el, que barre y se apaga.
+      function swingSword(wait = 0.1) {
+        const style = styleOf(worn.left_hand)
+        if (heroFighter) heroFighter.strike(style, { in: wait })
         fight.swing = 1
-        cue('whiff')
+        const delay = Math.max(0, wait - 0.1)
+        whiffIn(delay, { weapon: worn.left_hand || null })
+        // El arco del clip; sin los clips, el de siempre, acostado.
+        const arc = heroFighter ? arcOf(style, heroFighter.blows) : { side: -1, tilt: 0 }
+        if (!arc) return
         const material = new THREE.MeshBasicMaterial({
           color: 0xffe08a,
           transparent: true,
@@ -4873,13 +4935,17 @@
           material
         )
         mesh.position.set(0, 1.0, 0.2)
+        // Inclinado sobre la linea al frente, y despues barre.
+        mesh.rotation.order = 'ZYX'
+        mesh.rotation.z = -arc.tilt
         hero.root.add(mesh)
         fight.bits.push({
           object: mesh,
           parent: hero.root,
-          life: 0,
+          life: -delay,
           span: 0.24,
           kind: 'slash',
+          side: arc.side,
           dispose: () => {
             mesh.geometry.dispose()
             material.dispose()
@@ -5002,7 +5068,11 @@
         const anim = bossAnimOf()
         if (anim) bossAnimDrive(anim, boss, struck)
         if (struck && chest) {
-          cue(boss.hp <= 0 ? 'kill' : 'hit', (fight.bossHp - boss.hp) / (boss.maxhp || 1))
+          cue('hit', (fight.bossHp - boss.hp) / (boss.maxhp || 1), {
+            weapon: worn.left_hand || null,
+            on: 'colossus'
+          })
+          if (boss.hp <= 0) cue('kill')
           fight.hit = 1
           fight.shake = Math.max(fight.shake, 0.35)
           floater('-' + (fight.bossHp - boss.hp), '#ffd27a', chest.clone().setY(rig.height + 0.8))
@@ -5052,10 +5122,11 @@
         fight.swing = Math.max(0, fight.swing - dt / 0.3)
 
         // El tajo: el heroe embiste y la espada baja en arco.
+        // Con los clips de pelea (stance) la espada la mueve el brazo.
         const s = fight.swing > 0 ? Math.sin((1 - fight.swing) * Math.PI) : 0
-        avatar.position.z = s * 0.4
+        avatar.position.z = s * (heroFighter ? 0.2 : 0.4)
         const holder = avatarHands.left_hand
-        if (holder.userData.base) {
+        if (holder.userData.base && !heroFighter) {
           holder.quaternion
             .copy(holder.userData.base)
             .multiply(swingTurn.setFromAxisAngle(swingAxis, -s * 1.5))
@@ -5129,6 +5200,9 @@
           const bit = fight.bits[i]
           bit.life += dt
           const k = bit.life / bit.span
+          // Todavia no empezo (el arco de un golpe que se esta cargando).
+          bit.object.visible = k >= 0
+          if (k < 0) continue
           if (k >= 1) {
             ;(bit.parent || scene).remove(bit.object)
             if (bit.dispose) bit.dispose()
@@ -5147,7 +5221,7 @@
             bit.object.material.opacity = 0.85 * (1 - k)
           } else if (bit.kind === 'slash') {
             bit.object.material.opacity = 0.9 * (1 - k)
-            bit.object.rotation.y = -k * 1.4
+            bit.object.rotation.y = bit.side * (k - 0.5) * 1.4
           }
         }
       }
@@ -5210,18 +5284,37 @@
       }
       // Lo ultimo que se vio del heroe en el duelo, para notar golpes y tajos.
       // predicted: cuando el invitado mostro su tajo al apretar, antes de que el
-      // host lo ordene (solo se ve; el dano lo decide el host).
-      const duelSelf = { id: null, hp: null, swinging: 0, predicted: -Infinity }
+      // host lo ordene (solo se ve; el dano lo decide el host). owed: el host todavia
+      // no lo ordeno; cuando llega, ese golpe ya se vio y el que sigue no.
+      // wound: la carga de este golpe ya se vio, y con ella el tajo entero.
+      const duelSelf = {
+        id: null,
+        hp: null,
+        swinging: 0,
+        winding: 0,
+        wound: false,
+        predicted: -Infinity,
+        owed: false
+      }
       // Lo que tarda un tick del juego (lib/game.js TICK_MS): la recarga del
       // duelo se cuenta en ticks.
       const DUEL_TICK_MS = 1000 / 15
+      // Lo que falta, en segundos, para que caiga un golpe que se esta cargando (L7).
+      const duelWait = (ticks) => Math.max(0.1, ((ticks || 0) * DUEL_TICK_MS) / 1000)
       // Un tajo propio que llega del host hasta este tiempo despues del
       // predicho es el mismo: no se repite.
       const PREDICT_MS = 700
+      function alreadySeen() {
+        const seen = duelSelf.owed && performance.now() - duelSelf.predicted <= PREDICT_MS
+        duelSelf.owed = false
+        return seen
+      }
       // La pausa del golpe del duelo (hit stop): frena las animaciones de los dos.
       const duelStop = new HitStop()
-      function duelImpact(kind, share) {
-        cue(kind, share)
+      function duelImpact(kind, share, weapon) {
+        // El arma del que pega y, encima, la queja o el remate.
+        cue('hit', share, { weapon: weapon || null })
+        if (kind !== 'hit') cue(kind, share)
         duelStop.kick(hitStopMs(share), performance.now() / 1000)
         fight.shake = Math.max(fight.shake, kind === 'hurt' ? 0.5 : 0.3)
       }
@@ -5335,7 +5428,13 @@
           bar: duel ? hpSprite() : null,
           hp: null,
           swinging: 0,
+          winding: 0,
+          wound: false,
           lunge: 0,
+          // Lo que lleva en la mano y su pelea (golpes.js), en el duelo.
+          hand: null,
+          weapon: null,
+          fighter: null,
           placed: false,
           // Las poses que llegan por la red y el ultimo salto ya aplicado.
           track: duel ? null : createTrack(),
@@ -5417,6 +5516,12 @@
             entry.body = object
             entry.rig = object
             entry.holder.add(object)
+            if (spec.rigged && entry.duel) {
+              const hands = { left_hand: new THREE.Group(), right_hand: new THREE.Group() }
+              entry.holder.add(hands.left_hand, hands.right_hand)
+              hangHands(object, entry.holder, hands)
+              entry.hand = hands.left_hand
+            }
             if (spec.rigged) {
               entry.mixer = new THREE.AnimationMixer(object)
               for (const name of CLIPS) {
@@ -5458,6 +5563,46 @@
         entry.clips = {}
         entry.clip = ''
         entry.rig = null
+        entry.hand = entry.weapon = entry.fighter = null
+      }
+
+      // El rival del duelo con su arma en la mano y los clips de pelea: en guardia,
+      // el golpe que carga (cae cuando termina la carga) y el que recibe.
+      function sparPeer(entry, who, moving, dt, real) {
+        if (entry.hand && entry.weapon !== who.weapon) {
+          entry.weapon = who.weapon
+          const { hand } = entry
+          hand.clear()
+          if (who.weapon) {
+            handPiece(who.weapon, 'left_hand', NPC_SET)
+              .then((piece) => {
+                if (piece && entry.hand === hand && entry.weapon === who.weapon) hand.add(piece)
+              })
+              .catch((error) => console.warn('el rival va sin su arma', error))
+          }
+        }
+        if (!entry.fighter) {
+          entry.fighter = fights.fighter({
+            object: entry.rig,
+            mixer: entry.mixer,
+            socket: entry.hand
+          })
+          if (!entry.fighter) return
+        }
+        const style = styleOf(who.weapon)
+        entry.fighter.guard(style)
+        if (who.winding > 0 && !entry.winding) {
+          entry.wound = true
+          const wait = duelWait(who.winding)
+          entry.fighter.strike(style, { in: wait })
+          whiffIn(wait - 0.1, { weapon: who.weapon || null, gain: 0.6 })
+        } else if (who.swinging > entry.swinging) {
+          if (!entry.wound) entry.fighter.strike(style, { in: 0.05 })
+          entry.wound = false
+        }
+        if (entry.hp !== null && who.hp < entry.hp) entry.fighter.hurt()
+        entry.winding = who.winding
+        entry.fighter.update(dt, moving, real)
       }
 
       // Vuelve a la figura liviana: el jugador se alejo y otro ocupa su lugar.
@@ -5574,20 +5719,26 @@
             entry.clip = name
           }
           // La pausa del golpe del duelo frena tambien al rival.
-          entry.mixer.update(dt * duelStop.scale(performance.now() / 1000))
+          const slow = dt * duelStop.scale(performance.now() / 1000)
+          sparPeer(entry, who, moving, slow, dt)
+          entry.mixer.update(slow)
           boundRig(entry)
         }
         entry.bar.set(who.maxHp > 0 ? Math.max(0, who.hp) / who.maxHp : 0)
         if (entry.hp !== null && who.hp < entry.hp) {
           floater('-' + (entry.hp - who.hp), '#ffd27a', pos.clone().setY(3.4))
           sparks(pos.clone().setY(1.2), 0xffb040)
-          duelImpact(who.hp <= 0 ? 'kill' : 'hit', (entry.hp - who.hp) / (who.maxHp || 1))
+          duelImpact(
+            who.hp <= 0 ? 'kill' : 'hit',
+            (entry.hp - who.hp) / (who.maxHp || 1),
+            worn.left_hand
+          )
         }
         entry.hp = who.hp
         if (who.swinging > entry.swinging) entry.lunge = 1
         entry.swinging = who.swinging
         entry.lunge = Math.max(0, entry.lunge - dt / 0.3)
-        entry.holder.position.z = Math.sin(entry.lunge * Math.PI) * 0.4
+        entry.holder.position.z = Math.sin(entry.lunge * Math.PI) * (entry.fighter ? 0.15 : 0.4)
       }
 
       // El look de cada jugador de la sala, por id: el chat lo usa para el color
@@ -5712,9 +5863,11 @@
           duelView.set(0, 0, 0)
           duelAim = null
           duelSelf.hp = null
-          duelSelf.swinging = 0
+          duelSelf.swinging = duelSelf.winding = 0
+          duelSelf.wound = duelSelf.owed = false
           duelSelf.predicted = -Infinity
           duelSelf.rivalWinding = 0
+          hushWhiffs()
           reachFrame(null)
           if (!(world && world.map === 'boss')) hideFightBars()
           return
@@ -5761,17 +5914,26 @@
           floater('-' + (duelSelf.hp - arena.self.hp), '#ff6a5a', at.clone().setY(3.1))
           sparks(at.setY(1.2), 0xff4030)
           hop = performance.now()
-          duelImpact('hurt', (duelSelf.hp - arena.self.hp) / (arena.self.maxHp || 1))
+          duelImpact(
+            'hurt',
+            (duelSelf.hp - arena.self.hp) / (arena.self.maxHp || 1),
+            arena.rival.weapon
+          )
+          if (heroFighter) heroFighter.hurt()
         }
         duelSelf.hp = arena.self.hp
         duelSelf.id = arena.self.id
-        // El tajo que ordeno el host: si el invitado ya lo mostro al apretar, no
-        // se repite.
-        if (
-          arena.self.swinging > duelSelf.swinging &&
-          performance.now() - duelSelf.predicted > PREDICT_MS
-        )
-          swingSword()
+        // El tajo que ordeno el host: empieza con la carga (L7), para que caiga
+        // cuando termina. Si el invitado ya lo mostro al apretar, no se repite.
+        const swung = arena.self.swinging > duelSelf.swinging
+        if (arena.self.winding > 0 && !duelSelf.winding) {
+          duelSelf.wound = true
+          if (!alreadySeen()) swingSword(duelWait(arena.self.winding))
+        } else if (swung) {
+          if (!duelSelf.wound && !alreadySeen()) swingSword()
+          duelSelf.wound = false
+        }
+        duelSelf.winding = arena.self.winding
         duelSelf.swinging = arena.self.swinging
       }
 
@@ -5938,7 +6100,10 @@
         // esqueleto: una copia por monstruo, soltada al irse.
         rig: (file) => (models.has(file) ? loadRig(file) : Promise.resolve(null)),
         has: (file) => models.has(file),
-        dropRig
+        dropRig,
+        // Los clips de pelea: los del heroe y, por cuando dan, los de los aventureros.
+        fights,
+        fighter: () => heroFighter
       })
       const inventory = createInventory({
         tr: (name) => tr(name),
@@ -6043,10 +6208,10 @@
         // La pausa de un golpe en el campo (hit stop) tambien frena al heroe.
         // La del duelo tambien.
         if (mixer && avatar.visible) {
-          const slow = Math.min(
-            meadow ? meadow.timeScale() : 1,
-            duelStop.scale(performance.now() / 1000)
-          )
+          const field = meadow ? meadow.timeScale() : 1
+          const slow = Math.min(field, duelStop.scale(performance.now() / 1000))
+          // El dano del campo espera la pausa; el del duelo no.
+          stance(dt * slow, dt * field)
           mixer.update(dt * slow)
         }
         // El Coloso animado: el del mapa (fightFrame elige sus clips) y el del
@@ -7198,6 +7363,7 @@
       let termCols = 0
       let termRows = 0
       let shownGear = ''
+      let shownArm
       let firstGear = true
       let hudKey = ''
       const logLines = []
@@ -7476,14 +7642,22 @@
 
       function dressFrom(st) {
         const key = JSON.stringify(st.equipped)
-        if (key === shownGear) return
+        // En una pelea del campo, el arma con la que pelea: una estrategia puede
+        // cambiarla ahi (equip) sin tocar lo equipado.
+        const armed = meadow ? meadow.armed() : undefined
+        if (key === shownGear && armed === shownArm) return
+        const news = key !== shownGear && !firstGear
         shownGear = key
+        shownArm = armed
         for (const slot of SLOTS) {
-          const entry = st.equipped[slot]
+          let entry = st.equipped[slot]
+          if (slot === 'left_hand' && armed !== undefined && armed !== (entry ? entry.id : null)) {
+            entry = armed ? { id: armed } : null
+          }
           const id = entry ? entry.id : null
           if (worn[slot] === id && !firstGear) continue
           worn[slot] = id
-          wear(slot, entry, !firstGear)
+          wear(slot, entry, news)
         }
         firstGear = false
       }
@@ -8037,11 +8211,20 @@
         return !!(st && st.combat && meadow && meadow.handlesCombat(st))
       }
 
+      // Lo que se ve de un tajo antes de que pueda empezar otro. La recarga mas corta
+      // dura mas.
+      const SWING_MS = 380
       // El tajo del heroe contra el Coloso: el mismo con F, espacio o el boton.
       function strikeFx(st) {
         if (world && world.map === 'boss' && st && st.boss) {
-          // L6: con el arma recargando el golpe no sale, y el tajo tampoco.
-          if (!st.boss.strike || st.boss.strike.left <= 0) swingSword()
+          // L6: con el arma recargando el golpe no sale, y el tajo tampoco. Fuera de
+          // alcance no hay recarga: con la tecla apretada, un tajo termina antes de
+          // que empiece otro.
+          const now = performance.now()
+          if (now - fight.swungAt < SWING_MS) return
+          if (st.boss.strike && st.boss.strike.left > 0) return
+          fight.swungAt = now
+          swingSword()
         } else predictSwing(st)
       }
 
@@ -8056,7 +8239,8 @@
         const now = performance.now()
         if (now - duelSelf.predicted < Math.max(300, (self.cooldown || 0) * DUEL_TICK_MS)) return
         duelSelf.predicted = now
-        swingSword()
+        duelSelf.owed = true
+        swingSword(duelWait(arena.windup))
       }
 
       const STRIKE_KEYS = new Set(['f', ' ', 'Enter'])
@@ -9640,6 +9824,7 @@
         onAvatar: avatarHead.children.length,
         avatar: avatar.visible,
         gait: gaitClip,
+        fight: heroFighter ? heroFighter.info() : null,
         timeScale: gait ? Number(gait.timeScale.toFixed(2)) : 0,
         velocity: Number(velocity.toFixed(2)),
         term: termShown,
@@ -10597,6 +10782,7 @@
         cols: termCols,
         rows: termRows,
         gait: gaitClip,
+        fight: heroFighter ? heroFighter.info() : null,
         timeScale: gait ? gait.timeScale : 0,
         speed: pace().speed,
         map: world ? world.map : null,

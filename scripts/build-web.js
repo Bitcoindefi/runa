@@ -159,6 +159,11 @@ async function main() {
     write(`assets/cosmeticos/${name}`, fs.readFileSync(path.join(viewer.COSMETICOS, name)))
     lookCount++
   }
+  // Los clips de pelea hechos en Blender: la pagina los baja al salir del pueblo.
+  for (const name of fs.readdirSync(viewer.ANIMACIONES)) {
+    if (!viewer.ANIMACIONES_FILE.test(name)) continue
+    write(`assets/animaciones/${name}`, fs.readFileSync(path.join(viewer.ANIMACIONES, name)))
+  }
   // Static props made with Spellcast3D (scripts/spellcast3d/import.js), if any.
   let castCount = 0
   if (fs.existsSync(viewer.SPELLCAST3D)) {

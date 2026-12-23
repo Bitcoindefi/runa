@@ -233,7 +233,9 @@ function arenaOf(runa) {
     cooldownLeft: f.cooldownLeft,
     swinging: f.swinging,
     // L7: los ticks que le faltan al golpe que esta preparando (0 si ninguno).
-    winding: f.winding || 0
+    winding: f.winding || 0,
+    // El arma que lleva (su id), para verla en la mano y elegir su golpe.
+    weapon: f.weapon || null
   })
   const network = runa.duelNetwork
   const rival = fighter(snap.rival)

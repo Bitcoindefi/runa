@@ -12,6 +12,9 @@
 //  - Si estan los mp3 de ElevenLabs (assets/sfx/, scripts/generar-sfx.mjs),
 //    suenan ellos en vez de la receta: se bajan despues del primer gesto, cada
 //    vez con el tono un poco corrido. Si un mp3 no carga, sigue la receta.
+//  - Cada arma suena distinto al tirar y al pegar, y la piedra y el hueso suenan a
+//    lo suyo: `for` en SFX. Esos mp3 se bajan con el arma en la mano (equip) o la
+//    primera vez que hacen falta; mientras tanto suena el de siempre.
 //  - Un fondo que se repite (el viento) en los mapas al aire libre.
 //
 // Sin three.js ni el juego: .mjs para que las pruebas lo carguen en Bare.
@@ -36,16 +39,22 @@ export const KINDS = [
 // que reemplaza (kind) o 'ambience' si es un fondo que se repite, el pedido y
 // los segundos. En orden de prioridad: si se corta la generacion, los primeros
 // ya estan. scripts/generar-sfx.mjs los pide; docs/voces.md anota lo gastado.
+// `for` es para que arma (las de lib/content.js, 'unarmed' sin ninguna) o contra que
+// material (MATERIALS) va ese mp3. ANY, o no tener `for`, es para lo que no tiene
+// uno propio.
+export const ANY = '*'
 export const SFX = [
   {
     id: 'swing',
     kind: 'whiff',
+    for: [ANY, 'sword'],
     prompt: 'Fast sword swoosh cutting through the air, short clean whoosh, fantasy game',
     seconds: 0.6
   },
   {
     id: 'hit_blade',
     kind: 'hit',
+    for: [ANY, 'sword', 'dagger'],
     prompt:
       'Sword striking a monster, short punchy thud with a light slash, stylized fantasy game impact, not gory',
     seconds: 0.6
@@ -53,6 +62,7 @@ export const SFX = [
   {
     id: 'hit_blunt',
     kind: 'hit',
+    for: [ANY, 'warhammer'],
     prompt: 'Heavy weapon smacking a creature, short dull punch impact, stylized fantasy game',
     seconds: 0.6
   },
@@ -123,12 +133,190 @@ export const SFX = [
     kind: 'coin',
     prompt: 'A few gold coins picked up, short bright jingle',
     seconds: 0.5
+  },
+  // Lo que tira cada arma.
+  {
+    id: 'swing_sword_2',
+    kind: 'whiff',
+    for: ['sword'],
+    prompt: 'Steel sword slash through the air, sharp airy swish with a faint metallic ring, short',
+    seconds: 0.6
+  },
+  {
+    id: 'swing_dagger',
+    kind: 'whiff',
+    for: ['dagger'],
+    prompt:
+      'Loud fast knife swipe through the air, sharp short swish, close microphone, game sound effect',
+    seconds: 0.5
+  },
+  {
+    id: 'swing_spear',
+    kind: 'whiff',
+    for: ['spear'],
+    prompt:
+      'Loud fast spear thrust, deep tight whoosh of a long wooden pole, close microphone, game sound effect',
+    seconds: 0.5
+  },
+  {
+    id: 'swing_hammer',
+    kind: 'whiff',
+    for: ['warhammer'],
+    prompt: 'Huge war hammer swinging down, slow heavy low whoosh of displaced air, no impact',
+    seconds: 0.8
+  },
+  {
+    id: 'swing_fist',
+    kind: 'whiff',
+    for: ['unarmed'],
+    prompt: 'Fast punch through the air, short soft swish of a sleeve, no impact',
+    seconds: 0.5
+  },
+  {
+    id: 'shoot_longbow',
+    kind: 'whiff',
+    for: ['longbow'],
+    prompt:
+      'Bow shot, loud twang of the string and a fast arrow whoosh right away, game sound effect',
+    seconds: 0.6
+  },
+  {
+    id: 'shoot_crossbow',
+    kind: 'whiff',
+    for: ['crossbow'],
+    prompt:
+      'Crossbow shot, loud wooden snap of the string and a fast bolt whoosh right away, game sound effect',
+    seconds: 0.6
+  },
+  {
+    id: 'cast_staff',
+    kind: 'whiff',
+    for: ['staff'],
+    prompt:
+      'Magic staff casting a small arcane bolt, short bright whoosh with a sparkle, fantasy game',
+    seconds: 0.8
+  },
+  // Lo que hace al llegar.
+  {
+    id: 'hit_blade_2',
+    kind: 'hit',
+    for: ['sword', 'dagger'],
+    prompt:
+      'Sword cutting into a leather hide, short crisp slash with a dull thump, stylized, not gory',
+    seconds: 0.6
+  },
+  {
+    id: 'hit_spear',
+    kind: 'hit',
+    for: ['spear'],
+    prompt:
+      'Spear tip stabbing a creature, short sharp puncture with a dull thump, stylized, not gory',
+    seconds: 0.6
+  },
+  {
+    id: 'hit_hammer',
+    kind: 'hit',
+    for: ['warhammer'],
+    prompt:
+      'War hammer crushing impact on a creature, deep heavy thud with a short crunch, big weight',
+    seconds: 0.8
+  },
+  {
+    id: 'hit_fist',
+    kind: 'hit',
+    for: ['unarmed'],
+    prompt: 'Bare fist punch landing on a body, short tight smack, stylized fighting game',
+    seconds: 0.5
+  },
+  {
+    id: 'hit_arrow',
+    kind: 'hit',
+    for: ['longbow', 'crossbow'],
+    prompt:
+      'Arrow hitting a body, loud punchy thunk with a short wooden vibration, game sound effect',
+    seconds: 0.6
+  },
+  {
+    id: 'hit_magic',
+    kind: 'hit',
+    for: ['staff'],
+    prompt:
+      'Magic bolt exploding on impact, loud punchy arcane burst with sparks, game sound effect',
+    seconds: 0.7
+  },
+  {
+    id: 'hit_stone_1',
+    kind: 'hit',
+    for: ['stone'],
+    prompt:
+      'Sword hitting a rock golem, loud hard stone clank with rubble falling, game sound effect',
+    seconds: 0.7
+  },
+  {
+    id: 'hit_stone_2',
+    kind: 'hit',
+    for: ['stone'],
+    prompt: 'Heavy hit breaking rock, loud punchy stone crack with debris, game sound effect',
+    seconds: 0.7
+  },
+  {
+    id: 'hit_bone_1',
+    kind: 'hit',
+    for: ['bone'],
+    prompt: 'Weapon smashing a skeleton, loud dry bone crunch and rattle, game sound effect',
+    seconds: 0.6
+  },
+  {
+    id: 'hit_bone_2',
+    kind: 'hit',
+    for: ['bone'],
+    prompt: 'Hard hit on bones, loud hollow wooden crack with bones clattering, game sound effect',
+    seconds: 0.6
+  },
+  {
+    id: 'block_2',
+    kind: 'block',
+    prompt: 'Weapon parried by a metal shield, short bright ringing clang',
+    seconds: 0.6
+  },
+  {
+    id: 'hurt_2',
+    kind: 'hurt',
+    prompt: 'Young man grunting in pain when hit, one loud short "ugh", game character voice',
+    seconds: 0.6
+  },
+  {
+    id: 'hurt_3',
+    kind: 'hurt',
+    prompt: 'Young man taking a punch, one loud short "oof", game character voice',
+    seconds: 0.6
   }
 ]
 
+// De que esta hecho el que recibe el golpe, por su id: lo demas suena segun el arma.
+export const MATERIALS = {
+  golem: 'stone',
+  colossus: 'stone',
+  centinela_runico: 'stone',
+  skeleton: 'bone',
+  skeleton_knight: 'bone',
+  skeleton_archer: 'bone',
+  skeleton_elite: 'bone',
+  skeleton_king: 'bone'
+}
+
+/**
+ * Para que se busca un mp3, de lo mas propio a lo comun: el material de `on` (el id
+ * del que recibe), el arma y ANY.
+ */
+export function tagsOf({ weapon, on } = {}) {
+  const made = Object.hasOwn(MATERIALS, on || '') ? MATERIALS[on] : null
+  return [made, weapon === undefined ? null : weapon || 'unarmed', ANY].filter(Boolean)
+}
+
 // Lo que cuesta un segundo de efecto con la duracion fija, en creditos, segun la
 // documentacion de ElevenLabs: el tope para estimar. Con eleven_text_to_sound_v3
-// la cuenta cobro menos (105 creditos por los 19,2 s de SFX, en 2026-12).
+// la cuenta cobro menos (105 creditos por los primeros 19,2 s, en 2026-12).
 export const SFX_CREDITS_PER_SECOND = 40
 
 // El volumen de cada mp3 frente a las recetas (los de ElevenLabs llegan mas
@@ -150,14 +338,17 @@ export const PITCH_JITTER = 0.06
 // sube; igual queda bien por debajo de los golpes y de la musica.
 export const AMBIENCE_GAIN = 4
 
-/** Los mp3 de cada sonido segun el manifiesto ({ id: { file, kind } }). */
+/** Los mp3 de cada sonido segun el manifiesto ({ id: { file, kind, for } }). */
 export function samplesByKind(manifest) {
   const out = {}
   const list = (manifest && manifest.sfx) || {}
   for (const [id, entry] of Object.entries(list)) {
     if (!entry || typeof entry.file !== 'string' || !entry.kind) continue
     if (entry.kind !== 'ambience' && !KINDS.includes(entry.kind)) continue
-    ;(out[entry.kind] ||= []).push({ id, file: entry.file })
+    const tags = Array.isArray(entry.for) && entry.for.length ? entry.for : [ANY]
+    // La version (v) va en la direccion: un mp3 rehecho no sale del cache del navegador.
+    const file = entry.file + (entry.v ? '?v=' + entry.v : '')
+    ;(out[entry.kind] ||= []).push({ id, file, tags })
   }
   return out
 }
@@ -295,6 +486,11 @@ export const MIN_GAP = 0.05
 // Algunos piden mas aire: el grunido de cada monstruo que ataca no se encima.
 export const MIN_GAPS = { growl: 0.9, levelup: 0.5, coin: 0.12 }
 
+// Un mp3 que no bajo (se corto la red) se pide de nuevo, con el sonido que lo
+// necesita: los segundos de espera y las veces en total.
+const RETRY = 5
+const TRIES = 4
+
 // El volumen de todos los sonidos juntos.
 const MASTER = 0.55
 
@@ -340,8 +536,10 @@ export function canVibrate(nav) {
  *  - base: donde estan los mp3 de ElevenLabs (assets/sfx/, relativo a la
  *    pagina), o null para usar solo las recetas;
  *  - random(): el azar del tono (las pruebas lo fijan).
- * Devuelve cue(kind, strength) (suena y vibra), play, buzz, unlock(),
- * ambience(id) (el fondo que se repite, o null) y state().
+ * Devuelve cue(kind, strength, about) (suena y vibra), play, buzz, unlock(),
+ * equip(weapon) (baja los de esa arma), ambience(id) (el fondo que se repite, o
+ * null) y state(). `about` es { weapon, on, gain }: con que se pega, a quien (su id)
+ * y cuanto se oye de 0 a 1 (la pelea de otro, de lejos).
  */
 export function createSound({
   win = globalThis.window,
@@ -364,8 +562,11 @@ export function createSound({
   // sus buffers ya decodificados. Lo que no carga queda con su receta.
   let samplesStatus = base ? 'idle' : 'off'
   let byKind = {}
-  const buffers = {}
+  // id del mp3 -> { buffer, tries, again }: buffer es null mientras baja o si fallo, y
+  // `again` desde cuando se puede volver a pedir.
+  const takes = new Map()
   const lastPick = {}
+  let equipped
   let samplesPlayed = 0
   // El fondo: el que se quiere, el que suena y su volumen.
   let ambienceWanted = null
@@ -469,13 +670,14 @@ export function createSound({
       samplesStatus = 'missing'
       return
     }
+    // Siempre el de ahora: dice que mp3 hay y su version.
     win
-      .fetch(new URL('manifest.json', root).href)
+      .fetch(new URL('manifest.json', root).href, { cache: 'no-cache' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         byKind = samplesByKind(data)
         samplesStatus = Object.keys(byKind).length ? 'ready' : 'missing'
-        for (const kind of Object.keys(byKind)) if (kind !== 'ambience') loadKind(kind)
+        for (const tag of [ANY, equipped]) if (tag) loadTag(tag)
         refreshAmbience()
       })
       .catch(() => {
@@ -483,28 +685,52 @@ export function createSound({
       })
   }
 
-  function loadKind(kind) {
-    if (buffers[kind]) return
-    buffers[kind] = []
-    for (const { file } of byKind[kind] || []) {
-      fetchBuffer(file).then((buffer) => {
-        if (buffer) buffers[kind].push(buffer)
-      })
+  function load({ id, file }) {
+    const take = takes.get(id) || { buffer: null, tries: 0, again: 0 }
+    if (take.buffer || take.tries >= TRIES || ctx.currentTime < take.again) return
+    takes.set(id, take)
+    take.tries++
+    take.again = Infinity
+    fetchBuffer(file).then((buffer) => {
+      take.buffer = buffer
+      take.again = ctx.currentTime + RETRY
+    })
+  }
+
+  // Todo lo de un arma, un material o lo comun.
+  function loadTag(tag) {
+    for (const [kind, list] of Object.entries(byKind)) {
+      if (kind === 'ambience') continue
+      for (const entry of list) if (entry.tags.includes(tag)) load(entry)
     }
   }
 
-  // Uno de los mp3 del sonido, sin repetir el anterior si hay mas de uno.
-  function pickBuffer(kind) {
-    const list = buffers[kind]
-    if (!list || !list.length) return null
-    let at = Math.floor(random() * list.length) % list.length
-    if (list.length > 1 && at === lastPick[kind]) at = (at + 1) % list.length
-    lastPick[kind] = at
-    return list[at]
+  /** El arma que lleva el heroe: sus mp3 se bajan antes del primer golpe. */
+  function equip(weapon) {
+    const tag = weapon || 'unarmed'
+    if (tag === equipped) return
+    equipped = tag
+    if (samplesStatus === 'ready') loadTag(tag)
   }
 
-  function playSample(kind, strength, now) {
-    const buffer = pickBuffer(kind)
+  // Uno de los mp3 del sonido, sin repetir el anterior si hay mas de uno: de los
+  // mas propios que ya esten. Los que faltan se piden para la proxima.
+  function pickBuffer(kind, about) {
+    for (const tag of tagsOf(about)) {
+      const own = (byKind[kind] || []).filter((entry) => entry.tags.includes(tag))
+      own.forEach(load)
+      const list = own.filter((entry) => takes.get(entry.id).buffer)
+      if (!list.length) continue
+      let at = Math.floor(random() * list.length) % list.length
+      if (list.length > 1 && list[at].id === lastPick[kind]) at = (at + 1) % list.length
+      lastPick[kind] = list[at].id
+      return takes.get(list[at].id).buffer
+    }
+    return null
+  }
+
+  function playSample(kind, strength, now, about) {
+    const buffer = pickBuffer(kind, about)
     if (!buffer) return false
     const source = ctx.createBufferSource()
     source.buffer = buffer
@@ -512,7 +738,7 @@ export function createSound({
     const gain = ctx.createGain()
     const k = Math.min(1, clamp01(strength) * 4)
     const loud = kind === 'hit' || kind === 'hurt' ? 0.75 + 0.25 * k : 1
-    gain.gain.value = (SAMPLE_GAIN[kind] ?? 0.6) * loud
+    gain.gain.value = (SAMPLE_GAIN[kind] ?? 0.6) * loud * (about.gain ?? 1)
     source.connect(gain)
     gain.connect(master)
     source.start(now)
@@ -586,12 +812,12 @@ export function createSound({
   }
 
   // Una capa: la fuente, su filtro si tiene, y un volumen que sube y se apaga.
-  function voice(layer, now) {
+  function voice(layer, now, level) {
     const start = now + layer.delay
     const end = start + layer.dur
     const gain = ctx.createGain()
     gain.gain.setValueAtTime(0.0001, start)
-    gain.gain.linearRampToValueAtTime(layer.gain, start + layer.attack)
+    gain.gain.linearRampToValueAtTime(layer.gain * level, start + layer.attack)
     gain.gain.exponentialRampToValueAtTime(0.0001, end)
     gain.connect(master)
     let source
@@ -624,22 +850,26 @@ export function createSound({
     source.stop(end + 0.02)
   }
 
-  function play(kind, strength = 0) {
+  function play(kind, strength = 0, about = {}) {
     if (!sound() || !ctx || ctx.state !== 'running') return false
+    const { gain = 1 } = about
+    if (!(gain > 0)) return false
     const now = ctx.currentTime
-    if (now - (last.get(kind) ?? -Infinity) < (MIN_GAPS[kind] ?? MIN_GAP)) return false
+    // La pelea de otro no le tapa el sonido a la del heroe.
+    const slot = gain < 1 ? kind + ':far' : kind
+    if (now - (last.get(slot) ?? -Infinity) < (MIN_GAPS[kind] ?? MIN_GAP)) return false
     const list = layers(kind, strength)
     if (!list.length) return false
-    last.set(kind, now)
+    last.set(slot, now)
     try {
       // El mp3 de ElevenLabs si ya esta; si no (o si falla), la receta.
       let sampled = false
       try {
-        sampled = playSample(kind, strength, now)
+        sampled = playSample(kind, strength, now, about)
       } catch {
         sampled = false
       }
-      if (!sampled) for (const layer of list) voice(layer, now)
+      if (!sampled) for (const layer of list) voice(layer, now, gain)
     } catch {
       return false
     }
@@ -657,9 +887,10 @@ export function createSound({
     }
   }
 
-  function cue(kind, strength = 0) {
-    const heard = play(kind, strength)
-    buzz(kind)
+  function cue(kind, strength = 0, about = {}) {
+    const heard = play(kind, strength, about)
+    // Lo de otro se oye, pero no se siente en la mano.
+    if ((about.gain ?? 1) >= 1) buzz(kind)
     return heard
   }
 
@@ -691,12 +922,12 @@ export function createSound({
       counts: { ...counts },
       samples: {
         status: samplesStatus,
-        loaded: Object.values(buffers).reduce((sum, list) => sum + list.length, 0),
+        loaded: [...takes.values()].filter((take) => take.buffer).length,
         played: samplesPlayed
       },
       ambience: ambienceNow ? ambienceNow.id : null
     }
   }
 
-  return { cue, play, buzz, unlock, state, vibrates, duck, context, ambience }
+  return { cue, play, buzz, unlock, equip, state, vibrates, duck, context, ambience }
 }

@@ -247,7 +247,8 @@ node scripts/generar-sfx.mjs --yes --budget 900   # genera lo que falta, con top
 El script dice los creditos antes y despues, no reintenta un pedido que falla
 (cada intento se cobra) y no vuelve a pedir un mp3 que ya existe. Los cuatro
 pasos se normalizaron despues con ffmpeg a un pico de -4 dB (llegaron entre
--8 y -18 dB); los demas quedaron como salieron.
+-8 y -18 dB), y el 2026-12-22 los demas se recortaron y nivelaron con `--tune`
+(mas abajo). Hace falta ffmpeg en el PATH: sin el no se pide nada.
 
 Generados el 2026-12-08: 14 efectos, 19,2 s en total. La cuenta paso de 7051 a
 6946 creditos: 105 en total (unos 5,5 por segundo; la documentacion dice hasta
@@ -271,10 +272,50 @@ proporcional a sus segundos.
 | `levelup`      | `levelup`    | Fantasy level up chime, bright magical shimmer rising, short and rewarding                             | 1,5      | 8                 |
 | `coin`         | `coin`       | A few gold coins picked up, short bright jingle                                                        | 0,5      | 3                 |
 
+### Un sonido para cada arma
+
+Generados el 2026-12-22: 21 efectos mas. `for` en `SFX` dice para que arma es cada uno,
+o contra que material (`MATERIALS`: el golem, el Coloso y el centinela son de piedra;
+los esqueletos, de hueso). El material le gana al arma.
+
+| id               | Suena      | Para           | Pedido                                                                                               | Segundos |
+| ---------------- | ---------- | -------------- | ---------------------------------------------------------------------------------------------------- | -------- |
+| `swing_sword_2`  | al tirar   | espada         | Steel sword slash through the air, sharp airy swish with a faint metallic ring, short                | 0,6      |
+| `swing_dagger`   | al tirar   | daga           | Loud fast knife swipe through the air, sharp short swish, close microphone, game sound effect        | 0,5      |
+| `swing_spear`    | al tirar   | lanza          | Loud fast spear thrust, deep tight whoosh of a long wooden pole, close microphone, game sound effect | 0,5      |
+| `swing_hammer`   | al tirar   | martillo       | Huge war hammer swinging down, slow heavy low whoosh of displaced air, no impact                     | 0,8      |
+| `swing_fist`     | al tirar   | manos          | Fast punch through the air, short soft swish of a sleeve, no impact                                  | 0,5      |
+| `shoot_longbow`  | al tirar   | arco           | Bow shot, loud twang of the string and a fast arrow whoosh right away, game sound effect             | 0,6      |
+| `shoot_crossbow` | al tirar   | ballesta       | Crossbow shot, loud wooden snap of the string and a fast bolt whoosh right away, game sound effect   | 0,6      |
+| `cast_staff`     | al tirar   | baculo         | Magic staff casting a small arcane bolt, short bright whoosh with a sparkle, fantasy game            | 0,8      |
+| `hit_blade_2`    | al pegar   | espada, daga   | Sword cutting into a leather hide, short crisp slash with a dull thump, stylized, not gory           | 0,6      |
+| `hit_spear`      | al pegar   | lanza          | Spear tip stabbing a creature, short sharp puncture with a dull thump, stylized, not gory            | 0,6      |
+| `hit_hammer`     | al pegar   | martillo       | War hammer crushing impact on a creature, deep heavy thud with a short crunch, big weight            | 0,8      |
+| `hit_fist`       | al pegar   | manos          | Bare fist punch landing on a body, short tight smack, stylized fighting game                         | 0,5      |
+| `hit_arrow`      | al pegar   | arco, ballesta | Arrow hitting a body, loud punchy thunk with a short wooden vibration, game sound effect             | 0,6      |
+| `hit_magic`      | al pegar   | baculo         | Magic bolt exploding on impact, loud punchy arcane burst with sparks, game sound effect              | 0,7      |
+| `hit_stone_1`    | al pegar   | piedra         | Sword hitting a rock golem, loud hard stone clank with rubble falling, game sound effect             | 0,7      |
+| `hit_stone_2`    | al pegar   | piedra         | Heavy hit breaking rock, loud punchy stone crack with debris, game sound effect                      | 0,7      |
+| `hit_bone_1`     | al pegar   | hueso          | Weapon smashing a skeleton, loud dry bone crunch and rattle, game sound effect                       | 0,6      |
+| `hit_bone_2`     | al pegar   | hueso          | Hard hit on bones, loud hollow wooden crack with bones clattering, game sound effect                 | 0,6      |
+| `block_2`        | al parar   | cualquiera     | Weapon parried by a metal shield, short bright ringing clang                                         | 0,6      |
+| `hurt_2`         | al recibir | cualquiera     | Young man grunting in pain when hit, one loud short "ugh", game character voice                      | 0,6      |
+| `hurt_3`         | al recibir | cualquiera     | Young man taking a punch, one loud short "oof", game character voice                                 | 0,6      |
+
+La primera tanda (21 pedidos) no desconto nada de la cuenta. Doce llegaron casi mudos o
+muy cortos: se pidieron tres tomas de cada uno con otro pedido y quedo la mejor. Esas 36
+costaron 71 creditos (de 6946 a 6875).
+
+El script recorta y nivela cada mp3 con ffmpeg (`tune`): saca el silencio de adelante,
+que haria sonar el golpe tarde, y empareja el volumen. `--tune swing,hurt` lo repite con
+los que ya estan; se paso tambien por los de la primera tanda, que traian hasta 0,2 s de
+silencio.
+
 En la pagina (`sonido.js`):
 
-- El manifiesto y los mp3 cortos se bajan despues del primer toque o tecla (unos
-  10 KB cada uno); el viento, recien en el primer mapa al aire libre
+- El manifiesto y los mp3 comunes se bajan despues del primer toque o tecla (unos
+  10 KB cada uno); los de un arma, cuando el heroe la lleva (`equip`), y los de piedra
+  y hueso, con el primer golpe contra uno. El viento, recien en el primer mapa al aire libre
   (`ambienceFor`: todo menos el titulo, las criptas y el castillo).
 - Cada sonido toca su mp3 si ya cargo; si no esta, no cargo o no decodifica,
   suena la receta sintetizada de siempre. Con Opciones > Sonido apagado no suena
@@ -285,6 +326,8 @@ En la pagina (`sonido.js`):
 - Los pasos siguen lo caminado (`createStepper`): uno por zancada, y la zancada
   crece con la velocidad (unos 2 pasos por segundo al caminar, 3,5 al correr).
   Tierra en la pradera y los campamentos, piedra en el resto.
+- `cue(kind, fuerza, { weapon, on, gain })`: con que se pega, a quien y cuanto se
+  oye. Con `gain` menor que 1 (la pelea de un aventurero, el tajo del rival) no vibra.
 - La guardia que para un golpe suena a escudo (`block`); el monstruo que ataca
   grune (`growl`, uno cada 0,9 s como mucho); subir de nivel y juntar oro tienen
   su sonido.

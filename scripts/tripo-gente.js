@@ -27,6 +27,7 @@ import {
   wanderSpots,
   yawTo
 } from './vecinos.js'
+import { CRAFTS, STYLES, landsOf } from './golpes.js'
 import { BODY, paint, sew } from './ropa.js'
 
 const RIG = 'heroe-anim.glb'
@@ -204,7 +205,8 @@ class StillGroup extends THREE.Group {
  * (Vector3 del centro de su celda), tag (el cartel del nombre), sprite, body,
  * rig }. `walkable(x, y)` dice que celdas se pisan. `extras` trae de la pagina
  * rig(file) (el GLB con esqueleto, clonado), prop(id) (el GLB de un arma o
- * escudo ya parado y medido, o null) y budget ('phone' o 'desktop').
+ * escudo ya parado y medido, o null), budget ('phone' o 'desktop') y fights (los
+ * clips de pelea, golpes-player.js; sin ellos los aventureros pelean con poses).
  * Devuelve { update(time, hero, folk), greet(id), info(), dispose() }. `folk` es
  * un Map de id a donde anda ese vecino en la partida (tripo-mundo.js), o null en
  * el recorrido sin partida: ahi cada uno pasea alrededor de su celda.
@@ -371,6 +373,8 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
       // El brazo del arma y el soporte de la mano, para la pelea.
       arm: object.getObjectByName('LeftArm'),
       craft: npc.kind === 'adventurer' ? npc.craft || 'sword' : null,
+      // La pelea con los clips de Blender (golpes.js), cuando llegan.
+      fighter: null,
       blow: null,
       pose: null,
       spine: object.getObjectByName('Spine01') || object.getObjectByName('Spine'),
@@ -400,13 +404,33 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     }
   }
 
+  // Lo que va parado, en la pelea con clips: pasa del piso a la mano, con el agarre
+  // del arma, tanto como los clips lleven el cuerpo (`share`).
+  const grasp = new THREE.Quaternion()
+  const hilt = new THREE.Quaternion()
+  const tilt = new THREE.Vector3(1, 0, 0)
+  function carry(rig, share) {
+    if (!rig.stands.length) return
+    rig.root.worldToLocal(rig.palm.getWorldPosition(at))
+    rig.root.getWorldQuaternion(grasp).invert()
+    grasp.multiply(rig.palm.getWorldQuaternion(hilt))
+    grasp.multiply(hilt.setFromAxisAngle(tilt, STYLES[CRAFTS[rig.craft]].grip))
+    for (const holder of rig.stands) {
+      if (holder.userData.rest === undefined) holder.userData.rest = holder.position.y
+      const { rest } = holder.userData
+      holder.position.set(at.x, rest + (at.y - rest) * share, at.z)
+      holder.quaternion.identity().slerp(grasp, share)
+    }
+  }
+
   // Quieto en su pose (fuera del presupuesto): three.js deja de rehacer en cada
   // cuadro las matrices de sus huesos y de lo que lleva, que siguen valiendo.
   function settle(rig, still) {
     rig.root.still = false
     if (still) {
       // Con la pose en que quedo: el que pelea lejos tambien lleva el arma en la mano.
-      holdUp(rig, rig.pose, rig.pose ? rig.blow.on : 0)
+      if (rig.fighter) carry(rig, rig.fighter.share)
+      else holdUp(rig, rig.pose, rig.pose ? rig.blow.on : 0)
       rig.root.updateMatrixWorld(true)
     }
     rig.root.traverse((node) => {
@@ -509,6 +533,33 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     return pose
   }
 
+  // La misma pelea con los clips de Blender: la guardia de su arma, el golpe que
+  // lanza, el que recibe y el festejo si gano. El golpe numero `swings` elige el
+  // clip, y con el cuando da: pradera.js hace la misma cuenta (landsOf).
+  function clash(rig, dt, now) {
+    const { fighter } = rig
+    const fight = now.fight || null
+    const style = CRAFTS[rig.craft]
+    const blow = rig.blow || (rig.blow = { foe: null, swings: 0, hurts: 0, won: false })
+    if (fight) {
+      if (blow.foe !== fight.foe) {
+        Object.assign(blow, { foe: fight.foe, swings: 0, hurts: 0, won: false })
+      }
+      if (fight.swings > blow.swings) fighter.strike(style, { n: fight.swings })
+      if (fight.hurts > blow.hurts) fighter.hurt()
+      blow.swings = fight.swings
+      blow.hurts = fight.hurts
+      // Sin pelear y con la pelea a la vista: gano, y ese fue el ultimo golpe
+      // (lib/patrullas.js `ended`). El que se retira no la muestra.
+      if (now.act !== 'fight' && !blow.won) {
+        blow.won = true
+        fighter.cheer(landsOf(style, fight.swings) + 0.4)
+      }
+    } else blow.foe = null
+    fighter.guard(now.act === 'fight' ? style : null)
+    fighter.update(dt, now.act === 'walk')
+  }
+
   // Uno que pasea por el pueblo: va donde dice la partida, mira hacia donde
   // camina o al que le habla, y al heroe si se le para al lado.
   function follow(rig, dt, hero, now) {
@@ -528,10 +579,21 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     root.rotation.y = fresh ? yaw : turnToward(root.rotation.y, yaw, TURN * dt)
     const stride = walking ? strideOf(now.speed, rig.look.height) : null
     play(rig, stride ? stride.clip : 'Idle', stride ? stride.scale : 1)
+    if (rig.craft && !rig.fighter && extras.fights) {
+      rig.fighter = extras.fights.fighter({
+        object: rig.object,
+        mixer: rig.mixer,
+        socket: rig.palm
+      })
+    }
+    if (rig.fighter) clash(rig, dt, now)
     rig.mixer.update(dt)
-    const pose = rig.craft ? spar(rig, dt, now.fight || null) : null
-    rig.pose = pose
-    holdUp(rig, pose, pose ? rig.blow.on : 0)
+    if (rig.fighter) carry(rig, rig.fighter.share)
+    else {
+      const pose = rig.craft ? spar(rig, dt, now.fight || null) : null
+      rig.pose = pose
+      holdUp(rig, pose, pose ? rig.blow.on : 0)
+    }
     // Mientras dice su frase va asintiendo, mas suave que al saludar.
     rig.said = now.say ? (rig.said || 0) + dt : 0
     if (wander.talk > 0 && !walking) nod(rig, wander.talk)
