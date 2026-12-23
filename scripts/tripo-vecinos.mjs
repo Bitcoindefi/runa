@@ -40,6 +40,10 @@ export const BUDGET = {
 export const WALK_PACE = 0.6
 export const WALK_HEIGHT = 2.1
 export const WALK_MOST = 2.2
+// Lo mismo para Run (GAITS.run), y desde que velocidad se corre en vez de caminar.
+export const RUN_PACE = 3.4
+export const RUN_MOST = 1.9
+export const RUN_FROM = 1.9
 
 const TURN = Math.PI * 2
 
@@ -629,11 +633,42 @@ const BY_ID = {
     weapon: 'warhammer',
     staff: null,
     wear: [{ kind: 'apron', color: LEATHER, low: 0.4 }]
+  },
+
+  // Los aventureros de la pradera (lib/aventureros.js): la cara; la ropa y el
+  // arma son las de su oficio, con la tela de `cloth`.
+  dara: {
+    skin: SKINS.tan,
+    hair: { cut: 'braids', color: HAIRS.red },
+    cloth: 0x3f7a4a
+  },
+  bastian: {
+    skin: SKINS.fair,
+    hair: { cut: 'short', color: HAIRS.brown },
+    beard: 'full',
+    cloth: 0x9c332d
+  },
+  yara: {
+    skin: SKINS.dark,
+    hair: { cut: 'tail', color: HAIRS.black },
+    cloth: 0xb8862e
+  },
+  odo: {
+    skin: SKINS.rosy,
+    hair: { cut: 'crop', color: HAIRS.grey },
+    beard: 'long',
+    cloth: 0x2f5f94
+  },
+  vaelis: {
+    skin: SKINS.moon,
+    hair: { cut: 'long', color: HAIRS.silver },
+    cloth: 0x5a3f8a
   }
 }
 
 // Los aventureros: cinco oficios de armas. La cara, el pelo y el color de la tela
-// salen de quien sea (la semilla): dos lanceros no son el mismo.
+// de los que no estan en BY_ID salen de quien sea (la semilla): dos lanceros no
+// son el mismo.
 export const CLASSES = {
   sword: {
     tunic: 0x7a8494,
@@ -808,17 +843,17 @@ export function lookOf(mapId, npc) {
   }
   if (craft) {
     // La tela de su color: la capa, la capucha o la tunica.
-    const cloth = npc.cloth || pick(CLOTHS, rand())
+    const cloth = npc.cloth || own.cloth || pick(CLOTHS, rand())
     const dress = (piece) => {
       if (!piece || !piece.cloth) return piece
       const { cloth: _, ...rest } = piece
       return { ...rest, color: cloth, trim: rest.trim || darker(cloth, 0.7) }
     }
-    if (look.cloth) look[look.cloth] = cloth
+    if (craft.cloth) look[craft.cloth] = cloth
     delete look.cloth
     look.hat = dress(look.hat)
     look.wear = look.wear.map(dress)
-    look.beard = face.beard
+    look.beard = own.hair || own.beard ? own.beard || null : face.beard
   }
   if (look.legs === null) look.legs = darker(look.tunic, 0.62)
   if (look.brow === null) look.brow = darker(look.hair.color, 0.85)
@@ -1030,6 +1065,67 @@ export function greet(w) {
 export function walkScale(speed, height) {
   const pace = (WALK_PACE * height) / WALK_HEIGHT
   return Math.min(WALK_MOST, Math.max(0.5, speed / pace))
+}
+
+/** Con que clip se mueve a `speed` m/s y a que velocidad: { clip, scale }. */
+export function strideOf(speed, height) {
+  if (speed < RUN_FROM) return { clip: 'Walk', scale: walkScale(speed, height) }
+  const pace = (RUN_PACE * height) / WALK_HEIGHT
+  return { clip: 'Run', scale: Math.min(RUN_MOST, Math.max(0.6, speed / pace)) }
+}
+
+/** Lo que dura un golpe de un aventurero, en segundos, y cuando da en el blanco. */
+export const SWING = { lasts: 0.5, lands: 0.22 }
+
+/**
+ * La pose de pelea de un aventurero `t` segundos despues de lanzar un golpe (un
+ * numero grande si no lanzo ninguno): `arm`, cuanto sube el brazo del arma hacia
+ * adelante; `tip`, cuanto baja la punta del arma; `push`, cuanto la adelanta en
+ * metros; `lean`, cuanto se inclina el cuerpo; y `twist`, cuanto gira el torso. En
+ * radianes. Toma envion hasta la mitad del camino, pega en SWING.lands y vuelve.
+ */
+export function strikePose(craft, t) {
+  const up = SWING.lands * 0.55
+  // De 0 a 1 en el envion; de 1 a -1 al pegar; de vuelta a 0 despues.
+  const k =
+    t < 0 || t >= SWING.lasts
+      ? 0
+      : t < up
+        ? Math.sin(((t / up) * Math.PI) / 2)
+        : t < SWING.lands
+          ? Math.cos(((t - up) / (SWING.lands - up)) * Math.PI)
+          : -Math.cos((((t - SWING.lands) / (SWING.lasts - SWING.lands)) * Math.PI) / 2)
+  const back = Math.max(0, k)
+  const hit = Math.max(0, -k)
+  if (craft === 'spear') {
+    return {
+      arm: 0.55 + hit * 0.6,
+      tip: 1.42,
+      push: hit * 0.75 - back * 0.3,
+      lean: hit * 0.2,
+      twist: 0
+    }
+  }
+  if (craft === 'bow') {
+    return { arm: 1.35, tip: 0, push: -hit * 0.06, lean: -back * 0.05, twist: 0 }
+  }
+  if (craft === 'staff') {
+    return {
+      arm: 0.75 + back * 0.6 + hit * 0.35,
+      tip: hit * 0.5,
+      push: 0,
+      lean: hit * 0.12,
+      twist: 0
+    }
+  }
+  const heavy = craft === 'hammer' ? 1.25 : 1
+  return {
+    arm: 0.65 + back * 1.5 * heavy - hit * 0.25,
+    tip: hit * 0.55,
+    push: 0,
+    lean: hit * 0.26 * heavy - back * 0.1,
+    twist: (back - hit) * 0.35
+  }
 }
 
 // Cuanto asiente y se mece al hablar, para `left` segundos de gesto: dos

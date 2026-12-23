@@ -1939,6 +1939,8 @@
       // aca se quedan donde estaban.
       let lastFolk = { map: null, list: null }
       function folkHere() {
+        // En el recorrido los pueblos no se mueven; la pradera tiene su campo.
+        if (screen === 'tour' && world && world.map === 'field' && meadow) return meadow.folk()
         if (screen !== 'play' || !live || !world) return null
         if (live.world && live.world.map === world.map) {
           lastFolk = { map: world.map, list: live.folk }
@@ -4131,7 +4133,8 @@
       // La charla de la caja de dialogo, o null.
       function talkGoal(azimuth) {
         if (!speaker || settings.follow === false || !dialogue.open() || velocity > 0.4) return null
-        if (screen === 'play' && !(live && !live.overlay && !live.field)) return null
+        const outside = live && live.field && live.field !== 'field'
+        if (screen === 'play' && !(live && !live.overlay && !outside && !live.fight)) return null
         if (!world || world.map !== speaker.map) return null
         const at = world.built.toWorld(speaker.x, speaker.y)
         const pos = hero.root.position
@@ -8869,7 +8872,7 @@
           !st.arena &&
           !st.invite &&
           !st.overlay &&
-          !st.guide &&
+          !st.person &&
           (!st.near || st.near.kind === 'player')
         )
       }
@@ -9622,6 +9625,7 @@
         blockedX: 0,
         blockedY: 0,
         busy: false,
+        lookAt: 0,
         bag: DEMO_BAG
       }
       const placeButtons = []
@@ -9666,8 +9670,11 @@
         }
         const tile = data.tiles[ch]
         if (!tile || tile.solid) return false
-        if (!data.npcCells)
-          data.npcCells = new Set((data.npcs || []).map((npc) => npc.x + ',' + npc.y))
+        if (!data.npcCells) {
+          // El aventurero anda por ahi: no ocupa la celda de su campamento.
+          const settled = (data.npcs || []).filter((npc) => npc.kind !== 'adventurer')
+          data.npcCells = new Set(settled.map((npc) => npc.x + ',' + npc.y))
+        }
         return !data.npcCells.has(x + ',' + y)
       }
 
@@ -9737,6 +9744,15 @@
         stepDemo(dt)
         if (meadow && world) meadow.update(t, dt, null, world)
         if (vitrina && demo.map === null) vitrina.update(t, dt)
+        // En la pradera la gente anda: la ayuda y la caja de dialogo la siguen.
+        if (demo.map === 'field' && t >= demo.lookAt) {
+          demo.lookAt = t + 0.4
+          hint()
+          const near = speaker && speaker.map === 'field' && dialogue.open() && folkHere()
+          const who = near && near.find((one) => one.id === speaker.id)
+          const gap = who && Math.hypot((who.x - demo.x) * CX, (who.y - demo.y) * CZ)
+          if (gap > 3.4) dialogue.hide()
+        }
       }
 
       // Un paso por vez al paso elegido, en 8 direcciones como en una partida
@@ -9835,10 +9851,12 @@
         if (!demo.data || !demo.data.npcs) return null
         let best = null
         let bestDistance = 2.4
+        const folk = folkHere()
         for (const npc of demo.data.npcs) {
-          const distance = Math.hypot((npc.x - demo.x) * CX, (npc.y - demo.y) * CZ)
+          const at = (folk && folk.find((one) => one.id === npc.id)) || npc
+          const distance = Math.hypot((at.x - demo.x) * CX, (at.y - demo.y) * CZ)
           if (distance <= bestDistance) {
-            best = npc
+            best = { ...npc, x: at.x, y: at.y }
             bestDistance = distance
           }
         }
@@ -9860,10 +9878,8 @@
         if (!runa || !world || !world.built.greet || !exploring(live || session.state())) return
         let id = null
         if (runa.field) {
-          const field = runa.field
-          if (field.mode !== 'field' || !field.guideAt) return
-          const guide = field.guideAt(field.player.x, field.player.y, 2)
-          id = guide && guide.id
+          const person = fieldNpc(runa)
+          id = person && person.id
         } else if (!runa.title && !(runa.duel && runa.duel.active) && !runa.walker.action()) {
           const npc = runa.nearbyNpc()
           id = npc && npc.id
@@ -9871,12 +9887,21 @@
         if (id) world.built.greet(id)
       }
 
-      // El NPC del pueblo al que le habla la tecla, con lo mismo que decide
-      // Runa.enter: explorando, fuera de la pradera, sin duelo y sin puerta debajo.
-      // Con el estado de este momento: un desafio que llega en este cuadro gana.
+      // A quien le habla la tecla en la pradera: la guardabosques o un aventurero. El
+      // que pasa no le gana a la piedra de viaje, como en el juego.
+      function fieldNpc(runa) {
+        if (runa.field.mode !== 'field') return null
+        const person = runa.fieldPerson()
+        return person && person.passing && runa.nearbyWaystone() ? null : person
+      }
+
+      // El NPC al que le habla la tecla, con lo mismo que decide Runa.enter:
+      // explorando, sin duelo y sin puerta debajo. Con el estado de este momento: un
+      // desafio que llega en este cuadro gana.
       function townNpc() {
         const runa = session && session.runa
-        if (!runa || runa.field || !exploring(session.state())) return null
+        if (!runa || !exploring(session.state())) return null
+        if (runa.field) return fieldNpc(runa)
         if (runa.title || (runa.duel && runa.duel.active) || runa.walker.action()) return null
         return runa.nearbyNpc()
       }
@@ -9885,15 +9910,18 @@
       // caja se cierra sola al alejarse, al cambiar de mapa o con otra pantalla
       // del juego que no sea la tienda de ese NPC.
       let talking = null
+      const talkMap = (runa) =>
+        !runa.field ? runa.walker.mapId : runa.field.patrols ? runa.field.mode : null
       function stillTalking(st) {
         const runa = session.runa
         const own = st.overlay === 'shop' || st.overlay === 'smithy'
-        if (!talking || runa.field || st.duel || (st.overlay && !own)) return false
+        if (!talking || st.duel || st.fight || (st.overlay && !own)) return false
         if (atlas.isOpen()) return false
-        if (runa.walker.mapId !== talking.map) return false
+        if (talkMap(runa) !== talking.map) return false
         // El, y no el que esta mas cerca: otro que pasa por al lado no la corta.
-        const who = runa.residents().find((npc) => npc.id === talking.id)
-        const { x, y } = runa.walker
+        const people = runa.field ? runa.field.patrols.people() : runa.residents()
+        const who = people.find((npc) => npc.id === talking.id)
+        const { x, y } = runa.field ? runa.field.player : runa.walker
         return !!who && Math.max(Math.abs(who.x - x), Math.abs(who.y - y)) <= 2
       }
 
@@ -9902,7 +9930,7 @@
         // Uno que pasea se detuvo entre dos celdas: `at` es el lugar exacto.
         const { x, y } = npc.at || npc
         speaker = { id: npc.id, map: world && world.map, x, y }
-        talking = { id: npc.id, map: session.runa.walker.mapId }
+        talking = { id: npc.id, map: talkMap(session.runa) }
         dialogue.show({
           id: npc.id,
           name: tr(npc.name) + (npc.role ? ', ' + tr(npc.role) : ''),
@@ -9920,14 +9948,18 @@
           return
         }
         if (world && world.built.greet) world.built.greet(npc.id)
+        // Un aventurero de la pradera se detiene y lo mira mientras no se aleje.
+        const held = world && world.map === 'field' && meadow ? meadow.greet(npc.id, demo) : null
+        const { x, y } = held ? held.at : npc
+        const line = held ? held.line : npc.line
         // La caja de dialogo con retrato y voz (dialogo.js).
         const shop = npc.action === 'shop' || npc.action === 'smithy' || npc.action === 'tavern'
         talkBox.hidden = true
-        speaker = { id: npc.id, map: world && world.map, x: npc.x, y: npc.y }
+        speaker = { id: npc.id, map: world && world.map, x, y }
         dialogue.show({
           id: npc.id,
           name: tr(npc.name) + (npc.role ? ', ' + tr(npc.role) : ''),
-          text: npc.line ? tr(npc.line) : '...',
+          text: line ? tr(line) : '...',
           note: shop
             ? L(
                 'Trading happens in a real game: Play, in the menu.',
@@ -9939,7 +9971,7 @@
         const who = document.createElement('strong')
         who.textContent = tr(npc.name) + (npc.role ? ', ' + tr(npc.role) : '')
         const words = document.createElement('p')
-        words.textContent = npc.line ? '"' + tr(npc.line) + '"' : '...'
+        words.textContent = line ? '"' + tr(line) + '"' : '...'
         talkBox.replaceChildren(who, words)
         if (npc.action === 'shop' || npc.action === 'smithy' || npc.action === 'tavern') {
           const note = document.createElement('small')

@@ -452,6 +452,8 @@ golpes se ejecutan con las entradas reales del juego.
 | `lib/map.js`                   | Ciudad, castillo, colisiones, puertas y NPC           |
 | `lib/paseos.js`                | Paseos, encuentros y horarios de los vecinos          |
 | `lib/charlas.js`               | Lugares y textos de las charlas entre vecinos         |
+| `lib/patrullas.js`             | Aventureros de la pradera: rondas, peleas y charlas   |
+| `lib/aventureros.js`           | Quiénes son, su equipo, su zona y sus textos          |
 | `lib/field.js`                 | Pradera, cámara, patrullaje y encuentros              |
 | `lib/dungeon.js`               | Tres niveles de mazmorra, rutas y encuentros          |
 | `lib/boss-zone.js`             | Ruinas volcánicas y combate del world boss            |

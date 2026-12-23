@@ -70,6 +70,8 @@ const meadow = {
     portal: field.WORLD_BOSS_PORTAL_ART
   },
   foes: CONTENT.foes,
+  // Donde anda la gente de un campo (los aventureros y sus charlas).
+  folk: estado.meadowFolk,
   // Cuantas veces por segundo avanza el campo: lo que tarda un paso de monstruo.
   tps: 1000 / TICK_MS
 }
