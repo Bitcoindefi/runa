@@ -196,12 +196,13 @@ const CSS = `
 .s3-cost span { border: 1px solid var(--s3-line); border-radius: 6px; padding: 2px 8px; }
 .s3-cost span.short { color: var(--s3-no); border-color: rgba(224, 122, 90, 0.5); }
 .s3-cost span.gain { color: var(--s3-ok); border-color: rgba(124, 214, 124, 0.4); }
-.s3-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
+.s3-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
 .s3-acts button {
-  font: inherit; padding: 11px 10px; border-radius: 8px; cursor: pointer; touch-action: manipulation;
+  flex: 1 1 0; min-width: max-content; box-sizing: border-box;
+  font: inherit; padding: 11px 7px; border-radius: 8px; cursor: pointer; touch-action: manipulation;
   background: #1c1813; color: var(--s3-fg); border: 1px solid var(--s3-line);
 }
-.s3-acts button.main { grid-column: 1 / -1; background: linear-gradient(180deg, #e8c86a, #b8922e); color: #1a1206;
+.s3-acts button.main { flex-basis: 100%; background: linear-gradient(180deg, #e8c86a, #b8922e); color: #1a1206;
   border-color: #f0d890; font-weight: bold; font-size: 16px; }
 .s3-acts button.warn { border-color: var(--s3-no); color: var(--s3-no); }
 .s3-acts button:disabled { opacity: 0.45; cursor: default; }

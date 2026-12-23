@@ -323,6 +323,8 @@ test('dialogos: what they say about prices is true', (t) => {
 // --- En la partida -------------------------------------------------------------
 
 function press(game, name) {
+  // Un Enter suelto, no el dedo apoyado.
+  game.enterAt = -Infinity
   return game.onKey({ type: 'key', is: (...keys) => keys.includes(name) })
 }
 

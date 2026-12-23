@@ -95,6 +95,8 @@ require('./pantalla.test.js')
 require('./strkey.test.js')
 
 function press(game, name) {
+  // Un Enter suelto, no el dedo apoyado.
+  game.enterAt = -Infinity
   return game.onKey({ type: 'key', is: (...keys) => keys.includes(name) })
 }
 

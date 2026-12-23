@@ -48,7 +48,9 @@ por vez.
 | `E` / `Esc`                         | irse                                           |
 | `P` en una tienda o en la forja     | hablar con quien atiende, y volver a la tienda |
 
-`E` abre y `E` cierra: dejarla apretada nunca acepta una misión.
+`E` abre y `E` cierra: dejarla apretada nunca acepta una misión. `Enter` tampoco:
+apretado se repite solo, y en una charla el que llega a menos de 0,7 s del anterior no
+cuenta (`HELD_MS`). Después de una pregunta queda marcada la que sigue, no el sí.
 
 Son hasta cuatro respuestas (`CHOICES`), en este orden: aceptar la misión o volver a
 la tienda, las preguntas, y la despedida o el no.
@@ -70,7 +72,12 @@ Reglas que conviene no romper:
   y nunca se ofrece (`paysNow`).
 - La cama y la cura van primero: con una herida, `E` atiende; sin nada que curar, o
   sin monedas para la cama, esa misma `E` abre la charla.
-- Una pelea, un duelo, un desafío que llega o cargar otra partida la cierran.
+- Una pelea, un duelo, un desafío que llega o cargar otra partida la cierran. Con un
+  desafío pendiente, `U` no abre el grupo, tampoco desde una charla.
+- En el mostrador, `P` dice una línea nueva: lo que era cierto al entrar puede haber
+  cambiado con una compra. También corta la venta o el desguace a medio confirmar.
+- Desde el capítulo 2, la ficha avisa que el rey espera (`rey: te espera`), y al cargar
+  una partida lo dice el registro.
 
 ## Qué se recuerda
 

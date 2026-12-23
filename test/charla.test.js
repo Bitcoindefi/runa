@@ -20,6 +20,8 @@ const grupo = require('../scripts/tripo-grupo-datos.mjs')
 const KING = DIALOGOS.aldren.quests
 
 function press(game, name) {
+  // Un Enter suelto, no el dedo apoyado.
+  game.enterAt = -Infinity
   return game.onKey({ type: 'key', is: (...keys) => keys.includes(name) })
 }
 
@@ -74,7 +76,9 @@ test('charla: a question is answered once and the next one takes its place', (t)
   t.is(game.spoken.line, why.answers[0].es, 'the page reads it from here')
   t.ok(game.log.includes(`Aldren, rey de runa: ${why.answers[0].es}`))
 
-  // Arriba desde la primera va a la ultima: decir que no.
+  // Queda marcada la pregunta que sigue; arriba desde la primera va a la ultima, el no.
+  t.is(game.talk.cursor, 1)
+  press(game, 'up')
   press(game, 'up')
   press(game, 'enter')
   t.absent(game.talk)
@@ -171,7 +175,7 @@ test('charla: P talks to the shopkeeper and the talk goes back to the shop', (t)
     t.is(game.log.length, lines, 'the greeting is not said twice')
     t.is(kinds(game)[0], 'shop')
     press(game, '2')
-    press(game, 'enter')
+    press(game, '1')
     t.ok(open(game) && !game.talk, id + ' goes back to the counter')
     press(game, 'p')
     press(game, 'escape')
@@ -185,6 +189,127 @@ test('charla: P talks to the shopkeeper and the talk goes back to the shop', (t)
   press(sira, 'e')
   press(sira, 'p')
   t.ok(sira.smithy && !sira.talk, 'Sira only says one line')
+})
+
+test('charla: at the counter they say what is true now, and a talk forgets a half sale', (t) => {
+  const game = play()
+  game.player.gold = 500
+  game.player.unequip('dagger')
+  meet(game, 'brom')
+  const bare = game.spoken.line
+  t.is(game.shop, 'weapons')
+  game.cursor = 1
+  press(game, 'enter')
+  t.is(game.player.equipped.left_hand, 'sword')
+  press(game, 'p')
+  t.unlike(game.talk.lines, [bare], 'he sees the sword')
+  press(game, 'escape')
+
+  // V avisa que se pierde lo forjado; tras una charla hay que avisar de nuevo.
+  game.player.forge.sword = { plus: 2, temper: null }
+  press(game, 'v')
+  t.is(game.shopConfirm, 'sword')
+  press(game, 'p')
+  press(game, 'escape')
+  press(game, 'v')
+  t.ok(game.player.owns('sword'), 'one V after a talk sells nothing')
+
+  const forge = play()
+  meet(forge, 'nox-smith')
+  forge.smithyConfirm = 'dagger'
+  press(forge, 'p')
+  press(forge, 'escape')
+  t.ok(forge.smithy)
+  t.absent(forge.smithyConfirm)
+})
+
+test('charla: the shop footer always says how to leave', (t) => {
+  for (const [language, leave] of [
+    ['es', 'esc salir'],
+    ['en', 'esc back']
+  ]) {
+    for (const width of [64, 80, 100, 120, 160]) {
+      const game = play({ language })
+      game.update({ type: 'resize', width, height: 30 })
+      meet(game, 'brom')
+      const foot = style.stripAnsi(game.view()).trimEnd().split('\n').pop().trimEnd()
+      t.ok(foot.endsWith(leave), `${language} ${width}: ${foot}`)
+    }
+  }
+})
+
+test('charla: a held Enter says yes to nothing', (t) => {
+  let at = 1000
+  const enter = (game) => game.onKey({ type: 'key', is: (...keys) => keys.includes('enter') })
+  const hold = (game) => {
+    at += 660
+    for (let i = 0; i < 40; i++) {
+      enter(game)
+      at += 33
+    }
+  }
+  const game = play({ now: () => at })
+  stand(game, 'aldren')
+  enter(game)
+  t.ok(game.talk, 'Enter also opens a talk')
+  hold(game)
+  t.ok(game.talk)
+  t.is(game.quests.king_trial.status, 'available')
+
+  // Despues de una pregunta queda marcada la que sigue, no el si.
+  press(game, '2')
+  t.is(kinds(game)[game.talk.cursor], 'ask')
+  press(game, 'enter')
+  t.is(kinds(game)[game.talk.cursor], 'decline', 'with no questions left, not yes either')
+  t.is(game.quests.king_trial.status, 'available')
+
+  // El desafio que corta la charla no se acepta con el Enter que iba para el rey.
+  game.others = () => [{ id: 'rival', name: 'Bea', x: 1, y: 1 }]
+  game.presence = { sendDuel: () => {} }
+  let accepted = 0
+  game.answerDuel = () => accepted++
+  at += 5000
+  game.handleDuelMessage({ kind: 'challenge', from: 'rival', fromName: 'Bea', duelId: 'd1' })
+  t.absent(game.talk)
+  at += 300
+  enter(game)
+  t.is(accepted, 0)
+  at += 800
+  enter(game)
+  t.is(accepted, 1)
+})
+
+test('charla: with a challenge pending U opens no party, and a duel closes it', (t) => {
+  const game = play()
+  meet(game, 'bruno')
+  game.duelInvite = { direction: 'out', duelId: 'd0', peerId: 'b', name: 'Beto', mine: {} }
+  press(game, 'u')
+  t.absent(game.partyOpen)
+  t.ok(game.talk)
+  game.duelInvite = null
+  press(game, 'u')
+  t.ok(game.partyOpen, 'without one, it does')
+  game.startDuel({ id: 'b', name: 'Beto' }, { selfId: 'a' })
+  t.ok(game.duel.active)
+  t.absent(game.partyOpen, 'the keys go to the duel')
+})
+
+test('charla: the sheet and the log say the king is waiting for the next chapter', (t) => {
+  const game = play()
+  t.is(game.sheet().story, null, 'before the first one the log says it')
+  game.quests.king_trial = { status: 'active', progress: 3 }
+  meet(game, 'aldren')
+  press(game, 'escape')
+  t.is(game.quests.barbarian_raid.status, 'available')
+  game.update({ type: 'resize', width: 100, height: 30 })
+  t.ok(style.stripAnsi(game.view()).includes('rey: te espera'))
+  t.is(
+    withLanguage('en', () => translate('rey: te espera')),
+    'king: awaits you'
+  )
+  game.log = []
+  game.hintStory()
+  t.alike(game.log, ['el rey Aldren te espera en el castillo'])
 })
 
 test('charla: neighbours say one line at a time and open no box', (t) => {

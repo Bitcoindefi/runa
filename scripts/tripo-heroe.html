@@ -9332,7 +9332,8 @@
         pauseSheet.append(button(L('Online', 'En linea'), netLine(roomOf()), roomPage))
         // El grupo se arma fuera de la pelea y del duelo: ahi el juego no lo abre.
         const crew = live && live.party
-        if (crew && !live.duel && !live.combat && !live.invite) {
+        // En una charla la U es de la charla: ahi contratar es un boton de su caja.
+        if (crew && !live.duel && !live.combat && !live.invite && !live.talk) {
           pauseSheet.append(
             button(
               L('Party', 'Grupo'),
