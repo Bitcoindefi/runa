@@ -47,8 +47,14 @@ function talkTo(game, npc, mapId) {
   press(game, 'e')
 }
 
-const talkToKing = (game) => talkTo(game, KING, 'castle')
-const talkToKnight = (game) => talkTo(game, CEDRIC, 'city')
+// Say yes to what they offer, if they offer something, and leave.
+function visit(game, npc, mapId) {
+  talkTo(game, npc, mapId)
+  press(game, game.talk.choices[0].kind === 'accept' ? 'enter' : 'escape')
+}
+
+const talkToKing = (game) => visit(game, KING, 'castle')
+const talkToKnight = (game) => visit(game, CEDRIC, 'city')
 
 // The end of a won fight exactly as syncCombat settles it. The hero stays
 // where they stood, so a camp keeps its own state.
@@ -147,9 +153,12 @@ test('King Aldren hands out each chapter, tracks it and pays it once', (t) => {
   t.is(game.storySummary().status, 'available', 'the story waits for the king')
   t.is(game.sheet().story, null, 'no story row until the king speaks')
 
-  talkToKing(game)
-  t.alike(game.quests.king_trial, { status: 'active', progress: 0 }, 'the king hands out a mission')
-  t.ok(game.log.includes('Aldren: prueba tu valor en la pradera'))
+  talkTo(game, KING, 'castle')
+  t.is(game.quests.king_trial.status, 'available', 'talking to the king accepts nothing')
+  t.ok(game.talk.lines.includes(TRIAL.intro), 'he says what he wants')
+  t.is(game.talk.note, 'elimina 3 mosquitos | 20 oro, 20 exp', 'and what he pays')
+  press(game, 'enter')
+  t.alike(game.quests.king_trial, { status: 'active', progress: 0 }, 'the hero said yes')
   t.ok(game.log.includes('mision aceptada: elimina 3 mosquitos (0/3)'))
   t.is(game.quests.mosquito_hunt.status, 'available', 'the knight hunt does not start with it')
 
@@ -180,7 +189,6 @@ test('King Aldren hands out each chapter, tracks it and pays it once', (t) => {
   t.is(game.player.xp, xp + TRIAL.reward.xp)
   t.ok(game.log.includes('mision completada: +20 oro, +20 exp'))
   t.alike(game.quests.barbarian_raid, { status: 'active', progress: 0 }, 'the next chapter unlocks')
-  t.ok(game.log.includes('Aldren: los barbaros saquean el este'))
   t.ok(game.log.includes('mision aceptada: derrota 2 saqueadores (0/2)'))
   t.ok(
     pageLog(game).includes('mision completada: +20 oro, +20 exp'),
@@ -262,10 +270,6 @@ test('a frontier raided before the chapter cannot block the story', (t) => {
     pageLog(cleared).includes('mision completada: +80 oro, +80 exp'),
     'both chapters are paid in one line that stays on the page'
   )
-  t.absent(
-    cleared.log.includes('Aldren: los barbaros saquean el este'),
-    'a chapter the hero already won is not announced'
-  )
   t.ok(pageLog(cleared).includes('mision aceptada: asesta 3 golpes al Coloso (0/3)'))
 
   // Every raider down but one: the chapter only asks for the one left.
@@ -297,7 +301,6 @@ test('the Colossus chapter counts real hits in the volcanic ruins', (t) => {
   finishChapter(game, 'mosquito', TRIAL.count)
   finishChapter(game, RAID.target, RAID.count)
   t.is(game.quests.colossus_awakening.status, 'active')
-  t.ok(game.log.includes('Aldren: el Coloso despierta tras el portal del yermo'))
 
   game.field = new BossZone({ player: game.player })
   const boss = game.field.boss
@@ -340,8 +343,8 @@ test('the Colossus chapter counts real hits in the volcanic ruins', (t) => {
 
   game.log.length = 0
   talkToKing(game)
-  t.alike(game.log.slice(-1), [`Aldren: ${COLOSSUS.epilogue}`], 'later visits repeat the epilogue')
-  t.is(game.player.gold, gold + COLOSSUS.reward.gold, 'the epilogue pays nothing more')
+  t.absent(game.log.includes(`Aldren: ${COLOSSUS.epilogue}`), 'the closing line is said once')
+  t.is(game.player.gold, gold + COLOSSUS.reward.gold, 'later visits pay nothing more')
 })
 
 test('a fallen Colossus completes its chapter instead of blocking it', (t) => {
@@ -410,7 +413,7 @@ test('the plaza knight hunt runs beside the story without sharing its state', (t
   t.ok(game.log.includes('mision completada: +100 oro, +100 exp'))
   t.alike(game.quests.barbarian_raid, { status: 'active', progress: 0 }, 'the story is untouched')
   talkToKnight(game)
-  t.ok(game.log.includes('sir Cedric: ya cumpliste la mision de los mosquitos'))
+  t.is(game.player.gold, gold + KNIGHT.reward.gold, 'and he pays once')
 })
 
 test('story progress survives a save slot and older saves start it fresh', (t) => {
@@ -531,6 +534,10 @@ test('story lines are ASCII and read whole in English', (t) => {
   const cases = [
     [STORY_HINT, 'King Aldren awaits you in the castle'],
     [`Aldren: ${TRIAL.intro}`, 'Aldren: prove your worth in the meadow'],
+    [questText.offer(TRIAL), 'defeat 3 mosquitos | 20 gold, 20 exp'],
+    [questText.offer(RAID), 'defeat 2 raiders | 60 gold, 60 exp'],
+    [questText.offer(COLOSSUS), 'land 3 hits on the Colossus | 100 gold, 100 exp'],
+    [questText.offer(KNIGHT), 'defeat 20 mosquitos | 100 gold, 100 exp'],
     [questText.accepted(TRIAL), 'quest accepted: defeat 3 mosquitos (0/3)'],
     [questText.progress(TRIAL, 1, 'Aldren'), 'Aldren: so far 1/3 mosquitos'],
     [questText.note(TRIAL, 1), "quest the king's trial: 1/3"],

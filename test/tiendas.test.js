@@ -254,23 +254,23 @@ test('tiendas datos: the buttons follow what the game allows', (t) => {
   game.player.equipped.left_hand = null
   game.cursor = 1
   const ids = (model) => datos.actionsOf(model).map((a) => a.id + (a.ok ? '' : '!'))
-  t.alike(ids(game.shopModel()), ['buy!', 'leave'], 'a sword costs 25 and there are 20')
+  t.alike(ids(game.shopModel()), ['buy!', 'talk', 'leave'], 'a sword costs 25 and there are 20')
   t.is(datos.actionsOf(game.shopModel())[0].reason, 'te faltan 5 de oro')
   game.player.gold = 30
-  t.alike(ids(game.shopModel()), ['buy', 'leave'])
+  t.alike(ids(game.shopModel()), ['buy', 'talk', 'leave'])
   press(game, 'enter')
-  t.alike(ids(game.shopModel()), ['remove', 'sell', 'leave'], 'bought and worn')
+  t.alike(ids(game.shopModel()), ['remove', 'sell', 'talk', 'leave'], 'bought and worn')
   t.is(datos.actionsOf(game.shopModel())[1].paid, 12)
   press(game, 'x')
-  t.alike(ids(game.shopModel()), ['equip', 'sell', 'leave'])
+  t.alike(ids(game.shopModel()), ['equip', 'sell', 'talk', 'leave'])
   game.cursor = 5
-  t.alike(ids(game.shopModel()), ['buy!', 'leave'], 'the longbow needs level 5')
+  t.alike(ids(game.shopModel()), ['buy!', 'talk', 'leave'], 'the longbow needs level 5')
   t.is(datos.tagOf(game.shopModel().pick, game.shopModel()), 'locked')
 
   const potions = shopGame('potions', 100)
   potions.player.potions = ECONOMY.potionCap
   const model = potions.shopModel()
-  t.alike(ids(model), ['buy!', 'sell', 'leave'])
+  t.alike(ids(model), ['buy!', 'sell', 'talk', 'leave'])
   t.is(datos.tagOf(model.pick, model), 'full')
   t.alike(ids(null), ['leave'])
 

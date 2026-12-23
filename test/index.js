@@ -1454,7 +1454,9 @@ test('the plaza knight gives and rewards the mosquito mission once', (t) => {
   t.is(TILES[MAPS.city.rows[knight.y][knight.x]].solid, false, 'his plaza anchor is walkable')
   game.walker.placeAt('city', knight.x, knight.y + 1)
   press(game, 'e')
-  t.is(game.quests[quest.id].status, 'active', 'talking to him accepts the mission')
+  t.is(game.quests[quest.id].status, 'available', 'talking to him is not a yes')
+  press(game, 'enter')
+  t.is(game.quests[quest.id].status, 'active', 'the first answer accepts the mission')
   t.is(game.quests[quest.id].progress, 0)
 
   game.recordQuestKill('golem')
@@ -1465,6 +1467,7 @@ test('the plaza knight gives and rewards the mosquito mission once', (t) => {
   const goldBefore = game.player.gold
   press(game, 'e')
   t.is(game.player.gold, goldBefore, 'an unfinished mission pays nothing')
+  press(game, 'e')
 
   const world = new World('mosquito')
   world.over = 'ganaste'
@@ -1481,6 +1484,7 @@ test('the plaza knight gives and rewards the mosquito mission once', (t) => {
   t.is(game.player.gold, readyGold + quest.reward.gold)
   t.is(game.player.xp, readyXp + quest.reward.xp)
 
+  press(game, 'e')
   press(game, 'e')
   t.is(game.player.gold, readyGold + quest.reward.gold, 'the reward cannot be claimed twice')
   const saved = game.saveState()
@@ -1523,6 +1527,7 @@ test('the throne room connects the city, king and castle ruins', (t) => {
     game.log.some((line) => String(line).includes('Aldren')),
     'the king can be consulted'
   )
+  press(game, 'e')
 
   const dungeonEntrance = locate(MAPS.castle, 'V')
   t.ok(dungeonEntrance, 'the ruins have a dedicated side stair')
@@ -3151,3 +3156,4 @@ require('./party.test.js')
 require('./grupo-pagina.test.js')
 require('./escolta.test.js')
 require('./dialogos.test.js')
+require('./charla.test.js')

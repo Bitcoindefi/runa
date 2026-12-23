@@ -81,9 +81,10 @@ const BUTTONS = {
   equip: ['Equip', 'Equipar'],
   remove: ['Take off', 'Quitar'],
   sell: ['Sell', 'Vender'],
+  talk: ['Talk', 'Hablar'],
   leave: ['Leave', 'Salir']
 }
-const KEYS = { enter: 'Enter', x: 'X', v: 'V', t: 'T', escape: 'Esc' }
+const KEYS = { enter: 'Enter', x: 'X', v: 'V', t: 'T', p: 'P', escape: 'Esc' }
 const TAGS = {
   equipped: ['Equipped', 'Equipado'],
   owned: ['Yours', 'Tuyo'],

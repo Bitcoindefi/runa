@@ -4176,7 +4176,8 @@
       function talkGoal(azimuth) {
         if (!speaker || settings.follow === false || !dialogue.open() || velocity > 0.4) return null
         const outside = live && live.field && live.field !== 'field'
-        if (screen === 'play' && !(live && !live.overlay && !outside && !live.fight)) return null
+        const free = live && (!live.overlay || live.overlay === 'talk')
+        if (screen === 'play' && !(free && !outside && !live.fight)) return null
         if (!world || world.map !== speaker.map) return null
         const at = world.built.toWorld(speaker.x, speaker.y)
         const pos = hero.root.position
@@ -7268,6 +7269,13 @@
             )
           ],
           [
+            L('In a talk', 'En una charla'),
+            L(
+              'arrows or W S choose what to answer, Enter says it (or its number), E or Esc leave; in a shop, P talks to the keeper',
+              'las flechas o W S eligen que contestar, Enter lo dice (o su numero), E o Esc para irse; en una tienda, P habla con quien atiende'
+            )
+          ],
+          [
             'Enter',
             L(
               'write in the chat (online, with nobody to talk to next to you); also talks, like E',
@@ -7548,6 +7556,7 @@
         // primera charla.
         dialogue.preload()
         asked = null
+        told = null
         // Al hablarle a un NPC (E, Enter o espacio a su lado), el NPC en 3D vuelve
         // a su celda, mira al heroe y asiente. Se mira antes de la tecla, con lo
         // mismo que decide el juego (Runa.enter y Field.interact).
@@ -7558,12 +7567,18 @@
         // primer Comprar ya compra; salvo E, que tambien cerraria la tienda, y en
         // el celular, donde la caja tapa la lista de arriba: ahi el primer toque
         // solo la cierra. Con otra pantalla (un desafio que llega) solo la cierra.
+        // En la charla (st.talk) las teclas son del juego: Enter dice la respuesta
+        // marcada, y si el texto todavia se escribe, antes lo completa.
         const pressKey = session.press.bind(session)
         session.press = (name) => {
           const talkKey = ['e', 'E', 'enter', 'space'].includes(name)
           if (dialogue.open()) {
-            if (name === 'escape') return dialogue.hide()
             const st = session.state()
+            if (st.overlay === 'talk') {
+              const say = name === 'enter' || name === 'space'
+              return say && dialogue.writing() ? dialogue.advance() : pressKey(name)
+            }
+            if (name === 'escape') return dialogue.hide()
             if (!exploring(st)) {
               dialogue.hide()
               // La herreria del NPC (Sira, Theryn) cuenta como su tienda.
@@ -7629,10 +7644,11 @@
         if (!session) return
         live = session.state()
         const st = live
-        if (asked) hearAnswer()
-        if (dialogue.open() && !stillTalking(st)) dialogue.hide()
         // Los mapas fijos vienen del juego; la pradera, si pradera.js la dibuja.
         const at = st.world || (meadow && meadow.worldAt(st))
+        if (asked) hearAnswer()
+        syncTalk(st, peek || !at)
+        if (dialogue.open() && !stillTalking(st)) dialogue.hide()
         if (at) enterWorld(at)
         else if (!st.title) {
           if (world) exitWorld()
@@ -7682,7 +7698,8 @@
           skillsUp ||
           partyUp ||
           atlas.handles(st) ||
-          shopUp
+          shopUp ||
+          (st.overlay === 'talk' && dialogue.open())
         const combat = st.combat && !(meadow && meadow.handlesCombat(st))
         const text = st.title || st.naming || !at || (!!st.overlay && !panel) || combat
         setTerm(text || peek)
@@ -7782,6 +7799,14 @@
         const shown = text.charAt(0).toUpperCase() + text.slice(1)
         return `<div class="quest">${head} &middot; ${esc(shown)}</div>`
       }
+      // El encargo de sir Cedric, debajo.
+      function huntLine(quest) {
+        if (!quest) return ''
+        const text = quest.ready
+          ? L('done, return to Cedric', 'lista, volve con Cedric')
+          : `${tr(quest.label)} ${quest.progress}/${quest.count}`
+        return `<div class="quest">&#9876; ${L('Hunt', 'Caceria')} &middot; ${esc(text)}</div>`
+      }
 
       // La ficha se rearma solo si cambio algo de lo que muestra.
       function refreshPlayHud(force = false) {
@@ -7828,7 +7853,9 @@
           shownGear,
           st.boss ? [st.boss.hp, st.boss.phase, st.boss.defeated].join() : '',
           st.story ? [st.story.id, st.story.status, st.story.progress].join() : '',
+          st.quest ? [st.quest.progress, st.quest.ready].join() : '',
           st.near ? st.near.kind + (st.near.name || '') : '',
+          st.overlay === 'talk',
           mate,
           hire ? hire.kind : '',
           st.field,
@@ -7863,6 +7890,7 @@
           `<div class="purse">${L('Gold', 'Oro')} ${st.gold} &middot; ${L('Potions', 'Pociones')} ${st.potions}</div>` +
           (wornText ? `<div class="worn">${wornText}</div>` : '') +
           questLine(st.story) +
+          huntLine(st.quest) +
           `<button type="button" class="online" data-state="${onlineState}">${esc(onlineLine)}</button>`
         const boss = st.boss
         bossBox.hidden = !boss || boss.defeated
@@ -7897,6 +7925,10 @@
           hint = touchPad
             ? state
             : 'F ' + L('attack', 'atacar') + ' · R ' + L('surrender', 'rendirse') + ' · ' + state
+        } else if (st.overlay === 'talk') {
+          hint = touchPad
+            ? ''
+            : L('Arrows choose · Enter say it · E leave', 'Flechas elegir · Enter decir · E irse')
         } else if (st.invite && st.invite.direction === 'out')
           hint =
             L('Waiting for ', 'Esperando a ') +
@@ -7914,7 +7946,7 @@
         else if (st.boss && !st.boss.defeated)
           hint = (touchPad ? '' : 'F · ') + L('strike the Colossus', 'golpear al Coloso')
         // Al lado del posadero, contratar; en la pradera lo dice pradera.js (nearHint).
-        if (hire && hire.kind === 'tavern' && !touchPad) {
+        if (hire && hire.kind === 'tavern' && !touchPad && st.overlay !== 'talk') {
           hint = (hint ? hint + ' · U ' : 'U · ') + L('hire', 'contratar')
         }
         hintBox.textContent = hint
@@ -8404,7 +8436,8 @@
         }
         if (event.key === 'Escape') {
           event.preventDefault()
-          if (dialogue.open()) dialogue.hide()
+          if (st.overlay === 'talk') session.press('escape')
+          else if (dialogue.open()) dialogue.hide()
           else if (peek) peek = false
           // En un duelo tambien abre el menu: rendirse es R, no un Esc al pasar.
           else if (roaming) openPause()
@@ -8441,9 +8474,10 @@
           // completar, cerrar y abrir la caja de dialogo).
           const talk = named === 'enter' || named === 'space'
           if (event.repeat && talk && (roaming || dialogue.open())) return
-          // En la herreria cada Enter paga una mejora o confirma un desguace, y en el
-          // grupo el segundo paga el contrato: mantenerlo no repite.
-          if (event.repeat && (st.overlay === 'smithy' || st.overlay === 'party')) return
+          // En la herreria cada Enter paga una mejora o confirma un desguace, en el
+          // grupo el segundo paga el contrato y en la charla puede aceptar una mision:
+          // mantenerlo no repite.
+          if (event.repeat && ['smithy', 'party', 'talk'].includes(st.overlay)) return
           session.press(named)
           return
         }
@@ -8452,8 +8486,8 @@
           const holdF = key === 'f' && st.field === 'boss'
           if (event.repeat && !st.naming && !st.overlay && !holdF) return
           // Ni mantener x en la herreria o en el grupo: la segunda x desguaza o despide.
-          // En el grupo tampoco U, que lo abre y lo cierra.
-          if (event.repeat && (st.overlay === 'smithy' || st.overlay === 'party')) return
+          // En el grupo tampoco U, que lo abre y lo cierra, ni en la charla E o un numero.
+          if (event.repeat && ['smithy', 'party', 'talk'].includes(st.overlay)) return
           // Mantener E al lado de un comerciante no cierra la tienda recien abierta.
           if (
             event.repeat &&
@@ -9254,11 +9288,12 @@
       // guardia se vuelve a poner.
       function backPressed() {
         if (atlas.close()) return true
-        if (dialogue.open()) {
+        const st = session ? live || session.state() : null
+        // De la charla se va el juego, y la caja se cierra detras.
+        if (dialogue.open() && !(st && st.overlay === 'talk')) {
           dialogue.hide()
           return true
         }
-        const st = session ? live || session.state() : null
         const roaming = !st || exploring(st) || !!st.title || !!st.naming
         const step = backStep({ screen, paused, roaming })
         if (step === 'title') {
@@ -9509,6 +9544,7 @@
           return
         }
         if (act === 'escape') {
+          if (st.overlay === 'talk') return session.press('escape')
           if (dialogue.open()) return dialogue.hide()
           if (peek) {
             peek = false
@@ -9659,7 +9695,8 @@
         // En el celular la caja del NPC tapa la tienda o la herreria, y el
         // primer toque solo la cierra (session.press): mientras tanto el boton
         // grande se ve apagado, para que ese toque no parezca una compra fallida.
-        const boxUp = !!(st.overlay && dialogue.open() && dialogue.onTop())
+        const talkUp = st.overlay === 'talk'
+        const boxUp = !!(st.overlay && !talkUp && dialogue.open() && dialogue.onTop())
         // Al lado del posadero o de un aventurero, sin companero. Con uno, el grupo
         // esta en el menu.
         const hire = hireHere(st)
@@ -9754,7 +9791,17 @@
         if (screenUp) {
           for (const a of ['f', 'e', 'i']) setAct(a, null)
           const smithy = st.overlay === 'smithy' ? st.smithy : null
-          if (smithy) {
+          if (talkUp) {
+            // La charla: decir la respuesta marcada va donde estaba Hablar.
+            setAct('t', null)
+            setAct('enter', {
+              icon: 'talk',
+              label: L('Say it', 'Decir'),
+              primary: true,
+              hot: true,
+              area: 'f'
+            })
+          } else if (smithy) {
             // La herreria: el pad cambia de pestana (izq/der) y de item
             // (arriba/abajo); el boton grande hace lo de la pestana y T cambia
             // el temple propuesto. Cuales y como los decide tripo-estado.js
@@ -9779,7 +9826,12 @@
           }
           setAct('escape', {
             icon: 'back',
-            label: st.title || st.naming ? L('Back', 'Volver') : L('Close', 'Cerrar')
+            label:
+              st.title || st.naming
+                ? L('Back', 'Volver')
+                : talkUp
+                  ? L('Leave', 'Irse')
+                  : L('Close', 'Cerrar')
           })
           return
         }
@@ -10225,16 +10277,70 @@
       const talkMap = (runa) =>
         !runa.field ? runa.walker.mapId : runa.field.patrols ? runa.field.mode : null
       function stillTalking(st) {
+        if (st.overlay === 'talk') return !!told
         const runa = session.runa
         const own = st.overlay === 'shop' || st.overlay === 'smithy'
         if (!talking || st.duel || st.fight || (st.overlay && !own)) return false
         if (atlas.isOpen()) return false
         if (talkMap(runa) !== talking.map) return false
         // El, y no el que esta mas cerca: otro que pasa por al lado no la corta.
-        const people = runa.field ? runa.field.patrols.people() : runa.residents()
-        const who = people.find((npc) => npc.id === talking.id)
+        const who = personNamed(talking.id)
         const { x, y } = runa.field ? runa.field.player : runa.walker
         return !!who && Math.max(Math.abs(who.x - x), Math.abs(who.y - y)) <= 2
+      }
+
+      function personNamed(id) {
+        const { runa } = session
+        const people = runa.field ? runa.field.patrols.people() : runa.residents()
+        return people.find((npc) => npc.id === id) || null
+      }
+
+      // La charla del juego (st.talk): la caja muestra lo que dice, y lo que se le puede
+      // contestar son botones. Todo lo decide el juego; con la pantalla de texto a la
+      // vista (`flat`) la dibuja el, y de aca sale solo la voz.
+      let told = null
+      function syncTalk(st, flat) {
+        const { talk } = st
+        if (!talk) {
+          if (!told) return
+          const { id, spoken } = told
+          told = null
+          dialogue.hide()
+          // Lo que contesto al despedirse, si acepto o rechazo una mision.
+          const last = session.runa.spoken
+          const who = last !== spoken && last.id === id && exploring(st) ? personNamed(id) : null
+          if (who) showNpc(who)
+          return
+        }
+        // Tapada por otra pantalla o por la pausa: vuelve entera y callada.
+        if (st.overlay !== 'talk' || paused) {
+          if (told) dialogue.hide()
+          return
+        }
+        const key = JSON.stringify([talk.id, talk.lines, talk.note, talk.choices, settings.lang])
+        const fresh = !told || told.key !== key
+        const lines = talk.lines.map((line) => tr(line))
+        if (flat) {
+          if (fresh) {
+            dialogue.hide()
+            dialogue.say(talk.id, lines[0])
+          }
+        } else if (fresh || !dialogue.open()) {
+          const who = personNamed(talk.id)
+          if (who) aimAt(who)
+          dialogue.show({
+            id: talk.id,
+            name: nameOf(talk),
+            text: lines,
+            note: talk.note ? tr(talk.note) : '',
+            action: hireAction(st, talk),
+            choices: talk.choices.map((one) => tr(one.text)),
+            cursor: talk.cursor,
+            choose: (index) => session && session.press(String(index + 1)),
+            still: !fresh
+          })
+        } else if (told.cursor !== talk.cursor) dialogue.mark(talk.cursor)
+        told = { key, id: talk.id, cursor: talk.cursor, spoken: session.runa.spoken }
       }
 
       // A quien se le hablo con la tecla. El juego la atiende un instante despues, y lo
@@ -10244,29 +10350,43 @@
         const { npc, before, until } = asked
         if (session.runa.spoken !== before) {
           asked = null
-          showNpc(npc)
+          // Si abrio la charla, la caja es de syncTalk.
+          if (!live.talk) showNpc(npc)
         } else if (performance.now() > until) asked = null
       }
 
-      // La caja de dialogo con retrato y voz (dialogo.js), tambien en la partida.
-      function showNpc(npc) {
+      const nameOf = ({ name, role }) => tr(name) + (role ? ', ' + tr(role) : '')
+
+      // Con quien se habla: la camara lo encuadra (talkGoal) y la caja sabe de quien es.
+      function aimAt(npc) {
         // Uno que pasea se detuvo entre dos celdas: `at` es el lugar exacto.
         const { x, y } = npc.at || npc
         speaker = { id: npc.id, map: world && world.map, x, y }
         talking = { id: npc.id, map: talkMap(session.runa) }
-        // El que se contrata, o el posadero que avisa: el boton abre el grupo (U), y la
-        // caja se cierra sola con esa pantalla (stillTalking).
+      }
+
+      // El que se contrata, o el posadero que avisa: el boton abre el grupo (U), y la caja
+      // se cierra sola con esa pantalla.
+      function hireAction(st, npc) {
+        if (!offersHire(st, npc)) return null
         const hire = L('Hire', 'Contratar')
+        return {
+          label: touchPad ? hire : hire + ' (U)',
+          run: () => session && session.press('u')
+        }
+      }
+
+      // La caja de dialogo con retrato y voz (dialogo.js), tambien en la partida.
+      function showNpc(npc) {
+        aimAt(npc)
         // Lo que acaba de decir en la partida, que depende de como va.
         const { spoken } = session.runa
         const line = spoken && spoken.id === npc.id ? spoken.line : npc.line
         dialogue.show({
           id: npc.id,
-          name: tr(npc.name) + (npc.role ? ', ' + tr(npc.role) : ''),
+          name: nameOf(npc),
           text: line ? tr(line) : '...',
-          action: offersHire(session.state(), npc)
-            ? { label: touchPad ? hire : hire + ' (U)', run: () => session && session.press('u') }
-            : null
+          action: hireAction(session.state(), npc)
         })
       }
       // Para las pruebas: los NPC del mapa en pantalla.

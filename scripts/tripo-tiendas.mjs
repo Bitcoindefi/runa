@@ -243,9 +243,9 @@ export function statText(value, id) {
  * clic y el que va grande en el telefono.
  */
 export function actionsOf(model) {
-  const leave = { id: 'leave', key: 'escape', ok: true, main: false }
+  const leave = [...talkOf(model), { id: 'leave', key: 'escape', ok: true, main: false }]
   const pick = model && model.pick
-  if (!pick) return [leave]
+  if (!pick) return leave
   const sale = pick.sell || { ok: false, paid: 0, reason: '' }
   const sell = {
     id: 'sell',
@@ -281,8 +281,13 @@ export function actionsOf(model) {
       reason: pick.reason || ''
     })
   }
-  out.push(leave)
+  out.push(...leave)
   return out
+}
+
+/** Hablar con quien atiende (P), si con esa persona se conversa. */
+function talkOf(model) {
+  return model && model.talk ? [{ id: 'talk', key: 'p', ok: true, main: false }] : []
 }
 
 /**
@@ -441,9 +446,9 @@ export function forgeTagOf(line) {
  * cambia el temple propuesto (solo templando un arma) y Esc sale.
  */
 export function forgeActionsOf(sm) {
-  const leave = { id: 'leave', key: 'escape', ok: true, main: false }
+  const leave = [...talkOf(sm), { id: 'leave', key: 'escape', ok: true, main: false }]
   const pick = sm && sm.pick
-  if (!pick) return [leave]
+  if (!pick) return leave
   const out = []
   if (sm.tab === 'mejorar') {
     const up = pick.upgrade || {}
@@ -469,7 +474,7 @@ export function forgeActionsOf(sm) {
       reason: scrap.reason || ''
     })
   }
-  out.push(leave)
+  out.push(...leave)
   return out
 }
 

@@ -120,6 +120,9 @@ function overlayOf(runa) {
   if (runa.skillsOpen) return 'skills'
   // El grupo (tecla U, lib/party.js): la pagina lo muestra en su panel (grupo.js).
   if (runa.partyOpen) return 'party'
+  // La charla (lib/game.js openTalk): la caja de dialogo de la pagina muestra `talk`.
+  // Detras puede estar la tienda de quien habla, que vuelve al terminar.
+  if (runa.talk) return 'talk'
   // La herreria de Sira o Theryn (lib/forge.js): la pagina muestra la pantalla
   // de texto del juego, con los botones de `smithy` en live().
   if (runa.smithy) return 'smithy'
@@ -974,6 +977,7 @@ function live(runa) {
     combat: !!fight,
     duel: !!(runa.duel && runa.duel.active),
     overlay: overlayOf(runa),
+    talk: typeof runa.talkModel === 'function' ? runa.talkModel() : null,
     near: nearOf(runa),
     person: personOf(runa),
     folk: folkOf(runa),
@@ -1011,6 +1015,8 @@ function live(runa) {
     // progreso y a quien volver. Los textos van en castellano y la pagina los
     // traduce con tr(). Forma completa en docs/story.md.
     story,
+    // El encargo aparte (la caceria de sir Cedric): { label, progress, count, ready }.
+    quest: runa.title ? null : runa.questSummary(),
     // El minimapa y el mapa de la region (tripo-atlas.mjs).
     atlas: runa.title ? null : atlasOf(runa, story),
     arena,

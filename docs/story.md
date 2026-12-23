@@ -1,9 +1,10 @@
 # Modo historia: las misiones del rey
 
 El rey Aldren espera en el salon del trono del castillo de RUNA. Al hablarle con
-`E` entrega una cadena corta de misiones, una por vez. Volver a hablarle muestra
-el progreso, paga la mision cuando el objetivo esta cumplido y entrega la
-siguiente en el acto. Despues de la ultima dice un epilogo.
+`E` ofrece una cadena corta de misiones, una por vez: el heroe acepta, pregunta o
+dice que no (docs/dialogos.md). Volver a hablarle muestra el progreso, paga la
+mision cuando el objetivo esta cumplido y ofrece la siguiente. Despues de la ultima
+dice un epilogo.
 
 | Capitulo | Titulo                  | Objetivo                           | Recompensa       |
 | -------- | ----------------------- | ---------------------------------- | ---------------- |
@@ -15,7 +16,8 @@ siguiente en el acto. Despues de la ultima dice un epilogo.
   real contra el tipo de enemigo pedido, despues de aceptar la mision.
 - Los saqueadores viven solo en los campamentos barbaros del este y no
   reaparecen. Si al aceptar el capitulo 2 quedan menos de los que pide, se
-  acreditan los que faltan: una partida que ya arraso la frontera no se traba.
+  acreditan los que faltan: una partida que ya arraso la frontera no se traba. Si
+  no queda ninguno, el rey no lo ofrece: lo paga en el momento.
 - Un golpe es un ataque con `F` que le hace dano al Coloso en las ruinas
   volcanicas. Si el Coloso ya cayo, o cae antes del tercer golpe, el capitulo
   queda cumplido por el mismo motivo. Un `F` que no llega (lejos o fuera de
@@ -31,11 +33,12 @@ siguiente en el acto. Despues de la ultima dice un epilogo.
 
 La pagina 2.5D muestra solo las ultimas cuatro lineas del registro. Por eso una
 charla escribe como mucho el saludo del rey, una linea de pago, la de subir de
-nivel si corresponde y, despues, la presentacion y el objetivo del capitulo
-nuevo o el epilogo. Si el capitulo siguiente ya estaba cumplido al entregarlo
-(frontera arrasada o Coloso caido), se paga en el acto sin anunciarlo y su
+nivel si corresponde y el epilogo. La presentacion y el objetivo del capitulo
+nuevo van en la charla, donde se acepta. Si el capitulo siguiente ya estaba
+cumplido (frontera arrasada o Coloso caido), se paga en el acto sin ofrecerlo y su
 recompensa se suma a la misma linea: `mision completada: +80 oro, +80 exp`.
-La pagina todavia no lee `story`; un rastreador ahi es el paso que falta.
+La ficha de la pagina muestra el capitulo (`live().story`) y, debajo, la caceria de
+sir Cedric (`live().quest`).
 
 ## Datos
 
