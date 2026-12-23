@@ -1,4 +1,5 @@
 const { test } = require('brittle')
+const crypto = require('bare-crypto')
 const fs = require('bare-fs')
 const path = require('bare-path')
 const sonido = require('../scripts/tripo-sonido.mjs')
@@ -33,6 +34,7 @@ function fakeAudio(log) {
       this.sampleRate = 8000
       this.destination = node()
       log.created++
+      log.context = this
     }
 
     resume() {
@@ -262,6 +264,9 @@ test('sonido: every mp3 of the list is there and says what it is for', (t) => {
     if (!entry) continue
     t.is(entry.prompt, item.prompt, item.id + ' was made with the prompt of the list')
     t.alike(entry.for, item.for, item.id + ' keeps what it is for')
+    const bytes = fs.readFileSync(path.join(SFX_DIR, entry.file))
+    const made = crypto.createHash('sha256').update(bytes).digest('hex')
+    t.is(entry.v, made.slice(0, 8), item.id + ' has the version of its file')
   }
   t.is(Object.keys(MANIFEST.sfx).length, sonido.SFX.length, 'and there is nothing else')
 })
@@ -306,6 +311,53 @@ test('sonido: the mp3s of a weapon come with it, the rest when they are needed',
   s.equip('spear')
   s.equip('spear')
   t.is(asked.length, before, 'nothing is asked twice')
+})
+
+test('sonido: an mp3 lost to the network is asked again, a few times', async (t) => {
+  const { win, log } = fakeWindow(DESKTOP)
+  win.document.baseURI = 'http://runa.test/'
+  const sfx = {
+    swing: { file: 'swing.mp3', v: 'abc', kind: 'whiff' },
+    shoot: { file: 'shoot.mp3', v: 'def', kind: 'whiff', for: ['longbow'] }
+  }
+  const asked = []
+  let online = true
+  win.fetch = (url, options) => {
+    const name = String(url).split('/').pop()
+    asked.push(name)
+    if (name === 'manifest.json') {
+      t.is(options.cache, 'no-cache', 'the manifest is always the current one')
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ sfx }) })
+    }
+    if (!online) return Promise.reject(new Error('offline'))
+    const bytes = { ok: true, file: name, seconds: 0.6 }
+    return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(bytes) })
+  }
+  const settle = async () => {
+    for (let i = 0; i < 6; i++) await tick()
+  }
+  const shots = () => asked.filter((name) => name.startsWith('shoot')).length
+  const s = sonido.createSound({ win, random: () => 0 })
+  win.fire('keydown')
+  await settle()
+  t.ok(asked.includes('swing.mp3?v=abc'), 'each one with its version')
+  online = false
+  s.equip('longbow')
+  await settle()
+  const later = async (seconds) => {
+    log.context.currentTime += seconds
+    s.play('whiff', 0, { weapon: 'longbow' })
+    await settle()
+  }
+  await later(1)
+  t.is(shots(), 1, 'not right away')
+  await later(6)
+  t.is(shots(), 2, 'some seconds later')
+  online = true
+  await later(6)
+  await later(6)
+  t.is(shots(), 3, 'until it comes')
+  t.is(s.state().samples.loaded, 2)
 })
 
 test('sonido: the fight of somebody else is heard, not felt', (t) => {

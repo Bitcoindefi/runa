@@ -35,8 +35,11 @@ número del daño.
 - **El golpe se pide con lo que falta para el daño** (`strike(style, { in })`). Si falta
   más de lo que tarda el clip, espera en guardia; si falta menos, arranca adelantado.
 - **Caminando, solo se mueve del pecho para arriba.** Las piernas siguen con `Walk` o
-  `Run`.
-- **La pausa del golpe** (hit stop) frena los clips igual que al resto de la pelea.
+  `Run`, y la cintura gira lo que la cadera deja de girar.
+- **La guardia queda alta hasta que cae el último golpe**, aunque el juego ya haya
+  terminado la pelea.
+- **La pausa del golpe** (hit stop) frena los clips igual que al resto de la pelea. En el
+  duelo el daño no la espera: un golpe que todavía no dio sigue a su ritmo.
 - **Se bajan recién fuera de la ciudad.** Si el archivo no carga, la pelea sigue con las
   poses por código de antes.
 
@@ -50,19 +53,21 @@ Hace falta Blender (hechos con 4.2) y `gltf-transform` como en `scripts/glb-lige
 2. Mirar el resultado en hojas de imágenes, sin abrir Blender:
 
    ```sh
-   blender -b --python scripts/blender/animar_heroe.py -- \
+   blender -b --python-exit-code 1 --python scripts/blender/animar_heroe.py -- \
      assets/tripo/heroe-anim.glb out/pelea.glb --hojas out/hojas --clips Slash
    ```
 
 3. Hacer el GLB entero (sin `--clips`) y achicarlo:
 
    ```sh
-   blender -b --python scripts/blender/animar_heroe.py -- assets/tripo/heroe-anim.glb out/pelea.glb
+   blender -b --python-exit-code 1 --python scripts/blender/animar_heroe.py -- \
+     assets/tripo/heroe-anim.glb out/pelea.glb
    node scripts/blender/pelea-ligera.js out/pelea.glb
    ```
 
-4. Si cambió la duración o el momento en que da, copiarlo en `MOVES`
-   (`scripts/tripo-golpes.mjs`). `test/golpes.test.js` avisa si no coinciden.
+4. Copiar en `scripts/tripo-golpes.mjs` la duración y el momento en que da (`MOVES`), si
+   cambiaron, y la versión del GLB (`VERSION`, los primeros 8 dígitos de su SHA-256).
+   `test/golpes.test.js` avisa si algo no coincide con el GLB o con `golpes_heroe.py`.
 
 ## Sumar un arma
 

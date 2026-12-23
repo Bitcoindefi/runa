@@ -3,8 +3,8 @@
 # Tripo: la pagina lo suma a los clips del heroe (Idle, Walk, Run) por el nombre de
 # los huesos. El original no se toca.
 #
-#   blender.exe -b --python animar_heroe.py -- <heroe-anim.glb> <salida.glb>
-#       [--hojas <carpeta>] [--clips Slash,Thrust] [--cuadros 8] [--armas <assets/tripo>]
+#   blender.exe -b --python-exit-code 1 --python animar_heroe.py -- <heroe-anim.glb>
+#       <salida.glb> [--hojas <carpeta>] [--clips Slash,Thrust] [--cuadros 8]
 #
 # Los movimientos (poses clave) estan en golpes_heroe.py, al lado de este archivo.
 #
@@ -20,19 +20,20 @@ sys.path.insert(0, AQUI)
 import golpes_heroe as G  # noqa: E402
 
 args = sys.argv[sys.argv.index("--") + 1:]
-SRC, DST = args[0], args[1]
+# Absolutas: Blender toma las relativas desde la raiz del disco.
+SRC, DST = os.path.abspath(args[0]), os.path.abspath(args[1])
 
 
 def opcion(nombre, defecto=None):
     return args[args.index(nombre) + 1] if nombre in args else defecto
 
 
-HOJAS = opcion("--hojas")
+HOJAS = opcion("--hojas") and os.path.abspath(opcion("--hojas"))
 SOLO = [c for c in (opcion("--clips", "") or "").split(",") if c]
 CUADROS = int(opcion("--cuadros", "8"))
-ARMAS = opcion("--armas")
 FPS = 30
-assert os.path.abspath(SRC).lower() != os.path.abspath(DST).lower(), "nunca pisar el original"
+assert SRC.lower() != DST.lower(), "nunca pisar el original"
+os.makedirs(os.path.dirname(DST), exist_ok=True)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene

@@ -346,7 +346,9 @@ export function samplesByKind(manifest) {
     if (!entry || typeof entry.file !== 'string' || !entry.kind) continue
     if (entry.kind !== 'ambience' && !KINDS.includes(entry.kind)) continue
     const tags = Array.isArray(entry.for) && entry.for.length ? entry.for : [ANY]
-    ;(out[entry.kind] ||= []).push({ id, file: entry.file, tags })
+    // La version (v) va en la direccion: un mp3 rehecho no sale del cache del navegador.
+    const file = entry.file + (entry.v ? '?v=' + entry.v : '')
+    ;(out[entry.kind] ||= []).push({ id, file, tags })
   }
   return out
 }
@@ -484,6 +486,11 @@ export const MIN_GAP = 0.05
 // Algunos piden mas aire: el grunido de cada monstruo que ataca no se encima.
 export const MIN_GAPS = { growl: 0.9, levelup: 0.5, coin: 0.12 }
 
+// Un mp3 que no bajo (se corto la red) se pide de nuevo, con el sonido que lo
+// necesita: los segundos de espera y las veces en total.
+const RETRY = 5
+const TRIES = 4
+
 // El volumen de todos los sonidos juntos.
 const MASTER = 0.55
 
@@ -555,7 +562,8 @@ export function createSound({
   // sus buffers ya decodificados. Lo que no carga queda con su receta.
   let samplesStatus = base ? 'idle' : 'off'
   let byKind = {}
-  // id del mp3 -> { buffer } (null mientras baja, o si fallo).
+  // id del mp3 -> { buffer, tries, again }: buffer es null mientras baja o si fallo, y
+  // `again` desde cuando se puede volver a pedir.
   const takes = new Map()
   const lastPick = {}
   let equipped
@@ -662,8 +670,9 @@ export function createSound({
       samplesStatus = 'missing'
       return
     }
+    // Siempre el de ahora: dice que mp3 hay y su version.
     win
-      .fetch(new URL('manifest.json', root).href)
+      .fetch(new URL('manifest.json', root).href, { cache: 'no-cache' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         byKind = samplesByKind(data)
@@ -677,11 +686,14 @@ export function createSound({
   }
 
   function load({ id, file }) {
-    if (takes.has(id)) return
-    const take = { buffer: null }
+    const take = takes.get(id) || { buffer: null, tries: 0, again: 0 }
+    if (take.buffer || take.tries >= TRIES || ctx.currentTime < take.again) return
     takes.set(id, take)
+    take.tries++
+    take.again = Infinity
     fetchBuffer(file).then((buffer) => {
       take.buffer = buffer
+      take.again = ctx.currentTime + RETRY
     })
   }
 

@@ -2,7 +2,7 @@
 // arma un Fighter (golpes.js) para cada cuerpo con el esqueleto del heroe. El GLB no
 // trae malla: sus clips se atan por el nombre de los huesos.
 import * as THREE from 'three'
-import { FILE, Fighter, MOVES, SOCKET } from './golpes.js'
+import { FILE, Fighter, MOVES, SOCKET, VERSION } from './golpes.js'
 
 // Las piernas y la cadera, que siguen con Walk o Run cuando se pega caminando.
 const LEGS = /^(?:Hips|(?:Left|Right)(?:UpLeg|Leg|Foot|ToeBase))\./
@@ -11,12 +11,15 @@ const WAIST = 'Spine02.quaternion'
 const HIPS = 'Hips.quaternion'
 
 /**
- * El mismo clip sin las piernas. La cadera de la guardia mira de costado; la que
- * camina, al frente. Para que el pecho quede igual, la cintura se lleva el giro que
- * la cadera deja de hacer (`rest` es el de la cadera derecha).
+ * El clip en sus tres partes (golpes.js PARTS). La cadera de la guardia mira de
+ * costado; la que camina, al frente. Para que el pecho quede igual, en la parte girada
+ * la cintura se lleva el giro que la cadera deja de hacer (`rest` es el de la cadera
+ * derecha).
  */
-function upperHalf(clip, rest) {
-  const tracks = clip.tracks.filter((track) => !LEGS.test(track.name))
+function partsOf(clip, rest) {
+  const legs = clip.tracks.filter((track) => LEGS.test(track.name))
+  const chest = clip.tracks.filter((track) => !LEGS.test(track.name))
+  const tracks = [...chest]
   const waist = tracks.findIndex((track) => track.name === WAIST)
   const hips = clip.tracks.find((track) => track.name === HIPS)
   if (waist >= 0 && hips) {
@@ -34,7 +37,12 @@ function upperHalf(clip, rest) {
     }
     tracks[waist] = new THREE.QuaternionKeyframeTrack(WAIST, times, values)
   }
-  return new THREE.AnimationClip(clip.name + '_upper', clip.duration, tracks)
+  const part = (name, list) => new THREE.AnimationClip(clip.name + name, clip.duration, list)
+  return {
+    legs: part('_legs', legs),
+    chest: part('_chest', chest),
+    turned: part('_turned', tracks)
+  }
 }
 
 // La flecha puesta en el arco mientras lo tensa: va del dedo que la sostiene hacia
@@ -66,14 +74,11 @@ export function createFights({ load }) {
 
   function ask() {
     if (!asked) {
-      asked = load(FILE)
+      asked = load(FILE + '?v=' + VERSION)
         .then((gltf) => {
           const hips = gltf.scene.getObjectByName('Hips')
           clips = new Map(
-            gltf.animations.map((clip) => [
-              clip.name,
-              { full: clip, upper: upperHalf(clip, hips.quaternion) }
-            ])
+            gltf.animations.map((clip) => [clip.name, partsOf(clip, hips.quaternion)])
           )
         })
         .catch((error) => {
@@ -96,10 +101,10 @@ export function createFights({ load }) {
       mixer.clipAction(still, object).play()
     }
     const actions = new Map()
-    const body = new Fighter((name, upper) => {
-      const key = name + (upper ? '+' : '')
+    const body = new Fighter((name, part) => {
+      const key = name + ' ' + part
       if (!actions.has(key)) {
-        const action = mixer.clipAction(clips.get(name)[upper ? 'upper' : 'full'], object)
+        const action = mixer.clipAction(clips.get(name)[part], object)
         // El reloj lo lleva el Fighter.
         action.timeScale = 0
         actions.set(key, action)
@@ -110,12 +115,14 @@ export function createFights({ load }) {
     const tail = new THREE.Vector3()
     let arrow = null
     const update = body.update
-    body.update = function (dt, moving) {
-      update.call(this, dt, moving)
+    body.update = function (...time) {
+      update.apply(this, time)
       const shot = this.layers.find((layer) => layer.name === 'Shoot')
       const drawing = !!shot && shot.t > ARROW.from && shot.t < MOVES.Shoot.lands
-      if (drawing && !arrow) socket.add((arrow = arrowMesh()))
+      if (drawing && !arrow) arrow = arrowMesh()
       if (!arrow) return
+      // Cambiar de arma vacia el soporte: la flecha vuelve con el proximo tiro.
+      if (drawing && arrow.parent !== socket) socket.add(arrow)
       arrow.visible = drawing
       if (!drawing) return
       // Con los huesos del cuadro anterior: la mano que tensa casi no se mueve en uno.

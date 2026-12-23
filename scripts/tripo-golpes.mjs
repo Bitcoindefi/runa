@@ -4,7 +4,8 @@
 //
 //  - El GLB (assets/animaciones/heroe-pelea.glb) trae solo huesos y movimientos.
 //    Lo hacen scripts/blender/animar_heroe.py y pelea-ligera.js, y MOVES repite
-//    sus tiempos: una prueba los compara.
+//    sus tiempos: una prueba compara lo que duran con el GLB y cuando dan con
+//    golpes_heroe.py.
 //  - `lands` es el segundo del clip en que el golpe da (o sale la flecha). El golpe
 //    se pide con lo que falta para el dano (strike `in`): si falta mas, el clip
 //    espera en guardia; si falta menos, arranca adelantado. Asi el arma llega cuando
@@ -20,6 +21,8 @@
 // en la pagina esta en golpes-player.js.
 
 export const FILE = 'assets/animaciones/heroe-pelea.glb'
+// El principio de su SHA-256, para que un GLB rehecho no salga del cache del navegador.
+export const VERSION = '3b60715f'
 // El hueso de mas que traen los clips: el soporte del arma en la mano izquierda
 // (gente.js hangHands), que tambien gira.
 export const SOCKET = 'Arma'
@@ -113,6 +116,11 @@ export function landsOf(style, n = 1) {
   return MOVES[blowOf(style, n)].lands
 }
 
+// Cada clip va en tres partes, para que las piernas puedan seguir caminando: la
+// cadera y las piernas (legs), del pecho para arriba (chest) y lo mismo con la
+// cintura girada lo que la cadera deja de girar (turned, golpes-player.js).
+export const PARTS = ['legs', 'chest', 'turned']
+
 // Lo que tarda cada capa en tapar a la de abajo y en irse, en segundos.
 const FADE = { loop: 0.2, blow: 0.09, Block: 0.1, Hit: 0.05, Fall: 0.12, Cheer: 0.18 }
 const OUT = 0.16
@@ -126,24 +134,27 @@ const STRIDE = 0.35
  * Los pesos de three.js para que las capas pesen `shares` (de abajo hacia arriba,
  * suman 1 como mucho) sobre un clip de base con peso 1. El mezclador divide por el
  * total, asi que tapar del todo es pesar mucho mas que la base. `legs` (0 a 1) es
- * cuanto mandan las piernas de la base: esa parte va en el clip de arriba (upper) y
- * no en el entero (full).
+ * cuanto mandan las piernas de la base: la cadera de la pelea pierde esa parte, y la
+ * cintura girada (turned) la pone. Asi el pecho mira igual en el medio del cambio.
  */
 export function weights(shares, legs = 0) {
   const sum = shares.reduce((a, b) => a + b, 0)
   const left = Math.max(LEAST, 1 - sum)
   const below = Math.max(LEAST, 1 - sum * (1 - legs))
   return shares.map((share) => {
-    const full = (share * (1 - legs)) / below
-    return { full, upper: Math.max(0, share / left - full) }
+    const chest = share / left
+    return {
+      legs: (share * (1 - legs)) / below,
+      chest: chest * (1 - legs),
+      turned: chest * legs
+    }
   })
 }
 
 /**
- * La pelea de un cuerpo. `actionOf(name, upper)` da la accion de ese clip (el entero
- * o el del pecho para arriba) con play(), stop(), setEffectiveWeight(n) y `time`; el
- * Fighter lleva el reloj de cada una. Se lo mueve con update(dt, moving), antes de
- * mezclar.
+ * La pelea de un cuerpo. `actionOf(name, part)` da la accion de esa parte del clip
+ * (PARTS) con play(), stop(), setEffectiveWeight(n) y `time`; el Fighter lleva el
+ * reloj de cada una. Se lo mueve con update(dt, moving), antes de mezclar.
  */
 export class Fighter {
   constructor(actionOf) {
@@ -243,15 +254,15 @@ export class Fighter {
   }
 
   play(layer) {
-    for (const upper of [false, true]) {
-      const action = this.actionOf(layer.name, upper)
+    for (const part of PARTS) {
+      const action = this.actionOf(layer.name, part)
       action.setEffectiveWeight(0)
       action.play()
     }
   }
 
   stop(layer) {
-    for (const upper of [false, true]) this.actionOf(layer.name, upper).stop()
+    for (const part of PARTS) this.actionOf(layer.name, part).stop()
   }
 
   // La guardia (o la cobertura) que toca, debajo de los golpes.
@@ -267,12 +278,17 @@ export class Fighter {
     this.layers.splice(old ? loops.length - 1 : loops.length, 0, layer)
   }
 
-  /** `moving` es si las piernas caminan: ahi la guardia se baja y el golpe no las toca. */
-  update(dt, moving = false) {
+  /**
+   * `moving` es si las piernas caminan: ahi la guardia se baja y el golpe no las toca.
+   * `real` es lo que paso sin la pausa del golpe (hit stop): el dano del duelo no la
+   * espera, asi que lo que todavia no dio va con ese reloj.
+   */
+  update(dt, moving = false, real = dt) {
     this.legs += ((moving ? 1 : 0) - this.legs) * Math.min(1, dt * 10)
-    for (const layer of this.layers) this.advance(layer, dt)
+    const past = (layer) => (layer.t < (MOVES[layer.name].lands || 0) ? real : dt)
+    for (const layer of this.layers) this.advance(layer, past(layer))
     for (const layer of [...this.waiting]) {
-      this.advance(layer, dt)
+      this.advance(layer, past(layer))
       if (layer.t < 0) continue
       this.waiting.splice(this.waiting.indexOf(layer), 1)
       this.start(layer)
@@ -284,7 +300,8 @@ export class Fighter {
       else if (!stays && layer.t > lasts - OUT) layer.out = true
       if (layer.name === 'Cheer' && this.legs > STRIDE) layer.out = true
       const fade = FADE[layer.name] || (loop ? FADE.loop : FADE.blow)
-      layer.k = Math.max(0, Math.min(1, layer.k + (layer.out ? -dt / OUT : dt / fade)))
+      const step = layer.out ? -dt / OUT : past(layer) / fade
+      layer.k = Math.max(0, Math.min(1, layer.k + step))
     }
     // Lo que tapa del todo una capa de encima ya no hace falta, salvo la guardia que
     // queda: ahi se vuelve cuando el golpe termina.
@@ -310,10 +327,10 @@ export class Fighter {
     this.share = 1 - left
     const parts = weights(shares, this.legs)
     this.layers.forEach((layer, i) => {
-      for (const upper of [false, true]) {
-        const action = this.actionOf(layer.name, upper)
+      for (const part of PARTS) {
+        const action = this.actionOf(layer.name, part)
         action.time = Math.min(layer.t, MOVES[layer.name].lasts)
-        action.setEffectiveWeight(upper ? parts[i].upper : parts[i].full)
+        action.setEffectiveWeight(parts[i][part])
       }
     })
   }

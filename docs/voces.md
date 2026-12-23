@@ -247,7 +247,8 @@ node scripts/generar-sfx.mjs --yes --budget 900   # genera lo que falta, con top
 El script dice los creditos antes y despues, no reintenta un pedido que falla
 (cada intento se cobra) y no vuelve a pedir un mp3 que ya existe. Los cuatro
 pasos se normalizaron despues con ffmpeg a un pico de -4 dB (llegaron entre
--8 y -18 dB); los demas quedaron como salieron.
+-8 y -18 dB), y el 2026-12-22 los demas se recortaron y nivelaron con `--tune`
+(mas abajo). Hace falta ffmpeg en el PATH: sin el no se pide nada.
 
 Generados el 2026-12-08: 14 efectos, 19,2 s en total. La cuenta paso de 7051 a
 6946 creditos: 105 en total (unos 5,5 por segundo; la documentacion dice hasta

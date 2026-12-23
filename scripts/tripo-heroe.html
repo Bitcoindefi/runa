@@ -2784,14 +2784,15 @@
       function facingFoe() {
         if (!world || !live || screen !== 'play') return false
         if (world.map === 'coliseum') return !!live.arena
-        if (world.map !== 'boss') return !!(meadow && meadow.rival())
+        if (world.map !== 'boss') return !!meadow && meadow.armed() !== undefined
         const rig = fight.rig
         if (!rig || !live.boss || live.boss.defeated) return false
         const { x, z } = rig.turn.position
         return Math.hypot(x - hero.root.position.x, z - hero.root.position.z) < 14
       }
-      // La guardia y los golpes del heroe, antes de mezclar sus clips.
-      function stance(dt) {
+      // La guardia y los golpes del heroe, antes de mezclar sus clips. `real` es el
+      // reloj del dano (golpes.js Fighter.update).
+      function stance(dt, real) {
         if (world && world.map !== 'city') fights.load()
         sound.equip(worn.left_hand || null)
         if (!heroFighter) {
@@ -2803,7 +2804,7 @@
           if (!heroFighter) return
         }
         heroFighter.guard(facingFoe() ? styleOf(worn.left_hand) : null)
-        heroFighter.update(dt, gaitClip !== 'Idle')
+        heroFighter.update(dt, gaitClip !== 'Idle', real)
       }
       // Los cosmeticos (armario.js): el tinte, el aura y las piezas de Blender de
       // assets/cosmeticos/, que se bajan recien cuando alguien las lleva.
@@ -4466,6 +4467,8 @@
         hurt: 0,
         swing: 0,
         shake: 0,
+        // Cuando empezo el ultimo tajo contra el Coloso (strikeFx).
+        swungAt: -Infinity,
         bits: [],
         // Lo que ya dijo el Coloso en esta pelea (bossTalk).
         talk: null
@@ -4887,10 +4890,20 @@
         })
       }
 
-      // El arma que corta el aire dentro de `delay` segundos.
+      // El arma que corta el aire dentro de `delay` segundos. Los que faltan sonar se
+      // callan si el duelo termina antes (hushWhiffs).
+      const whiffs = new Set()
       function whiffIn(delay, about) {
-        if (delay > 0) setTimeout(() => cue('whiff', 0, about), delay * 1000)
-        else cue('whiff', 0, about)
+        if (delay <= 0) return cue('whiff', 0, about)
+        const timer = setTimeout(() => {
+          whiffs.delete(timer)
+          cue('whiff', 0, about)
+        }, delay * 1000)
+        whiffs.add(timer)
+      }
+      function hushWhiffs() {
+        for (const timer of whiffs) clearTimeout(timer)
+        whiffs.clear()
       }
 
       // El golpe del heroe, que da dentro de `wait` segundos: el clip de su arma y un
@@ -5271,7 +5284,8 @@
       }
       // Lo ultimo que se vio del heroe en el duelo, para notar golpes y tajos.
       // predicted: cuando el invitado mostro su tajo al apretar, antes de que el
-      // host lo ordene (solo se ve; el dano lo decide el host).
+      // host lo ordene (solo se ve; el dano lo decide el host). owed: el host todavia
+      // no lo ordeno; cuando llega, ese golpe ya se vio y el que sigue no.
       // wound: la carga de este golpe ya se vio, y con ella el tajo entero.
       const duelSelf = {
         id: null,
@@ -5279,7 +5293,8 @@
         swinging: 0,
         winding: 0,
         wound: false,
-        predicted: -Infinity
+        predicted: -Infinity,
+        owed: false
       }
       // Lo que tarda un tick del juego (lib/game.js TICK_MS): la recarga del
       // duelo se cuenta en ticks.
@@ -5289,6 +5304,11 @@
       // Un tajo propio que llega del host hasta este tiempo despues del
       // predicho es el mismo: no se repite.
       const PREDICT_MS = 700
+      function alreadySeen() {
+        const seen = duelSelf.owed && performance.now() - duelSelf.predicted <= PREDICT_MS
+        duelSelf.owed = false
+        return seen
+      }
       // La pausa del golpe del duelo (hit stop): frena las animaciones de los dos.
       const duelStop = new HitStop()
       function duelImpact(kind, share, weapon) {
@@ -5548,7 +5568,7 @@
 
       // El rival del duelo con su arma en la mano y los clips de pelea: en guardia,
       // el golpe que carga (cae cuando termina la carga) y el que recibe.
-      function sparPeer(entry, who, moving, dt) {
+      function sparPeer(entry, who, moving, dt, real) {
         if (entry.hand && entry.weapon !== who.weapon) {
           entry.weapon = who.weapon
           const { hand } = entry
@@ -5582,7 +5602,7 @@
         }
         if (entry.hp !== null && who.hp < entry.hp) entry.fighter.hurt()
         entry.winding = who.winding
-        entry.fighter.update(dt, moving)
+        entry.fighter.update(dt, moving, real)
       }
 
       // Vuelve a la figura liviana: el jugador se alejo y otro ocupa su lugar.
@@ -5700,7 +5720,7 @@
           }
           // La pausa del golpe del duelo frena tambien al rival.
           const slow = dt * duelStop.scale(performance.now() / 1000)
-          sparPeer(entry, who, moving, slow)
+          sparPeer(entry, who, moving, slow, dt)
           entry.mixer.update(slow)
           boundRig(entry)
         }
@@ -5844,9 +5864,10 @@
           duelAim = null
           duelSelf.hp = null
           duelSelf.swinging = duelSelf.winding = 0
-          duelSelf.wound = false
+          duelSelf.wound = duelSelf.owed = false
           duelSelf.predicted = -Infinity
           duelSelf.rivalWinding = 0
+          hushWhiffs()
           reachFrame(null)
           if (!(world && world.map === 'boss')) hideFightBars()
           return
@@ -5904,13 +5925,12 @@
         duelSelf.id = arena.self.id
         // El tajo que ordeno el host: empieza con la carga (L7), para que caiga
         // cuando termina. Si el invitado ya lo mostro al apretar, no se repite.
-        const guessed = performance.now() - duelSelf.predicted <= PREDICT_MS
         const swung = arena.self.swinging > duelSelf.swinging
         if (arena.self.winding > 0 && !duelSelf.winding) {
           duelSelf.wound = true
-          if (!guessed) swingSword(duelWait(arena.self.winding))
+          if (!alreadySeen()) swingSword(duelWait(arena.self.winding))
         } else if (swung) {
-          if (!duelSelf.wound && !guessed) swingSword()
+          if (!duelSelf.wound && !alreadySeen()) swingSword()
           duelSelf.wound = false
         }
         duelSelf.winding = arena.self.winding
@@ -6188,11 +6208,10 @@
         // La pausa de un golpe en el campo (hit stop) tambien frena al heroe.
         // La del duelo tambien.
         if (mixer && avatar.visible) {
-          const slow = Math.min(
-            meadow ? meadow.timeScale() : 1,
-            duelStop.scale(performance.now() / 1000)
-          )
-          stance(dt * slow)
+          const field = meadow ? meadow.timeScale() : 1
+          const slow = Math.min(field, duelStop.scale(performance.now() / 1000))
+          // El dano del campo espera la pausa; el del duelo no.
+          stance(dt * slow, dt * field)
           mixer.update(dt * slow)
         }
         // El Coloso animado: el del mapa (fightFrame elige sus clips) y el del
@@ -7344,6 +7363,7 @@
       let termCols = 0
       let termRows = 0
       let shownGear = ''
+      let shownArm
       let firstGear = true
       let hudKey = ''
       const logLines = []
@@ -7622,14 +7642,22 @@
 
       function dressFrom(st) {
         const key = JSON.stringify(st.equipped)
-        if (key === shownGear) return
+        // En una pelea del campo, el arma con la que pelea: una estrategia puede
+        // cambiarla ahi (equip) sin tocar lo equipado.
+        const armed = meadow ? meadow.armed() : undefined
+        if (key === shownGear && armed === shownArm) return
+        const news = key !== shownGear && !firstGear
         shownGear = key
+        shownArm = armed
         for (const slot of SLOTS) {
-          const entry = st.equipped[slot]
+          let entry = st.equipped[slot]
+          if (slot === 'left_hand' && armed !== undefined && armed !== (entry ? entry.id : null)) {
+            entry = armed ? { id: armed } : null
+          }
           const id = entry ? entry.id : null
           if (worn[slot] === id && !firstGear) continue
           worn[slot] = id
-          wear(slot, entry, !firstGear)
+          wear(slot, entry, news)
         }
         firstGear = false
       }
@@ -8183,11 +8211,20 @@
         return !!(st && st.combat && meadow && meadow.handlesCombat(st))
       }
 
+      // Lo que se ve de un tajo antes de que pueda empezar otro. La recarga mas corta
+      // dura mas.
+      const SWING_MS = 380
       // El tajo del heroe contra el Coloso: el mismo con F, espacio o el boton.
       function strikeFx(st) {
         if (world && world.map === 'boss' && st && st.boss) {
-          // L6: con el arma recargando el golpe no sale, y el tajo tampoco.
-          if (!st.boss.strike || st.boss.strike.left <= 0) swingSword()
+          // L6: con el arma recargando el golpe no sale, y el tajo tampoco. Fuera de
+          // alcance no hay recarga: con la tecla apretada, un tajo termina antes de
+          // que empiece otro.
+          const now = performance.now()
+          if (now - fight.swungAt < SWING_MS) return
+          if (st.boss.strike && st.boss.strike.left > 0) return
+          fight.swungAt = now
+          swingSword()
         } else predictSwing(st)
       }
 
@@ -8202,6 +8239,7 @@
         const now = performance.now()
         if (now - duelSelf.predicted < Math.max(300, (self.cooldown || 0) * DUEL_TICK_MS)) return
         duelSelf.predicted = now
+        duelSelf.owed = true
         swingSword(duelWait(arena.windup))
       }
 

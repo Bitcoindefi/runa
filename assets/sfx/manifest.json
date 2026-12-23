@@ -3,6 +3,7 @@
   "sfx": {
     "swing": {
       "file": "swing.mp3",
+      "v": "da5b80e6",
       "kind": "whiff",
       "for": ["*", "sword"],
       "prompt": "Fast sword swoosh cutting through the air, short clean whoosh, fantasy game",
@@ -10,6 +11,7 @@
     },
     "hit_blade": {
       "file": "hit_blade.mp3",
+      "v": "8a96e15c",
       "kind": "hit",
       "for": ["*", "sword", "dagger"],
       "prompt": "Sword striking a monster, short punchy thud with a light slash, stylized fantasy game impact, not gory",
@@ -17,6 +19,7 @@
     },
     "hit_blunt": {
       "file": "hit_blunt.mp3",
+      "v": "b09d9891",
       "kind": "hit",
       "for": ["*", "warhammer"],
       "prompt": "Heavy weapon smacking a creature, short dull punch impact, stylized fantasy game",
@@ -24,54 +27,63 @@
     },
     "block": {
       "file": "block.mp3",
+      "v": "74e82b24",
       "kind": "block",
       "prompt": "Sword hitting a wooden shield with an iron rim, short solid clank",
       "seconds": 0.6
     },
     "growl": {
       "file": "growl.mp3",
+      "v": "7894cb32",
       "kind": "growl",
       "prompt": "Short angry growl of a fantasy monster before it attacks, stylized creature snarl",
       "seconds": 1
     },
     "hurt": {
       "file": "hurt.mp3",
+      "v": "f286b0c2",
       "kind": "hurt",
       "prompt": "Young male warrior short pained grunt when struck, no words",
       "seconds": 0.6
     },
     "kill": {
       "file": "kill.mp3",
+      "v": "70d5b65b",
       "kind": "kill",
       "prompt": "Monster defeated, short dying groan fading into a soft magical poof",
       "seconds": 1.2
     },
     "step_stone_1": {
       "file": "step_stone_1.mp3",
+      "v": "27667370",
       "kind": "step_stone",
       "prompt": "One single footstep of a leather boot on stone pavement, dry and close",
       "seconds": 0.5
     },
     "step_stone_2": {
       "file": "step_stone_2.mp3",
+      "v": "1f653a23",
       "kind": "step_stone",
       "prompt": "One single soft footstep of a leather boot on cobblestone, slight scuff",
       "seconds": 0.5
     },
     "step_earth_1": {
       "file": "step_earth_1.mp3",
+      "v": "43b648ee",
       "kind": "step_earth",
       "prompt": "One single footstep of a leather boot on a dry dirt path, soft crunch",
       "seconds": 0.5
     },
     "step_earth_2": {
       "file": "step_earth_2.mp3",
+      "v": "03587d44",
       "kind": "step_earth",
       "prompt": "One single footstep of a boot on grassy earth, muffled soft thud",
       "seconds": 0.5
     },
     "wind": {
       "file": "wind.mp3",
+      "v": "135617f2",
       "kind": "ambience",
       "prompt": "Gentle wind blowing over an open plain, soft steady breeze with occasional light gusts, calm ambience",
       "seconds": 10,
@@ -79,18 +91,21 @@
     },
     "levelup": {
       "file": "levelup.mp3",
+      "v": "c77523ad",
       "kind": "levelup",
       "prompt": "Fantasy level up chime, bright magical shimmer rising, short and rewarding",
       "seconds": 1.5
     },
     "coin": {
       "file": "coin.mp3",
+      "v": "0e6ddf8a",
       "kind": "coin",
       "prompt": "A few gold coins picked up, short bright jingle",
       "seconds": 0.5
     },
     "swing_sword_2": {
       "file": "swing_sword_2.mp3",
+      "v": "b7cf3227",
       "kind": "whiff",
       "for": ["sword"],
       "prompt": "Steel sword slash through the air, sharp airy swish with a faint metallic ring, short",
@@ -98,6 +113,7 @@
     },
     "swing_dagger": {
       "file": "swing_dagger.mp3",
+      "v": "6b31dfce",
       "kind": "whiff",
       "for": ["dagger"],
       "prompt": "Loud fast knife swipe through the air, sharp short swish, close microphone, game sound effect",
@@ -105,6 +121,7 @@
     },
     "swing_spear": {
       "file": "swing_spear.mp3",
+      "v": "c3432b29",
       "kind": "whiff",
       "for": ["spear"],
       "prompt": "Loud fast spear thrust, deep tight whoosh of a long wooden pole, close microphone, game sound effect",
@@ -112,6 +129,7 @@
     },
     "swing_hammer": {
       "file": "swing_hammer.mp3",
+      "v": "8eb9e425",
       "kind": "whiff",
       "for": ["warhammer"],
       "prompt": "Huge war hammer swinging down, slow heavy low whoosh of displaced air, no impact",
@@ -119,6 +137,7 @@
     },
     "swing_fist": {
       "file": "swing_fist.mp3",
+      "v": "2e83792e",
       "kind": "whiff",
       "for": ["unarmed"],
       "prompt": "Fast punch through the air, short soft swish of a sleeve, no impact",
@@ -126,6 +145,7 @@
     },
     "shoot_longbow": {
       "file": "shoot_longbow.mp3",
+      "v": "fa34a762",
       "kind": "whiff",
       "for": ["longbow"],
       "prompt": "Bow shot, loud twang of the string and a fast arrow whoosh right away, game sound effect",
@@ -133,6 +153,7 @@
     },
     "shoot_crossbow": {
       "file": "shoot_crossbow.mp3",
+      "v": "64e94705",
       "kind": "whiff",
       "for": ["crossbow"],
       "prompt": "Crossbow shot, loud wooden snap of the string and a fast bolt whoosh right away, game sound effect",
@@ -140,6 +161,7 @@
     },
     "cast_staff": {
       "file": "cast_staff.mp3",
+      "v": "570689f2",
       "kind": "whiff",
       "for": ["staff"],
       "prompt": "Magic staff casting a small arcane bolt, short bright whoosh with a sparkle, fantasy game",
@@ -147,6 +169,7 @@
     },
     "hit_blade_2": {
       "file": "hit_blade_2.mp3",
+      "v": "269ac358",
       "kind": "hit",
       "for": ["sword", "dagger"],
       "prompt": "Sword cutting into a leather hide, short crisp slash with a dull thump, stylized, not gory",
@@ -154,6 +177,7 @@
     },
     "hit_spear": {
       "file": "hit_spear.mp3",
+      "v": "94023cfb",
       "kind": "hit",
       "for": ["spear"],
       "prompt": "Spear tip stabbing a creature, short sharp puncture with a dull thump, stylized, not gory",
@@ -161,6 +185,7 @@
     },
     "hit_hammer": {
       "file": "hit_hammer.mp3",
+      "v": "3d2a7849",
       "kind": "hit",
       "for": ["warhammer"],
       "prompt": "War hammer crushing impact on a creature, deep heavy thud with a short crunch, big weight",
@@ -168,6 +193,7 @@
     },
     "hit_fist": {
       "file": "hit_fist.mp3",
+      "v": "a26bb631",
       "kind": "hit",
       "for": ["unarmed"],
       "prompt": "Bare fist punch landing on a body, short tight smack, stylized fighting game",
@@ -175,6 +201,7 @@
     },
     "hit_arrow": {
       "file": "hit_arrow.mp3",
+      "v": "60ee48e7",
       "kind": "hit",
       "for": ["longbow", "crossbow"],
       "prompt": "Arrow hitting a body, loud punchy thunk with a short wooden vibration, game sound effect",
@@ -182,6 +209,7 @@
     },
     "hit_magic": {
       "file": "hit_magic.mp3",
+      "v": "1fa26bf0",
       "kind": "hit",
       "for": ["staff"],
       "prompt": "Magic bolt exploding on impact, loud punchy arcane burst with sparks, game sound effect",
@@ -189,6 +217,7 @@
     },
     "hit_stone_1": {
       "file": "hit_stone_1.mp3",
+      "v": "52868c90",
       "kind": "hit",
       "for": ["stone"],
       "prompt": "Sword hitting a rock golem, loud hard stone clank with rubble falling, game sound effect",
@@ -196,6 +225,7 @@
     },
     "hit_stone_2": {
       "file": "hit_stone_2.mp3",
+      "v": "ad54800e",
       "kind": "hit",
       "for": ["stone"],
       "prompt": "Heavy hit breaking rock, loud punchy stone crack with debris, game sound effect",
@@ -203,6 +233,7 @@
     },
     "hit_bone_1": {
       "file": "hit_bone_1.mp3",
+      "v": "ce5cd269",
       "kind": "hit",
       "for": ["bone"],
       "prompt": "Weapon smashing a skeleton, loud dry bone crunch and rattle, game sound effect",
@@ -210,6 +241,7 @@
     },
     "hit_bone_2": {
       "file": "hit_bone_2.mp3",
+      "v": "5f3f3357",
       "kind": "hit",
       "for": ["bone"],
       "prompt": "Hard hit on bones, loud hollow wooden crack with bones clattering, game sound effect",
@@ -217,18 +249,21 @@
     },
     "block_2": {
       "file": "block_2.mp3",
+      "v": "01326b95",
       "kind": "block",
       "prompt": "Weapon parried by a metal shield, short bright ringing clang",
       "seconds": 0.6
     },
     "hurt_2": {
       "file": "hurt_2.mp3",
+      "v": "d34ea1f8",
       "kind": "hurt",
       "prompt": "Young man grunting in pain when hit, one loud short \"ugh\", game character voice",
       "seconds": 0.6
     },
     "hurt_3": {
       "file": "hurt_3.mp3",
+      "v": "f34f703f",
       "kind": "hurt",
       "prompt": "Young man taking a punch, one loud short \"oof\", game character voice",
       "seconds": 0.6
