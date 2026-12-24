@@ -3005,7 +3005,10 @@
         } catch (error) {
           console.warn('sin modelo de Tripo para', id, error)
         }
-        return BUILD[id] ? BUILD[id]() : part(new THREE.BoxGeometry(0.1, 0.1, 0.1), rune())
+        const spare = BUILD[id] ? BUILD[id]() : part(new THREE.BoxGeometry(0.1, 0.1, 0.1), rune())
+        // Un repuesto hecho a mano: la tienda no cambia por el la copia que ya muestra.
+        spare.userData.spare = true
+        return spare
       }
 
       // La pieza en el brazo del heroe de Tripo. Los soportes tienen los ejes del
@@ -3060,7 +3063,8 @@
         }
         if (announce && id) {
           pop(shown)
-          say(L('equipped ', 'equipaste ') + itemName(entry))
+          // En una tienda lo dice la tienda (tiendas.js), y este cartel le tapa la tira.
+          if (!shopCovers) say(L('equipped ', 'equipaste ') + itemName(entry))
           hop = performance.now()
         }
       }

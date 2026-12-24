@@ -338,15 +338,226 @@ test('tiendas datos: what happened between two readings of the shop', (t) => {
 })
 
 test('tiendas datos: the camera fits the room on wide and tall screens', (t) => {
-  for (const aspect of [0.45, 0.6, 0.9, 1.33, 1.78, 2.4]) {
+  // En los angostos la pared no entra de punta a punta: la prueba que sigue mira
+  // que entre lo que importa.
+  for (const aspect of [0.3, 0.4, 0.45, 0.6, 0.9, 1.33, 1.78, 2.4]) {
     const frame = datos.frameFor(aspect)
     t.ok(frame.fov >= 38 && frame.fov <= 64, 'fov ' + aspect)
     const distance = frame.pos[2] - frame.look[2]
     const half = distance * Math.tan(((frame.fov / 2) * Math.PI) / 180) * aspect
-    t.ok(half >= datos.ROOM.width / 2 - 0.2 - 0.01, 'the back wall fits at ' + aspect)
+    if (aspect > 1) {
+      t.ok(half >= datos.ROOM.width / 2 - 0.2 - 0.01, 'the back wall fits at ' + aspect)
+    }
     t.ok(frame.pos[2] > datos.ROOM.pedestal.z, 'the camera stays behind the pedestal')
+    // Las vigas cuelgan 0.22 del techo: desde encima taparian toda la sala.
+    t.ok(frame.pos[1] < datos.ROOM.height - 0.22 - 0.1, 'below the beams at ' + aspect)
   }
   t.alike(datos.frameFor('nope'), datos.frameFor(1))
+})
+
+// Un lienzo como los mide la sala: el titulo arriba, la tira abajo y, bajo el
+// titulo, el lugar de una etiqueta.
+function canvasOf(w, h, top, bottom = 66) {
+  const frame = datos.frameFor(w / h, { top: (top + 33) / h, bottom: bottom / h })
+  return { w, h, top, bottom, frame }
+}
+const PHONES = [
+  canvasOf(390, 581, 59),
+  canvasOf(390, 465, 101),
+  canvasOf(360, 377, 59),
+  canvasOf(360, 261, 85),
+  canvasOf(554, 390, 57),
+  canvasOf(554, 390, 87),
+  canvasOf(377, 375, 80),
+  // Los altos: la botica, que tiene la ficha baja, y una tableta parada.
+  canvasOf(390, 643, 59),
+  canvasOf(360, 679, 59),
+  canvasOf(448, 1024, 88)
+]
+const DESKTOPS = [canvasOf(934, 720, 75, 68), canvasOf(1534, 1080, 75, 68)]
+const ARMS = ['dagger', 'sword', 'spear', 'crossbow', 'warhammer', 'longbow']
+const ARMORS = ['leather', 'leather_cap', 'shield', 'boots', 'chainmail', 'iron_helmet', 'plate']
+const FORGE = ['dagger', 'sword', 'warhammer', 'shield', 'leather', 'iron_helmet', 'longbow']
+// Con todas las armas, el pecho y el escudo quedan juntos y sus etiquetas se pisan.
+const FULL = [...ARMS, 'leather', 'shield']
+const ALL = [...ARMS, ...ARMORS]
+const goodsOf = (ids) =>
+  datos.layoutGoods(ids.map((id) => ({ id, kind: items[id] ? items[id].kind : 'potion' })))
+
+test('tiendas datos: on a phone the keeper, the goods and the pedestal fit in the canvas', (t) => {
+  const { keeper, pedestal } = datos.ROOM
+  for (const { w, h, top, bottom, frame } of PHONES) {
+    const at = (x, y, z) => datos.pointOn(frame, w, h, [x, y, z])
+    const size = w + 'x' + h
+    for (const one of [...goodsOf(ARMS), ...goodsOf(ARMORS)]) {
+      const x = at(one.x, 1.5, one.z)[0]
+      t.ok(x > 0 && x < w, one.id + ' at ' + size)
+    }
+    t.ok(at(keeper.x, 1.5, keeper.z)[0] > 0, 'the keeper at ' + size)
+    // Las armas llegan a 2.47 de alto: arriba queda lugar para una etiqueta.
+    t.ok(at(0, 2.47, datos.ROOM.back)[1] >= top + 30, 'the wall under the title at ' + size)
+    t.ok(at(pedestal.x, pedestal.top, pedestal.z + 0.4)[1] <= h - bottom, 'the pedestal at ' + size)
+    // Y se aprovecha: en uno angosto y alto la sala llega de borde a borde, y entre las
+    // armas y lo que gira (hasta 1.29 de alto) queda aire para una etiqueta.
+    if (w / h > 0.7) continue
+    const last = at(datos.ROOM.goods.to + 0.6, 1.5, datos.ROOM.back + 0.75)[0]
+    t.ok(last > w * 0.97 && last < w * 1.01, 'from edge to edge at ' + size)
+    const air = at(pedestal.x, 1.29, pedestal.z)[1] - at(0, 1.23, datos.ROOM.back + 0.16)[1]
+    t.ok(air >= 30, 'room for a tag over what spins at ' + size)
+  }
+  t.is(datos.frameFor(934 / 720, { top: 0.15, bottom: 0.09 }).shift, 0, 'desktop stays as it was')
+})
+
+test('tiendas datos: the tags that are shown can be read and cover nothing', (t) => {
+  const over = (a, b) =>
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+  const words = [
+    ['Equipado', 'Puesto'],
+    ['25 ●', '25 ●'],
+    ['Nivel 2', 'Nv 2'],
+    ['En cofre', 'Cofre'],
+    ['110 ●', '110 ●']
+  ].map(([long, short]) => ({ long, short }))
+  const plan = (ids, view) =>
+    datos.tagPlan({ spots: goodsOf(ids), words: ids.map((id, i) => words[i % 5]), ...view })
+  for (const view of [...PHONES, ...DESKTOPS]) {
+    const at = (...point) => datos.pointOn(view.frame, view.w, view.h, point)
+    // Lo que gira en el pedestal: una espada, o la pocion, que es mas baja.
+    const { x, z } = datos.ROOM.pedestal
+    const spinning = (half, high) => ({
+      left: at(x - half, 0.8, z)[0],
+      right: at(x + half, 0.8, z)[0],
+      top: at(x, high, z)[1],
+      bottom: at(x, 0.4, z)[1]
+    })
+    const sets = [ARMS, ARMORS, FORGE, FULL, ALL, ARMS.slice(0, 3), ['potion'], ['dagger']]
+    for (const ids of sets) {
+      const { tags, seen } = plan(ids, view)
+      const where = ids[0] + ids.length + ' at ' + view.w + 'x' + view.h
+      const piece = ids[0] === 'potion' ? spinning(0.15, 1.05) : spinning(0.14, 1.29)
+      t.is(tags.length, ids.length, where)
+      t.ok(
+        tags.every(({ font }) => font >= (ids.length > 1 ? 13 : 15)),
+        'readable: ' + where
+      )
+      t.ok(
+        tags.every(
+          ({ box }) =>
+            box.left >= 0 &&
+            box.right <= view.w &&
+            box.top >= view.top + 1 &&
+            box.bottom <= view.h - view.bottom
+        ),
+        'between the title and the strip: ' + where
+      )
+      t.absent(
+        tags.some(({ letters }) => over(letters, piece)),
+        'nothing spins over the words: ' + where
+      )
+      // Las armas de la pared, que son lo mas alto: del centro, 0.2 a cada lado.
+      const hidden = goodsOf(ids).some((one, j) => {
+        if (one.mount !== 'rack') return false
+        const [left, top] = at(one.x - 0.2, 2.47, one.z)
+        const [right, low] = at(one.x + 0.2, 1.23, one.z)
+        return tags.some(({ box }, i) => i !== j && over(box, { left, right, top, bottom: low }))
+      })
+      t.absent(hidden, 'no tag on another weapon: ' + where)
+      t.ok(
+        seen.every((list, i) => list.includes(i)),
+        'the chosen one always has its tag: ' + where
+      )
+      const crossed = seen.some((list) =>
+        list.some((i) => list.some((j) => j > i && over(tags[i].box, tags[j].box)))
+      )
+      t.absent(crossed, 'no tag on another: ' + where)
+    }
+  }
+  // En la compu, todas; en un telefono no entran y va solo la de lo elegido.
+  for (const view of DESKTOPS) {
+    for (const ids of [ARMS, ARMORS, FORGE]) {
+      t.is(plan(ids, view).seen[0].length, ids.length, ids[0] + ' ' + view.w)
+    }
+    // Si dos se pisan, falta alguna de esas dos y no el resto.
+    t.ok(
+      plan(FULL, view).seen.every((list) => ARMS.every((id, i) => list.includes(i))),
+      'every weapon keeps its tag at ' + view.w
+    )
+  }
+  for (const view of PHONES) {
+    t.alike(plan(ARMORS, view).seen[3], [3], 'one tag at ' + view.w)
+  }
+  t.alike(datos.tagPlan({ spots: [], words: [], ...PHONES[0] }).tags, [], 'an empty forge')
+  t.ok(datos.plateOf('En cofre') > datos.plateOf('15 ●'), 'the plate follows its text')
+})
+
+test('tiendas datos: the pedestal shows the wall copy first and swaps the full one in', (t) => {
+  const turns = datos.pedestalTurns()
+  const { spare, copy, full } = datos.RANK
+  const sword = turns.next()
+  t.is(turns.offer(sword, copy), 'enter', 'the copy comes in at once')
+  t.is(turns.offer(sword, full), 'swap', 'the full one takes its place without a new entrance')
+  t.is(turns.offer(sword, copy), null, 'and never goes back to the copy')
+  // El entero llega antes que la copia (la pared todavia estaba cargando).
+  const spear = turns.next()
+  t.is(turns.offer(spear, full), 'enter')
+  t.is(turns.offer(spear, copy), null)
+  // El entero no cargo: su repuesto deja lugar a la copia, llegue antes o despues.
+  const hammer = turns.next()
+  t.is(turns.offer(hammer, spare), 'enter')
+  t.is(turns.offer(hammer, copy), 'swap')
+  t.is(turns.offer(hammer, spare), null)
+  // Cambios rapidos: lo que llega tarde es de otro objeto.
+  const bow = turns.next()
+  t.is(turns.offer(spear, full), null)
+  t.is(turns.offer(sword, full), null)
+  t.is(turns.offer(bow, copy), 'enter')
+})
+
+test('tiendas datos: every button has a fixed place of its own', (t) => {
+  const check = (actions, spots, where) => {
+    const used = actions.map(datos.spotOf)
+    t.is(new Set(used).size, used.length, 'no two in one place: ' + where)
+    t.ok(!used.includes('extra') || spots.extra, 'Sell or Other temper has its place: ' + where)
+    t.is(used.includes('talk'), spots.talk, 'Talk is always there or never: ' + where)
+    t.ok(used.includes('leave'), where)
+  }
+  for (const shop of ['weapons', 'armor', 'potions']) {
+    const game = new Runa({ presence: false })
+    game.player.gold = 40
+    game.player.items.add('sword')
+    game.shop = shop
+    const first = datos.spotsOf(game.shopModel())
+    game.shopModel().lines.forEach((line, i) => {
+      game.cursor = i
+      const model = game.shopModel()
+      t.alike(datos.spotsOf(model), first, 'choosing moves nothing: ' + line.id)
+      check(datos.actionsOf(model), first, shop + ' ' + line.id)
+    })
+  }
+  const game = atSira()
+  for (const tab of ['mejorar', 'templar', 'desguazar']) {
+    const spots = datos.spotsOf(datos.smithyView(game.smithyModel(), {}))
+    for (const sm of datos.smithyChoices(game)) {
+      t.is(sm.tab, tab)
+      check(datos.forgeActionsOf(sm), spots, tab + ' ' + sm.pick.id)
+    }
+    press(game, 'right')
+  }
+})
+
+test('tiendas datos: the forge card is measured with every choice, without choosing', (t) => {
+  const game = atSira()
+  game.player.items.add('leather')
+  press(game, 'right')
+  const before = JSON.stringify(game.smithyModel())
+  const all = datos.smithyChoices(game)
+  t.is(JSON.stringify(game.smithyModel()), before, 'the game stays as it was')
+  const count = (id) => all.filter((sm) => sm.pick.id === id).length
+  const { options } = game.smithyModel().pick.temper
+  t.is(count('sword'), options.length, 'a weapon counts once for each temper')
+  t.is(count('leather'), 1)
+  press(game, 'left')
+  t.is(datos.smithyChoices(game).length, game.smithyModel().rows.length, 'one for each item')
 })
 
 // Al lado de Sira, con la herreria abierta.
