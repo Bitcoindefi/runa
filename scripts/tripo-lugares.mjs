@@ -12,6 +12,10 @@
 //   cryptData(field, names) el piso de la cripta como datos de mapa, con `cripta`
 //   campData(field, names)  el campamento como datos de mapa, con `campamento`
 //   moodKey(data, moods)    que clima de efectos.js le toca a un mapa
+//   arrivalSpot(list, at)   la entrada de un mapa mas cercana a una celda, con el
+//                           giro de la camara al llegar ahi, o null
+//   arrivalsFor(data)       las entradas de los mapas que no las traen (arrive)
+//   parapet(rows)           un lugar amurallado con el muro del sur bajo
 //   crowded(kinds, w, h, x, y)  si una celda de arbol o roca tiene arbol o roca
 //                           en sus cuatro lados
 //   plantDensity(d, kind, { few, dense })  que parte de las plantas de una zona
@@ -92,6 +96,45 @@ export function crowded(kinds, width, height, x, y) {
   const solid = (i) => kinds[i] === 'tree' || kinds[i] === 'rock'
   const i = y * width + x
   return solid(i) && solid(i - 1) && solid(i + 1) && solid(i - width) && solid(i + width)
+}
+
+// La entrada de `list` mas cercana a la celda `at`, a 8 celdas o menos, o null.
+// Cada una dice desde donde mira la camara de tercera persona al llegar:
+// { x, y, azimuth } en grados desde el sur y, si ahi no entra la distancia de
+// siempre, `back` y `up`: cuantos metros atras y arriba del heroe se para hasta
+// el primer paso.
+export function arrivalSpot(list, at) {
+  if (!Array.isArray(list) || !at) return null
+  let best = null
+  let least = Infinity
+  for (const spot of list) {
+    const d = Math.abs(spot.x - at.x) + Math.abs(spot.y - at.y)
+    if (d > 8 || d >= least) continue
+    best = spot
+    least = d
+  }
+  return best
+}
+
+// Las entradas de los mapas que no traen `arrive` en sus datos, o null. El
+// castillo se cruza por un porton con la muralla atras: la camara se queda
+// adentro, cerca. En las ruinas no hace falta, el plano de la pelea ya mira al
+// Coloso.
+export function arrivalsFor(data) {
+  if (!data || data.id !== 'castle' || !Array.isArray(data.exits)) return null
+  const gate = data.exits.find((exit) => exit.to === 'city')
+  return gate ? [{ x: gate.x, y: gate.y - 2, azimuth: 0, back: 3.2, up: 2.6 }] : null
+}
+
+// Las filas de un lugar cerrado por murallas (#) con la del sur hecha un cerco
+// bajo (K), para que la camara mire por encima. Los dos postes de las puntas (+)
+// lo separan de los muros del costado: un cerco unido a una muralla se dibuja tan
+// alto como ella (survey en murallas.js).
+export function parapet(rows) {
+  const last = rows.length - 1
+  return rows.map((row, y) =>
+    y < last ? row : row.replace(/#/g, (_, x) => (x === 0 || x === row.length - 1 ? '+' : 'K'))
+  )
 }
 
 // Que parte (de 0 a 1) de los arboles, matas y rocas de una zona se dibuja, con

@@ -4304,7 +4304,8 @@ function ghostBlock(grid, g) {
 
 export function buildRamparts(world) {
   const { data, palette: look, group } = world
-  const style = STYLES[data.id] || STYLES.city
+  // Un piso de babel trae su piedra en los datos (`style`).
+  const style = data.style ? { ...STYLES.city, ...data.style } : STYLES[data.id] || STYLES.city
   const s = survey(world, style)
   // El monumento de la plaza toma su dibujo: esas paredes no son cerco.
   const monument = monumentGrid(world, s)

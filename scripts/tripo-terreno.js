@@ -700,6 +700,7 @@ function landObjects(land, roads, grid, woods) {
   const bark = new THREE.Color(land.trunk)
   const tint = new THREE.Color()
   const leaf = new THREE.Color()
+  const slope = new THREE.Color(land.meadow[1])
   const nearRoad = (x, z) => roads.some((road) => roadDistance(road, x, z)[1] < road.half + 5)
   const onQuad = (a, b, c, d, u, v) => {
     const [p, q, s, fu, fv] = u + v <= 1 ? [a, b, c, u, v] : [d, c, b, 1 - u, 1 - v]
@@ -726,7 +727,8 @@ function landObjects(land, roads, grid, woods) {
       const [mx, my, mz] = onQuad(a, b, c, d, 0.5, 0.5)
       if (my > land.snow - 3) continue
       const forested = woods(mx, mz) * land.trees + land.trees * 0.06 * smooth(10, 30, r)
-      const trees = steep > 0.75 ? 0 : (forested * area) / (near ? 19 : 36)
+      // Pasados los 120 m son casi toda niebla: ahi la ladera va sola.
+      const trees = steep > 0.75 || r > 120 ? 0 : (forested * area) / (near ? 19 : 36)
       const stones = (land.rocks * (0.25 + steep * 1.4) * area) / (near ? 60 : 160)
       const many = Math.floor(trees + stones + hash(i * 7 + k, k * 13 - i))
       for (let t = 0; t < many; t++) {
@@ -750,8 +752,10 @@ function landObjects(land, roads, grid, woods) {
         let shape = near ? kit.pine : kit.farPine
         if (oak) shape = near ? kit.oak : kit.farOak
         if (land.cypress && !oak) shape = near ? kit.cypress : kit.farPine
-        const size =
-          (near ? 1.6 : 2.1) * (0.85 + hash(seed, 4) * 0.5) * (1 + smooth(40, 160, r) * 0.6)
+        // Lejos la copa toma el tono de la ladera, como todo lo que hay detras de
+        // tanto aire: mas oscura o mas clara que ella parece que flota.
+        leaf.lerp(slope, smooth(60, 120, r) * 0.6)
+        const size = (near ? 1.6 : 2.1) * (0.85 + hash(seed, 4) * 0.5)
         at[1] -= 0.2
         const tall = 1 + hash(seed, 11) * 0.25
         placeShape(out, shape, at, { yaw, size, tall, leaf, bark, r })
@@ -1197,12 +1201,17 @@ export function buildTerrain(world) {
   const palette = world.palette || {}
   // Los hongos de afuera brillan con los colores de la luz del mapa.
   const glows = [palette.glow || 0xb78cff, palette.vein || palette.glow || 0x5fe8c8]
-  const land = { ...(LANDS[data.id] || (data.kind === 'boss' ? LANDS.boss : LANDS.city)), glows }
+  // Un lugar armado por la pagina (un piso de babel) puede traer su paisaje
+  // (`land`) y su pasto (`grass`, null si no crece nada) en los datos.
+  const own = data.land && { ...LANDS.city, ...data.land }
+  const table = LANDS[data.id] || (data.kind === 'boss' ? LANDS.boss : LANDS.city)
+  const land = { ...(own || table), glows }
   const roads = gateRoads(data, world.CX, world.CZ)
   const mesh = landscape(world, land, roads)
   group.add(mesh)
   const made = []
-  const spec = GRASS[data.id] || (data.kind === 'boss' ? null : GRASS.city)
+  const usual = GRASS[data.id] || (data.kind === 'boss' ? null : GRASS.city)
+  const spec = data.grass === undefined ? usual : data.grass
   if (spec && world.ground && world.ground.material.map) {
     const outside = { height: mesh.userData.height, roads, meadow: land.meadow[0] }
     const grass = grassField(world, spec, outside)
