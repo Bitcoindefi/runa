@@ -31,7 +31,9 @@ import { townsfolk } from './gente.js'
 import { cc0Library } from './pradera.js'
 import {
   KEEPER_KIND,
+  RANK,
   ROOM,
+  TAG,
   actionsOf,
   eventOf,
   forgeActionsOf,
@@ -42,11 +44,18 @@ import {
   frameFor,
   keeperOf,
   layoutGoods,
+  pedestalTurns,
+  plateOf,
+  smithyChoices,
+  smithyView,
+  spotOf,
+  spotsOf,
   statRows,
   statText,
-  smithyView,
   tagOf,
-  themeOf
+  tagPlan,
+  themeOf,
+  turningSize
 } from './tiendas-datos.js'
 
 // Este modulo corre en el navegador; el lint del repo lo revisa como codigo de Node.
@@ -93,6 +102,14 @@ const TAGS = {
   full: ['Full', 'Lleno'],
   poor: ['Short of gold', 'Falta oro'],
   buy: ['For sale', 'A la venta']
+}
+// Las de la pared son chicas: lo que no entra se dice mas corto, y si aun asi
+// no entran todas, mas corto todavia (tagPlan).
+const WALL_TAGS = { stored: ['In chest', 'En cofre'] }
+const SHORT_TAGS = {
+  equipped: ['Worn', 'Puesto'],
+  stored: ['Chest', 'Cofre'],
+  locked: ['Lv ', 'Nv ']
 }
 const SLOT_NAMES = {
   left_hand: ['weapon', 'arma'],
@@ -166,12 +183,19 @@ const CSS = `
   color: var(--s3-fg); text-shadow: 0 2px 6px #000, 0 0 2px #000; min-height: 1.3em;
 }
 .s3-card {
-  display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: hidden;
   padding: 18px 18px 14px; box-sizing: border-box;
   background: radial-gradient(120% 40% at 50% 0%, rgba(224, 192, 96, 0.08), rgba(224, 192, 96, 0) 60%),
     linear-gradient(180deg, #15120e, #0b0a09);
   border-left: 1px solid var(--s3-line);
 }
+/* Lo elegido, y escondido detras lo que diria cada otra cosa de la tienda: la
+   ficha mide lo que la mas alta y no se corre al elegir. */
+.s3-info { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr);
+  align-content: start; }
+.s3-info > *, .s3-rest > * { grid-area: 1 / 1; min-width: 0; }
+.s3-rest { display: none; visibility: hidden; pointer-events: none; }
+.s3-one { display: flex; flex-direction: column; gap: 12px; }
 .s3-name { font-size: 20px; font-weight: bold; color: var(--s3-fg); }
 .s3-tag { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 6px; font-size: 12px;
   border: 1px solid var(--s3-line); color: var(--s3-dim); }
@@ -192,17 +216,26 @@ const CSS = `
 .s3-tabs button { font: inherit; padding: 7px 4px; border-radius: 8px; cursor: pointer; background: #1c1813;
   color: var(--s3-dim); border: 1px solid var(--s3-line); touch-action: manipulation; }
 .s3-tabs button.on { color: var(--s3-gold); border-color: var(--s3-gold); }
-.s3-cost { display: flex; flex-wrap: wrap; gap: 6px; }
+.s3-cost { display: flex; flex-wrap: wrap; gap: 6px; font-size: 18px; margin-top: -8px; }
 .s3-cost span { border: 1px solid var(--s3-line); border-radius: 6px; padding: 2px 8px; }
 .s3-cost span.short { color: var(--s3-no); border-color: rgba(224, 122, 90, 0.5); }
 .s3-cost span.gain { color: var(--s3-ok); border-color: rgba(124, 214, 124, 0.4); }
-.s3-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+/* Cada boton tiene su lugar. El de Vender (u Otro temple) va arriba de todo y se
+   guarda aunque no este: sin el, los demas no se mueven y no se ve el hueco. */
+.s3-acts { flex: none; display: grid; gap: 8px;
+  grid-template: 'extra extra' 43px 'main main' 46px 'talk leave' 43px / 1fr 1fr; }
+.s3-acts.noextra { grid-template: 'main main' 46px 'talk leave' 43px / 1fr 1fr; }
+.s3-acts.notalk [data-spot='leave'] { grid-column: 1 / span 2; }
 .s3-acts button {
-  flex: 1 1 0; min-width: max-content; box-sizing: border-box;
-  font: inherit; padding: 11px 7px; border-radius: 8px; cursor: pointer; touch-action: manipulation;
+  min-width: 0; box-sizing: border-box; font: inherit; line-height: 1.15; padding: 2px 5px;
+  border-radius: 8px; cursor: pointer; touch-action: manipulation;
   background: #1c1813; color: var(--s3-fg); border: 1px solid var(--s3-line);
 }
-.s3-acts button.main { flex-basis: 100%; background: linear-gradient(180deg, #e8c86a, #b8922e); color: #1a1206;
+.s3-acts [data-spot='extra'] { grid-area: extra; }
+.s3-acts [data-spot='main'] { grid-area: main; }
+.s3-acts [data-spot='talk'] { grid-area: talk; }
+.s3-acts [data-spot='leave'] { grid-area: leave; }
+.s3-acts button.main { background: linear-gradient(180deg, #e8c86a, #b8922e); color: #1a1206;
   border-color: #f0d890; font-weight: bold; font-size: 16px; }
 .s3-acts button.warn { border-color: var(--s3-no); color: var(--s3-no); }
 .s3-acts button:disabled { opacity: 0.45; cursor: default; }
@@ -214,10 +247,33 @@ const CSS = `
 .s3-said.new { animation: s3-glow 1.2s ease-out; }
 @media (pointer: coarse) { .s3-acts kbd, .s3-keys { display: none; } }
 @media (prefers-reduced-motion: reduce) { .shop3d, .s3-said.new { animation: none; } }
+/* En un telefono, parado o acostado: el titulo, la ficha y los botones apretados,
+   que lo alto es para la sala. El lugar guardado de Vender va al final de la fila. */
+@media (max-width: 699px) and (orientation: portrait), (max-height: 539px) and (orientation: landscape) {
+  .s3-head { flex-wrap: wrap; gap: 5px 12px; justify-content: space-between; }
+  .s3-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+  .s3-sub { font-size: 12px; margin-top: 0; }
+  .s3-purse { gap: 5px; justify-content: flex-start; }
+  .s3-pill { padding: 1px 8px; font-size: 12px; }
+  .s3-one { flex-flow: row wrap; align-items: center; align-content: flex-start; gap: 5px 10px; }
+  .s3-top { display: contents; }
+  .s3-name, .s3-stats, .s3-why { flex: 1 0 100%; }
+  .s3-tag { margin-top: 0; }
+  .s3-price { font-size: 16px; }
+  .s3-cost { font-size: 13px; margin-top: 0; gap: 5px; }
+  .s3-cost span { padding: 1px 7px; }
+  .s3-stats { font-size: 13px; gap: 2px 12px; }
+  .s3-stats:empty, .s3-price:empty, .s3-about { display: none; }
+  /* Si la ficha no entra y se corre con el dedo, el motivo queda siempre a la vista. */
+  .s3-why:not(:empty) { position: sticky; bottom: 0; background: #0f0d0b; }
+  .s3-acts { grid-template: 'main main main' 46px 'talk leave extra' 44px / 1fr 1fr 1.35fr; }
+  .s3-acts.noextra { grid-template: 'main main' 46px 'talk leave' 44px / 1fr 1fr; }
+}
 /* Telefono parado: la sala arriba y la ficha abajo. */
 @media (max-width: 699px) and (orientation: portrait) {
-  .shop3d { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-  .s3-card { border-left: 0; border-top: 1px solid var(--s3-line); max-height: 47vh; gap: 8px;
+  .shop3d { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(40%, 1fr) auto; }
+  .s3-rest { display: grid; }
+  .s3-card { border-left: 0; border-top: 1px solid var(--s3-line); gap: 8px;
     padding: 12px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
   .s3-head { top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; }
   .s3-title { font-size: 18px; }
@@ -225,16 +281,23 @@ const CSS = `
   .s3-strip { padding: 8px 10px; }
   .s3-chip { min-width: 80px; padding: 6px 8px; }
   .s3-said { bottom: 62px; font-size: 13px; }
-  .s3-about { display: none; }
+}
+/* En uno chico la sala es baja: de quien forja se dice el nombre y hasta donde llega,
+   y el oro y los materiales van en una sola fila, que se corre con el dedo. */
+@media (max-width: 699px) and (max-height: 700px) {
+  .s3-role { display: none; }
+  .s3-purse { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
 }
 /* Telefono acostado: la ficha angosta al costado. */
 @media (max-height: 539px) and (orientation: landscape) {
   .shop3d { grid-template-columns: minmax(0, 1fr) 290px; font-size: 13px; }
-  .s3-card { padding: 10px 12px; gap: 6px; }
-  .s3-about { display: none; }
+  .s3-card { padding: 8px 12px; gap: 4px; }
+  .s3-stats { gap: 0 12px; }
   .s3-title { font-size: 17px; }
-  .s3-acts button { padding: 8px; }
+  .s3-name { font-size: 16px; }
+  .s3-acts, .s3-acts.noextra { grid-template-rows: 42px 40px; }
   .s3-acts button.main { font-size: 14px; }
+  .s3-acts kbd { display: none; }
 }
 `
 
@@ -371,8 +434,8 @@ function plaster(color, trim) {
 // La etiqueta de precio de cada exhibicion.
 function tagTexture() {
   const canvas = document.createElement('canvas')
-  canvas.width = 256
-  canvas.height = 96
+  canvas.width = TAG.width
+  canvas.height = TAG.height
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
   return { canvas, texture }
@@ -380,19 +443,20 @@ function tagTexture() {
 
 function drawTag(tag, text, tone, on) {
   const g = tag.canvas.getContext('2d')
-  g.clearRect(0, 0, 256, 96)
+  const wide = plateOf(text)
+  g.clearRect(0, 0, TAG.width, TAG.height)
   g.fillStyle = on ? 'rgba(40, 30, 12, 0.94)' : 'rgba(18, 14, 10, 0.86)'
   g.strokeStyle = on ? '#e0c060' : 'rgba(224, 192, 96, 0.45)'
   g.lineWidth = on ? 5 : 3
   g.beginPath()
-  g.roundRect(6, 10, 244, 76, 18)
+  g.roundRect((TAG.width - wide) / 2, (TAG.height - TAG.plate) / 2, wide, TAG.plate, 18)
   g.fill()
   g.stroke()
   g.fillStyle = { ok: '#7cd67c', no: '#e07a5a', gold: '#f0d070' }[tone] || '#e4e0d4'
-  g.font = 'bold 40px ui-monospace, Menlo, Consolas, monospace'
+  g.font = `bold ${TAG.font}px ui-monospace, Menlo, Consolas, monospace`
   g.textAlign = 'center'
   g.textBaseline = 'middle'
-  g.fillText(text, 128, 50)
+  g.fillText(text, TAG.width / 2, TAG.height / 2 + 2)
   tag.texture.needsUpdate = true
 }
 
@@ -547,29 +611,25 @@ export function createShops(ctx) {
   root.hidden = true
   root.innerHTML =
     '<div class="s3-stage"><canvas></canvas>' +
-    '<div class="s3-head"><div><div class="s3-title"></div><div class="s3-sub"></div></div>' +
+    '<div class="s3-head"><div class="s3-who"><div class="s3-title"></div><div class="s3-sub"></div></div>' +
     '<div class="s3-purse"></div></div>' +
     '<div class="s3-said" aria-live="polite"></div><div class="s3-strip"></div></div>' +
     '<aside class="s3-card"><div class="s3-tabs" hidden></div>' +
-    '<div><div class="s3-name"></div><span class="s3-tag"></span></div>' +
-    '<div class="s3-price"></div><div class="s3-stats"></div><div class="s3-about"></div>' +
-    '<div class="s3-why"></div><div class="s3-acts"></div><div class="s3-keys"></div></aside>'
+    '<div class="s3-info"><div class="s3-one"></div><div class="s3-rest" aria-hidden="true"></div></div>' +
+    '<div class="s3-acts"></div><div class="s3-keys"></div></aside>'
   document.body.append(root)
   const ui = {
     stage: root.querySelector('.s3-stage'),
     canvas: root.querySelector('canvas'),
+    head: root.querySelector('.s3-head'),
     title: root.querySelector('.s3-title'),
     sub: root.querySelector('.s3-sub'),
     purse: root.querySelector('.s3-purse'),
     said: root.querySelector('.s3-said'),
     strip: root.querySelector('.s3-strip'),
-    name: root.querySelector('.s3-name'),
     tabs: root.querySelector('.s3-tabs'),
-    tag: root.querySelector('.s3-tag'),
-    price: root.querySelector('.s3-price'),
-    stats: root.querySelector('.s3-stats'),
-    about: root.querySelector('.s3-about'),
-    why: root.querySelector('.s3-why'),
+    one: root.querySelector('.s3-one'),
+    rest: root.querySelector('.s3-rest'),
     acts: root.querySelector('.s3-acts'),
     keys: root.querySelector('.s3-keys')
   }
@@ -587,6 +647,7 @@ export function createShops(ctx) {
   let before = null
   let drawn = {}
   let size = ''
+  let view = null
   let saidCount = -1
   const cc0 = cc0Library()
 
@@ -653,41 +714,29 @@ export function createShops(ctx) {
     const H = ROOM.height
     const depth = ROOM.front - ROOM.back
 
-    // Piso, techo y paredes (sin la de la puerta: ahi esta la camara).
-    const floor = mesh(
-      keep(geoms, new THREE.PlaneGeometry(W, depth)),
-      floorMat,
-      0,
-      0,
-      (ROOM.front + ROOM.back) / 2
-    )
-    floor.rotation.x = -Math.PI / 2
-    group.add(floor)
-    const ceiling = mesh(
-      keep(geoms, new THREE.PlaneGeometry(W, depth)),
-      mats.dark,
-      0,
-      H,
-      (ROOM.front + ROOM.back) / 2
-    )
-    ceiling.rotation.x = Math.PI / 2
-    group.add(ceiling)
+    // Piso, techo y paredes (sin la de la puerta: ahi esta la camara). Van tres
+    // tramos seguidos: en un telefono parado la camara se aleja y con uno solo se
+    // veia donde terminan el piso y el techo.
+    const flat = keep(geoms, new THREE.PlaneGeometry(W, depth))
+    const long = keep(geoms, new THREE.PlaneGeometry(depth, H))
+    const end = ROOM.back + depth * 3
+    for (let z = ROOM.back + depth / 2; z < end; z += depth) {
+      const floor = mesh(flat, floorMat, 0, 0, z)
+      floor.rotation.x = -Math.PI / 2
+      const ceiling = mesh(flat, mats.dark, 0, H, z)
+      ceiling.rotation.x = Math.PI / 2
+      group.add(floor, ceiling)
+      for (const side of [-1, 1]) {
+        const wall = mesh(long, wallMat, (side * W) / 2, H / 2, z)
+        wall.rotation.y = -side * (Math.PI / 2)
+        group.add(wall)
+      }
+    }
     const back = mesh(keep(geoms, new THREE.PlaneGeometry(W, H)), wallMat, 0, H / 2, ROOM.back)
     group.add(back)
-    for (const side of [-1, 1]) {
-      const wall = mesh(
-        keep(geoms, new THREE.PlaneGeometry(depth, H)),
-        wallMat,
-        (side * W) / 2,
-        H / 2,
-        (ROOM.front + ROOM.back) / 2
-      )
-      wall.rotation.y = -side * (Math.PI / 2)
-      group.add(wall)
-    }
     // Vigas del techo y zocalo.
     const beam = keep(geoms, new THREE.BoxGeometry(W, 0.22, 0.24))
-    for (let z = ROOM.back + 0.6; z < ROOM.front; z += 1.6) {
+    for (let z = ROOM.back + 0.6; z < end; z += 1.6) {
       group.add(mesh(beam, mats.dark, 0, H - 0.11, z))
     }
     const skirt = keep(geoms, new THREE.BoxGeometry(W, 0.16, 0.05))
@@ -829,7 +878,7 @@ export function createShops(ctx) {
       )
     )
     const focus = new THREE.Group()
-    focus.position.y = ROOM.pedestal.top + 0.42
+    focus.position.y = ROOM.pedestal.top + ROOM.pedestal.float
     pedestal.add(focus)
     group.add(pedestal)
 
@@ -948,7 +997,8 @@ export function createShops(ctx) {
       pedestal,
       focus,
       focusId: null,
-      focusTicket: 0,
+      turns: pedestalTurns(),
+      layout,
       spin: 0,
       drag: null,
       ring,
@@ -1143,25 +1193,21 @@ export function createShops(ctx) {
     hit.userData.index = at.index
     holder.add(hit)
     const tag = tagTexture()
+    // Se dibuja encima de todo: en una sala baja, una viga del techo la cortaba. Y sin
+    // niebla, que con la camara lejos (lienzos altos) la oscurece.
     const tagMat = new THREE.SpriteMaterial({
       map: tag.texture,
       transparent: true,
-      depthWrite: false
+      depthWrite: false,
+      depthTest: false,
+      fog: false
     })
     mats.push(tagMat)
+    // Su lugar y su tamano los pone placeTags.
     const label = new THREE.Sprite(tagMat)
-    label.scale.set(0.62, 0.23, 1)
-    const below = {
-      rack: -0.82,
-      wall: -0.5,
-      stand: -0.18,
-      head: -0.42,
-      floor: -0.36,
-      shelf: -0.38
-    }[at.mount]
-    label.position.set(0, below, 0.25)
-    if (at.mount === 'stand') label.position.y = 1.98
-    holder.add(label)
+    label.visible = false
+    label.renderOrder = 1
+    group.add(label)
     const out = {
       at,
       line,
@@ -1172,7 +1218,7 @@ export function createShops(ctx) {
       item: null,
       glow: at.mount === 'stand' ? 0.95 : 0
     }
-    goodModel(line, at.mount, at.size, mats, true).then((object) => {
+    out.ready = goodModel(line, at.mount, at.size, mats, true).then((object) => {
       if (!object || !room || room.group !== group) return
       out.item = object
       holder.add(object)
@@ -1181,6 +1227,8 @@ export function createShops(ctx) {
   }
 
   const hitMaterial = new THREE.MeshBasicMaterial({ visible: false })
+  // Lo que hace goodModel a mano, sin esperar ningun archivo.
+  const MADE = ['stand', 'floor', 'shelf']
 
   // El modelo de un objeto de la tienda: el de Tripo (las armas, el escudo, el
   // yelmo) o uno hecho a mano (el pecho, las botas, la pocion), a su medida.
@@ -1305,23 +1353,39 @@ export function createShops(ctx) {
     const id = line ? line.id : null
     if (!room || room.focusId === id) return
     room.focusId = id
-    const ticket = ++room.focusTicket
+    const turn = room.turns.next()
     const r = room
-    for (const child of [...r.focus.children]) r.focus.remove(child)
-    if (!line) return
-    const at = r.displays[m.cursor] ? r.displays[m.cursor].at : null
-    const mount = at ? at.mount : 'shelf'
-    const size = mount === 'stand' ? 0.78 : mount === 'rack' ? 1.0 : mount === 'shelf' ? 0.42 : 0.62
-    goodModel(line, mount, mount === 'stand' ? 1.0 : 1, r.mats).then((object) => {
-      if (!object || room !== r || r.focusTicket !== ticket) return
-      const piece = sized(object, size)
-      r.focus.add(piece)
+    r.focus.clear()
+    const shown = r.displays[m.cursor]
+    if (!line || !shown) return
+    const mount = shown.at.mount
+    const size = turningSize(mount)
+    // El plato guarda el tamano y la entrada: al cambiar un modelo por otro no salta.
+    const plate = new THREE.Group()
+    r.focus.add(plate)
+    const put = (object, rank) => {
+      const what = object && room === r ? r.turns.offer(turn, rank) : null
+      if (!what) return
+      plate.clear()
+      plate.add(sized(object, size))
+      if (what === 'swap') return
       r.flash = 1
-      if (!calm() && piece.scale) {
-        const final = piece.scale.x
-        piece.scale.setScalar(final * 0.3)
-        piece.userData.grow = { from: final * 0.3, to: final, t: 0 }
-      }
+      if (calm()) return
+      plate.scale.setScalar(0.3)
+      plate.userData.grow = { from: 0.3, to: 1, t: 0 }
+    }
+    // Enseguida, la copia liviana que cuelga de la pared (comparte su geometria).
+    const copy = () => put(shown.item && shown.item.clone(true), RANK.copy)
+    if (shown.item) copy()
+    else shown.ready.then(copy)
+    // Y cuando llega, el modelo entero. Lo hecho a mano ya es el de la pared.
+    if (MADE.includes(mount)) return
+    goodModel(line, mount, 1, r.mats).then((object) => {
+      // Si el entero no cargo viene un repuesto: vale mas la copia de la pared,
+      // llegue antes o despues.
+      let spare = false
+      if (object) object.traverse((node) => (spare = spare || !!node.userData.spare))
+      put(object, spare ? RANK.spare : RANK.full)
     })
   }
 
@@ -1333,9 +1397,21 @@ export function createShops(ctx) {
     draw()
   }
 
-  function tagWords(tag, line) {
-    if (tag === 'locked') return pick(TAGS.locked) + line.minLevel
-    return pick(TAGS[tag] || TAGS.buy)
+  function tagWords(tag, line, short) {
+    const words = (short && short[tag]) || TAGS[tag] || TAGS.buy
+    return pick(words) + (tag === 'locked' ? line.minLevel : '')
+  }
+
+  // Lo que dice la etiqueta de la pared: el precio de lo que se puede comprar, lo
+  // forjado en la herreria, o como esta.
+  function wallWords(tag, line, forge) {
+    const price = tag === 'buy' || tag === 'poor' ? line.price + ' ●' : ''
+    const fixed = forge ? (line.plus ? '+' + line.plus : '') : price
+    if (fixed) return { long: fixed, short: fixed }
+    return {
+      long: tagWords(tag, line, WALL_TAGS),
+      short: tagWords(tag, line, { ...WALL_TAGS, ...SHORT_TAGS })
+    }
   }
 
   function paint(m) {
@@ -1343,13 +1419,14 @@ export function createShops(ctx) {
     redraw('head', [lang, m.id, m.name, m.mapId, room && room.keeper.who.name].join('|'), () => {
       ui.title.textContent = pick(NAMES[m.id] || [title(tr(m.name)), title(m.name)])
       const who = room && room.keeper.who
-      const named =
-        who && who.name ? who.name + (who.role ? ', ' + tr(who.role) : '') : title(tr(m.keeper))
+      const named = who && who.name ? who.name : title(tr(m.keeper))
+      const role = who && who.name && who.role ? ', ' + tr(who.role) : ''
       // En NOX la tienda se llama como su edificio; la herreria dice hasta donde mejora.
       let service =
         NAMES[m.id] && m.mapId === 'nox' && !m.smith ? ' <i>' + esc(title(tr(m.name))) + '</i>' : ''
       if (m.smith) service = ' <i>' + esc(L('up to +', 'hasta +') + m.smith.tier) + '</i>'
-      ui.sub.innerHTML = esc(named) + service
+      ui.sub.innerHTML =
+        esc(named) + (m.smith ? `<span class="s3-role">${esc(role)}</span>` : esc(role)) + service
     })
     const mats =
       m.smith && Array.isArray(m.smith.mats) ? m.smith.mats.filter((mat) => mat.have > 0) : []
@@ -1395,85 +1472,54 @@ export function createShops(ctx) {
         if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       }
     )
-    const line = m.pick
     ui.tabs.hidden = !forge
-    if (forge) paintForge(m, lang)
-    const worn = line && line.slot ? m.worn[line.slot] : null
-    const acts = forge ? [] : actionsOf(m)
-    if (!forge) {
-      redraw(
-        'card',
-        [
-          lang,
-          m.cursor,
-          line ? JSON.stringify(line) : '',
-          worn ? worn.label + worn.atk + worn.defense : '',
-          m.gold,
-          m.confirm
-        ].join('|'),
-        () => {
-          if (!line) {
-            ui.name.textContent = L('Nothing for sale', 'No hay nada a la venta')
-            ui.tag.textContent = ''
-            ui.price.textContent = ''
-            ui.stats.innerHTML = ''
-            ui.about.textContent = ''
-            ui.why.textContent = ''
-          } else {
-            const tag = tagOf(line, m)
-            ui.name.textContent = title(tr(line.name))
-            ui.tag.className = 's3-tag ' + tag
-            ui.tag.textContent = tagWords(tag, line)
-            const sale = line.sell && line.sell.ok ? line.sell.paid : 0
-            ui.price.innerHTML =
-              `<b>${line.price}</b> ${esc(L('gold', 'oro'))}` +
-              (sale ? ` <small>${esc(L('they pay you', 'te pagan'))} ${sale}</small>` : '')
-            const rows = statRows(itemOf(line), worn)
-            ui.stats.innerHTML = rows.length
-              ? `<span class="h"></span><span class="h n">${esc(worn ? L('Worn', 'Puesto') : L('Now', 'Ahora'))}</span>` +
-                `<span class="h n">${esc(L('This', 'Este'))}</span><span class="h"></span>` +
-                rows
-                  .map((row) => {
-                    const cls = row.better === null ? '' : row.better ? 'up' : 'down'
-                    const arrow = row.better === null ? '' : row.diff > 0 ? '&#9650;' : '&#9660;'
-                    return (
-                      `<span>${esc(pick(row.name))}</span><span class="n">${esc(statText(row.now, row.id))}</span>` +
-                      `<span class="n ${cls}">${esc(statText(row.then, row.id))}</span><span class="${cls}">${arrow}</span>`
-                    )
-                  })
-                  .join('')
-              : ''
-            const wornName = worn ? title(tr(worn.label || worn.name)) : ''
-            const slot = line.slot && SLOT_NAMES[line.slot] ? pick(SLOT_NAMES[line.slot]) : ''
-            ui.about.textContent =
-              title(tr(line.about)) +
-              (slot
-                ? ' · ' +
-                  L('Goes on: ', 'Va en: ') +
-                  slot +
-                  (wornName ? ' (' + L('now ', 'ahora ') + wornName + ')' : '')
-                : '')
-            const buy = acts.find((a) => a.id === 'buy')
-            ui.why.textContent = buy && !buy.ok && buy.reason ? title(tr(buy.reason)) : ''
-          }
-          ui.acts.innerHTML = acts
-            .map((a) => {
-              let text = pick(BUTTONS[a.id])
-              if (a.id === 'buy' && a.price) text += ' · ' + a.price
-              if (a.id === 'sell' && a.confirm) {
-                text = L('Sell anyway', 'Vender igual') + ' · ' + a.paid
-              } else if (a.id === 'sell' && a.paid) text += ' · ' + a.paid
-              const cls = [a.main ? 'main' : '', a.confirm ? 'warn' : ''].join(' ')
-              return `<button class="${cls}" data-key="${a.key}" ${a.ok ? '' : 'disabled'}>${esc(text)}<kbd>${KEYS[a.key]}</kbd></button>`
-            })
-            .join('')
-          ui.keys.textContent = L(
-            'Arrows choose · drag the pedestal to turn it',
-            'Flechas eligen · arrastra el pedestal para girarlo'
-          )
-        }
-      )
-    }
+    if (forge) paintTabs(m.smith, lang)
+    const spots = spotsOf(m)
+    redraw(
+      'card',
+      [
+        lang,
+        m.cursor,
+        JSON.stringify(m.pick),
+        forge ? JSON.stringify([m.smith.tab, m.smith.pick, m.smith.mats]) : JSON.stringify(m.worn),
+        m.gold,
+        m.confirm
+      ].join('|'),
+      () => {
+        ui.one.innerHTML = forge ? forgeCard(m.smith, m.pick) : shopCard(m, m.pick)
+        ui.acts.className =
+          's3-acts' + (spots.extra ? '' : ' noextra') + (spots.talk ? '' : ' notalk')
+        ui.acts.innerHTML = (forge ? forgeActionsOf(m.smith) : actionsOf(m)).map(button).join('')
+        ui.keys.textContent = forge
+          ? L(
+              'Up/down choose · left/right change tab · drag the pedestal to turn it',
+              'Arriba/abajo eligen · izq/der cambian de pestana · arrastra el pedestal'
+            )
+          : L(
+              'Arrows choose · drag the pedestal to turn it',
+              'Flechas eligen · arrastra el pedestal para girarlo'
+            )
+      }
+    )
+    // Lo que diria la ficha con cada otra cosa: guarda el alto de la mas grande. No
+    // lleva el cursor en la clave, porque elegir no lo cambia.
+    redraw(
+      'rest',
+      [
+        lang,
+        JSON.stringify(m.lines),
+        forge ? m.smith.tab + JSON.stringify(m.smith.mats) : JSON.stringify(m.worn),
+        m.gold,
+        m.level,
+        m.potions
+      ].join('|'),
+      () => {
+        const cards = forge
+          ? smithyChoices(session.runa).map((sm) => forgeCard(sm, m.lines[sm.cursor]))
+          : m.lines.map((line) => shopCard(m, line))
+        ui.rest.innerHTML = cards.map((card) => `<div class="s3-one">${card}</div>`).join('')
+      }
+    )
     // La ultima linea del registro del juego: lo que paso.
     const runa = session && session.runa
     const log = runa && Array.isArray(runa.log) ? runa.log : []
@@ -1488,21 +1534,108 @@ export function createShops(ctx) {
         ui.said.classList.add('new')
       }
     }
-    // Las etiquetas en la sala.
-    if (room) {
-      room.displays.forEach((one, i) => {
-        const line = m.lines[i]
-        if (!line) return
-        const tag = tags[i]
-        const key = [lang, tag, line.price, line.plus, i === m.cursor].join('|')
-        if (one.tagKey === key) return
-        one.tagKey = key
-        let text = tag === 'buy' || tag === 'poor' ? line.price + ' ●' : tagWords(tag, line)
-        if (forge) text = line.plus ? '+' + line.plus : tagWords(tag, line)
-        const tone = tag === 'equipped' || tag === 'owned' ? 'ok' : tag === 'buy' ? 'gold' : 'no'
-        drawTag(one.tag, text, tone, i === m.cursor)
-      })
+    if (room) placeTags(m, tags, forge)
+  }
+
+  // Las etiquetas en la sala: tagPlan dice cuales entran en este lienzo, de que
+  // tamano y donde. Se rehace si cambian el lienzo o lo que dicen, no al elegir.
+  function placeTags(m, tags, forge) {
+    if (!framing()) return
+    const words = m.lines.map((line, i) => wallWords(tags[i], line, forge))
+    const key = JSON.stringify(words)
+    if (room.tagsKey !== key || room.tags.view !== view) {
+      room.tagsKey = key
+      room.tags = { view, ...tagPlan({ spots: room.layout, words, ...view }) }
     }
+    const seen = room.tags.seen[m.cursor] || []
+    room.displays.forEach((one, i) => {
+      const plan = room.tags.tags[i]
+      const on = i === m.cursor
+      one.label.visible = seen.includes(i)
+      if (!one.label.visible) return
+      one.label.position.set(plan.x, plan.y, plan.z)
+      one.label.scale.set(plan.scale[0], plan.scale[1], 1)
+      const look = [plan.text, tags[i], on].join('|')
+      if (one.tagKey === look) return
+      one.tagKey = look
+      const tone = { equipped: 'ok', owned: 'ok', buy: 'gold' }[tags[i]] || 'no'
+      drawTag(one.tag, plan.text, tone, on)
+    })
+  }
+
+  // El lienzo de ahora con su encuadre: lo que tapan el titulo, arriba, y la tira,
+  // abajo (px), cambia con lo que se lleva, no al elegir. Bajo el titulo entra una
+  // etiqueta (33 px).
+  function framing() {
+    const w = ui.canvas.clientWidth
+    const h = ui.canvas.clientHeight
+    if (!w || !h) return null
+    const top = ui.head.offsetTop + ui.head.offsetHeight
+    const bottom = ui.strip.offsetHeight
+    const key = [w, h, top, bottom].join('|')
+    if (!view || view.key !== key) {
+      const frame = frameFor(w / h, { top: (top + 33) / h, bottom: bottom / h })
+      view = { key, w, h, top, bottom, frame }
+    }
+    return view
+  }
+
+  function button(a) {
+    let text = pick(BUTTONS[a.id])
+    if (a.id === 'buy' && a.price) text += ' · ' + a.price
+    if (a.id === 'sell' && a.confirm) text = L('Sell anyway', 'Vender igual')
+    if (a.id === 'sell' && a.paid) text += ' · ' + a.paid
+    if (a.id === 'scrap' && a.confirm) text = L('Scrap for good', 'Desguazar del todo')
+    const cls = [a.main ? 'main' : '', a.confirm ? 'warn' : ''].join(' ').trim()
+    return (
+      `<button class="${cls}" data-spot="${spotOf(a)}" data-key="${a.key}" ${a.ok ? '' : 'disabled'}>` +
+      `${esc(text)}<kbd>${KEYS[a.key]}</kbd></button>`
+    )
+  }
+
+  // La ficha de una cosa, igual en la tienda y en la herreria: los pedazos que
+  // faltan quedan vacios. `price`, `cost` y `stats` ya vienen en HTML.
+  function cardHtml({ name, tag, words, price, cost, stats, about, why }) {
+    return (
+      `<div class="s3-top"><div class="s3-name">${esc(name)}</div>` +
+      `<span class="s3-tag ${tag || ''}">${esc(words || '')}</span></div>` +
+      `<div class="s3-price">${price || ''}</div>${cost || ''}` +
+      `<div class="s3-stats">${stats || ''}</div><div class="s3-about">${esc(about || '')}</div>` +
+      `<div class="s3-why">${esc(why || '')}</div>`
+    )
+  }
+
+  // Lo que dice la tienda de un renglon.
+  function shopCard(m, line) {
+    if (!line) return cardHtml({ name: L('Nothing for sale', 'No hay nada a la venta') })
+    const worn = line.slot ? m.worn[line.slot] : null
+    const tag = tagOf(line, m)
+    const sale = line.sell && line.sell.ok ? line.sell.paid : 0
+    const wornName = worn ? title(tr(worn.label || worn.name)) : ''
+    const slot = line.slot && SLOT_NAMES[line.slot] ? pick(SLOT_NAMES[line.slot]) : ''
+    const buy = actionsOf({ ...m, pick: line }).find((a) => a.id === 'buy')
+    return cardHtml({
+      name: title(tr(line.name)),
+      tag,
+      words: tagWords(tag, line),
+      price:
+        `<b>${line.price}</b> ${esc(L('gold', 'oro'))}` +
+        (sale ? ` <small>${esc(L('they pay you', 'te pagan'))} ${sale}</small>` : ''),
+      stats: rowsHtml(
+        statRows(itemOf(line), worn),
+        [worn ? L('Worn', 'Puesto') : L('Now', 'Ahora'), L('This', 'Este')],
+        statText
+      ),
+      about:
+        title(tr(line.about)) +
+        (slot
+          ? ' · ' +
+            L('Goes on: ', 'Va en: ') +
+            slot +
+            (wornName ? ' (' + L('now ', 'ahora ') + wornName + ')' : '')
+          : ''),
+      why: buy && !buy.ok && buy.reason ? title(tr(buy.reason)) : ''
+    })
   }
 
   function costHtml(cost, gain) {
@@ -1524,31 +1657,26 @@ export function createShops(ctx) {
     return parts.length ? '<div class="s3-cost">' + parts.join('') + '</div>' : ''
   }
 
-  function rowsHtml(rows, after) {
+  // Los numeros en dos columnas, `heads`; `text` los escribe (statText o forgeText).
+  function rowsHtml(rows, heads, text) {
     if (!rows.length) return ''
     return (
-      `<span class="h"></span><span class="h n">${esc(L('Now', 'Ahora'))}</span>` +
-      `<span class="h n">${esc(after)}</span><span class="h"></span>` +
+      `<span class="h"></span><span class="h n">${esc(heads[0])}</span>` +
+      `<span class="h n">${esc(heads[1])}</span><span class="h"></span>` +
       rows
         .map((row) => {
           const cls = row.better === null ? '' : row.better ? 'up' : 'down'
           const arrow = row.better === null ? '' : row.diff > 0 ? '&#9650;' : '&#9660;'
           return (
-            `<span>${esc(pick(row.name))}</span><span class="n">${esc(forgeText(row.now, row.id))}</span>` +
-            `<span class="n ${cls}">${esc(forgeText(row.then, row.id))}</span><span class="${cls}">${arrow}</span>`
+            `<span>${esc(pick(row.name))}</span><span class="n">${esc(text(row.now, row.id))}</span>` +
+            `<span class="n ${cls}">${esc(text(row.then, row.id))}</span><span class="${cls}">${arrow}</span>`
           )
         })
         .join('')
     )
   }
 
-  // La herreria: la pestana (mejorar, templar, desguazar), lo que cuesta en oro y
-  // materiales, como queda y los botones. Todo sale de Runa.smithyModel().
-  function paintForge(m, lang) {
-    const sm = m.smith
-    const p = sm.pick
-    const line = m.pick
-    const acts = forgeActionsOf(sm)
+  function paintTabs(sm, lang) {
     redraw('tabs', [lang, sm.tab].join('|'), () => {
       ui.tabs.innerHTML = sm.tabs
         .map(
@@ -1557,82 +1685,52 @@ export function createShops(ctx) {
         )
         .join('')
     })
-    redraw(
-      'card',
-      [lang, sm.tab, m.cursor, JSON.stringify(p), JSON.stringify(sm.mats)].join('|'),
-      () => {
-        if (!p || !line) {
-          ui.name.textContent = L('Bring something to forge', 'No llevas nada para forjar')
-          ui.tag.textContent = ''
-          ui.price.textContent = ''
-          ui.stats.innerHTML = ''
-          ui.about.textContent = ''
-          ui.why.textContent = ''
-        } else {
-          const tag = forgeTagOf(line)
-          ui.name.textContent = title(tr(p.label))
-          ui.tag.className = 's3-tag ' + tag
-          ui.tag.textContent = tagWords(tag, line)
-          let head = ''
-          let cost = ''
-          let rows = []
-          let about = ''
-          let why = ''
-          const until = L('up to +', 'hasta +') + sm.tier
-          if (sm.tab === 'mejorar') {
-            const up = p.upgrade
-            head = up.cost
-              ? '<b>+' +
-                (up.plus - 1) +
-                ' &#8594; +' +
-                up.plus +
-                '</b> <small>' +
-                esc(until) +
-                '</small>'
-              : ''
-            cost = costHtml(up.cost, false)
-            rows = forgeRows(p.now, up.after, sm.tps)
-            why = up.ok ? '' : up.reason
-          } else if (sm.tab === 'templar') {
-            const temper = p.temper
-            const choice = temper.options.find((one) => one.id === (temper.choice || '')) || null
-            head = choice ? '<b>' + esc(title(tr(choice.name))) + '</b>' : ''
-            about = choice ? title(tr(choice.about)) : ''
-            cost = costHtml(temper.cost, false)
-            rows = forgeRows(p.now, temper.after, sm.tps)
-            why = temper.ok ? '' : temper.reason
-          } else {
-            const scrap = p.salvage
-            head = '<small>' + esc(L('You get', 'Te da')) + '</small>'
-            cost = costHtml({ gold: scrap.gold, mats: scrap.mats }, true)
-            rows = forgeRows(p.now, null, sm.tps)
-            about = scrap.confirm
-              ? L('Enter again to scrap it for good.', 'Enter otra vez para desguazarlo del todo.')
-              : L(
-                  'The item goes away; you can buy it again at +0.',
-                  'El objeto se va; se compra de nuevo a +0.'
-                )
-            why = scrap.ok ? '' : scrap.reason
-          }
-          ui.price.innerHTML = head + cost
-          ui.stats.innerHTML = rowsHtml(rows, sm.tab === 'desguazar' ? '' : L('After', 'Despues'))
-          ui.about.textContent = about
-          ui.why.textContent = why ? title(tr(why)) : ''
-        }
-        ui.acts.innerHTML = acts
-          .map((a) => {
-            let text = pick(BUTTONS[a.id])
-            if (a.id === 'scrap' && a.confirm) text = L('Scrap for good', 'Desguazar del todo')
-            const cls = [a.main ? 'main' : '', a.confirm ? 'warn' : ''].join(' ')
-            return `<button class="${cls}" data-key="${a.key}" ${a.ok ? '' : 'disabled'}>${esc(text)}<kbd>${KEYS[a.key]}</kbd></button>`
-          })
-          .join('')
-        ui.keys.textContent = L(
-          'Up/down choose · left/right change tab · drag the pedestal to turn it',
-          'Arriba/abajo eligen · izq/der cambian de pestana · arrastra el pedestal'
-        )
+  }
+
+  // La herreria: segun la pestana (mejorar, templar, desguazar), lo que cuesta en
+  // oro y materiales y como queda. Todo sale de Runa.smithyModel().
+  function forgeCard(sm, line) {
+    const p = sm.pick
+    if (!p || !line) {
+      return cardHtml({ name: L('Bring something to forge', 'No llevas nada para forjar') })
+    }
+    const tag = forgeTagOf(line)
+    const card = { name: title(tr(p.label)), tag, words: tagWords(tag, line) }
+    let after = L('After', 'Despues')
+    let rows = []
+    let step = null
+    if (sm.tab === 'mejorar') {
+      step = p.upgrade
+      if (step.cost) {
+        card.price =
+          `<b>+${step.plus - 1} &#8594; +${step.plus}</b> ` +
+          `<small>${esc(L('up to +', 'hasta +') + sm.tier)}</small>`
       }
-    )
+      card.cost = costHtml(step.cost, false)
+      rows = forgeRows(p.now, step.after, sm.tps)
+    } else if (sm.tab === 'templar') {
+      step = p.temper
+      const choice = step.options.find((one) => one.id === (step.choice || '')) || null
+      card.price = choice ? '<b>' + esc(title(tr(choice.name))) + '</b>' : ''
+      card.about = choice ? title(tr(choice.about)) : ''
+      card.cost = costHtml(step.cost, false)
+      rows = forgeRows(p.now, step.after, sm.tps)
+    } else {
+      step = p.salvage
+      card.price = '<small>' + esc(L('You get', 'Te da')) + '</small>'
+      card.about = step.confirm
+        ? L('Enter again to scrap it for good.', 'Enter otra vez para desguazarlo del todo.')
+        : L(
+            'The item goes away; you can buy it again at +0.',
+            'El objeto se va; se compra de nuevo a +0.'
+          )
+      card.cost = costHtml({ gold: step.gold, mats: step.mats }, true)
+      rows = forgeRows(p.now, null, sm.tps)
+      after = ''
+    }
+    card.stats = rowsHtml(rows, [L('Now', 'Ahora'), after], forgeText)
+    card.why = !step.ok && step.reason ? title(tr(step.reason)) : ''
+    return cardHtml(card)
   }
 
   // Los numeros del objeto de la tienda, de lib/content.js por la pagina: el
@@ -1651,35 +1749,28 @@ export function createShops(ctx) {
     const now = performance.now()
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0
     last = now
-    const w = ui.canvas.clientWidth
-    const h = ui.canvas.clientHeight
-    if (!w || !h) return
+    if (!framing()) return
+    const { w, h, frame: base } = view
     if (size !== w + 'x' + h) {
       size = w + 'x' + h
       renderer.setSize(w, h, false)
-      const framing = frameFor(w / h)
-      camera.fov = framing.fov
+    }
+    if (camera.userData.base !== base) {
+      camera.userData.base = base
+      camera.fov = base.fov
       camera.aspect = w / h
-      camera.position.set(...framing.pos)
-      camera.userData.base = framing
-      camera.updateProjectionMatrix()
+      camera.setViewOffset(w, h, 0, -base.shift * h, w, h)
     }
     const t = now / 1000
-    const base = camera.userData.base
-    if (base) {
-      // La camara respira un poco y mira hacia lo elegido.
-      const at = room && room.displays[m.cursor] ? room.displays[m.cursor].at : null
-      // En un lienzo angosto no entra todo: la camara sigue a lo elegido.
-      const follow = 0.06 + Math.max(0, Math.min(1, 1.5 - camera.aspect)) * 0.4
-      const lean = at ? (at.x - base.look[0]) * follow : 0
-      const sway = calm() ? 0 : Math.sin(t * 0.35) * 0.06
-      camera.position.set(
-        base.pos[0] + sway + lean,
-        base.pos[1] + (calm() ? 0 : Math.sin(t * 0.5) * 0.02),
-        base.pos[2]
-      )
-      camera.lookAt(base.look[0] + lean * 1.5, base.look[1], base.look[2])
-    }
+    // La camara respira un poco, pero no sigue a lo elegido: entra todo, y si se
+    // corriera, el segundo toque (que compra) caeria en otra cosa.
+    const sway = calm() ? 0 : Math.sin(t * 0.35) * 0.06
+    camera.position.set(
+      base.pos[0] + sway,
+      base.pos[1] + (calm() ? 0 : Math.sin(t * 0.5) * 0.02),
+      base.pos[2]
+    )
+    camera.lookAt(...base.look)
     if (room) {
       // El fuego titila.
       const flicker = calm() ? 1 : 0.85 + Math.sin(t * 11) * 0.07 + Math.sin(t * 6.3) * 0.08
@@ -1688,7 +1779,8 @@ export function createShops(ctx) {
       // Lo elegido gira sobre el pedestal (o lo gira quien arrastra).
       if (!room.drag) room.spin += dt * (calm() ? 0.2 : 0.7)
       room.focus.rotation.y = room.spin
-      room.focus.position.y = ROOM.pedestal.top + 0.42 + (calm() ? 0 : Math.sin(t * 1.4) * 0.04)
+      room.focus.position.y =
+        ROOM.pedestal.top + ROOM.pedestal.float + (calm() ? 0 : Math.sin(t * 1.4) * 0.04)
       for (const child of room.focus.children) {
         const grow = child.userData.grow
         if (!grow) continue
@@ -1707,14 +1799,9 @@ export function createShops(ctx) {
         tmp.y += one.glow
         room.halo.position.set(tmp.x, tmp.y, tmp.z - 0.05)
         room.halo.visible = true
-        room.marker.visible = true
-        room.marker.position.set(
-          tmp.x,
-          tmp.y +
-            (one.at.mount === 'stand' ? 1.32 : one.at.mount === 'rack' ? 0.95 : 0.6) +
-            Math.sin(t * 3) * 0.05,
-          tmp.z + 0.1
-        )
+        const { mark } = room.tags.tags[m.cursor]
+        room.marker.visible = mark !== null
+        room.marker.position.set(tmp.x, mark + Math.sin(t * 3) * 0.05, tmp.z + 0.1)
         room.marker.rotation.y = t * 2
         room.pickLight.intensity = 14
         room.pickLight.position.set(tmp.x, ROOM.height - 0.2, tmp.z + 2.2)
@@ -1930,7 +2017,7 @@ export function createShops(ctx) {
       : null,
     shown3d: room ? room.displays.filter((d) => d.item).map((d) => d.line.id) : [],
     focus: room ? room.focusId : null,
-    focusReady: !!(room && room.focus.children.length),
+    focusReady: !!(room && room.focus.children.some((plate) => plate.children.length)),
     buttons: [...ui.acts.querySelectorAll('button')].map((b) => ({
       key: b.dataset.key,
       text: b.firstChild ? b.firstChild.textContent : '',

@@ -27,7 +27,8 @@ export const ROOM = {
   goods: { from: -1.5, to: 3.3 },
   counter: { x: -2.35, z: -0.5, length: 2.4, width: 0.8 },
   keeper: { x: -3.1, z: -0.5 },
-  pedestal: { x: 0.45, z: 1.0, top: 0.45 }
+  // `float`: el centro de lo que gira, sobre la tapa.
+  pedestal: { x: 0.45, z: 1.0, top: 0.4, float: 0.4 }
 }
 
 // Cada tienda con su clima. `wall` y `floor` son colores; `stone` dice si la
@@ -140,7 +141,7 @@ export function mountOf(line) {
 // La altura del centro de cada exhibicion, lo que mide lo mas largo del objeto,
 // y cuanto se separa de la pared.
 const PLACES = {
-  rack: { y: 1.75, size: 1.25, out: 0.16 },
+  rack: { y: 1.85, size: 1.25, out: 0.16 },
   wall: { y: 1.95, size: 0.72, out: 0.12 },
   stand: { y: 0, size: 1.55, out: 0.75 },
   head: { y: 1.32, size: 0.46, out: 0.7 },
@@ -291,6 +292,54 @@ function talkOf(model) {
 }
 
 /**
+ * El lugar fijo de cada boton: 'main', 'extra' (vender, u otro temple: esta
+ * segun lo elegido), 'talk' o 'leave'. Asi ninguno cambia de sitio porque otro
+ * aparezca o se vaya.
+ */
+export function spotOf(action) {
+  if (action.main) return 'main'
+  return action.id === 'sell' || action.id === 'other' ? 'extra' : action.id
+}
+
+/**
+ * Que lugares se guardan en esta tienda (o pestana de la herreria), haga falta
+ * o no el boton con lo elegido ahora: { extra, talk }.
+ */
+export function spotsOf(model) {
+  const smith = model && model.smith
+  if (smith) return { extra: smith.tab === 'templar', talk: !!smith.talk }
+  return { extra: true, talk: !!(model && model.talk) }
+}
+
+// Lo que puede ir al pedestal, de peor a mejor: el repuesto hecho a mano (si el
+// modelo no cargo), la copia de la pared y el modelo entero.
+export const RANK = { spare: 1, copy: 2, full: 3 }
+
+/**
+ * Lo que va al pedestal: primero la copia liviana de la pared, que ya esta, y
+ * despues el modelo entero, que puede tardar o no llegar. `next()` empieza con
+ * otro objeto y da su turno; `offer(turn, rank)` dice que hacer con un modelo
+ * que llego: 'enter' (el primero: entra creciendo), 'swap' (uno mejor: ocupa su
+ * lugar sin entrar de nuevo) o null (es de otro objeto o ya hay uno mejor).
+ */
+export function pedestalTurns() {
+  let turn = 0
+  let best = 0
+  return {
+    next() {
+      best = 0
+      return ++turn
+    },
+    offer(of, rank) {
+      if (of !== turn || rank <= best) return null
+      const first = !best
+      best = rank
+      return first ? 'enter' : 'swap'
+    }
+  }
+}
+
+/**
  * Lo que dice la etiqueta de un renglon en la sala y en la lista: 'equipped',
  * 'owned', 'stored', 'locked' (falta nivel), 'poor' (falta oro), 'full' (no
  * entran mas pociones) o 'buy'.
@@ -360,31 +409,254 @@ export function eventOf(before, after) {
  * Donde va la camara para que entre la sala en un lienzo de `aspect` (ancho
  * sobre alto): desde la puerta, a la altura de los ojos, mirando al mostrador.
  * En un lienzo angosto (el telefono parado) se abre la lente y, si no alcanza,
- * se aleja. Devuelve { fov, pos: [x, y, z], look: [x, y, z] }.
+ * se aleja lo justo para que entren quien atiende y todo lo que se vende. No
+ * depende de lo elegido: la sala no se corre bajo el dedo al elegir otra cosa.
+ * `top` y `bottom` son la parte del alto que ocupan el titulo con una etiqueta
+ * debajo y la tira. Si en lo libre no entran la pared y el pedestal (la herreria en
+ * un telefono chico) se abre mas la lente, y `shift` es lo que baja la imagen (parte
+ * del alto) para que no queden tapados. Devuelve { fov, pos: [x, y, z], look: [x, y, z], shift }.
  */
-export function frameFor(aspect, room = ROOM) {
+export function frameFor(aspect, { top = 0, bottom = 0, room = ROOM } = {}) {
   const a = Math.max(0.3, Math.min(3, Number(aspect) || 1))
   // Que entren el fondo de punta a punta y el pedestal.
   const half = room.width / 2 - 0.2
   const look = [0.05, 1.25, -1.1]
-  let distance = 6.6
   const most = 64
-  let fov = (2 * Math.atan(half / (distance * a)) * 180) / Math.PI
+  const degrees = (tan) => (2 * Math.atan(tan) * 180) / Math.PI
+  let x = look[0]
+  let z = look[2] + 6.6
+  let fov = degrees(half / (6.6 * a))
   if (fov > most) {
     fov = most
-    distance = half / (a * Math.tan(((most / 2) * Math.PI) / 180))
+    // Quien atiende esta mas cerca que la pared: la camara se corre hacia el. A la
+    // derecha, lo ultimo es un maniqui, que se adelanta de la pared.
+    const left = room.keeper.x - 0.3
+    const right = room.goods.to + 0.6
+    const last = room.back + PLACES.stand.out
+    const wide = a * Math.tan(((most / 2) * Math.PI) / 180)
+    z = Math.max(z, ((right - left) / wide + last + room.keeper.z) / 2)
+    x = Math.min(x, left + wide * (z - room.keeper.z))
   }
-  fov = Math.max(38, fov)
-  const z = look[2] + distance
-  return {
-    fov: Number(fov.toFixed(2)),
-    pos: [
-      0.05,
-      Number((1.8 + Math.max(0, distance - 6.6) * 0.12).toFixed(3)),
-      Number(z.toFixed(3))
-    ],
-    look
+  // De mas lejos se mira de mas arriba: el pedestal queda lejos de la pared. Pero
+  // por debajo de las vigas del techo: desde encima taparian toda la sala.
+  const y = Math.min(room.height - 0.5, 1.8 + Math.max(0, z - 5.5) * 0.5)
+  // De la punta de las armas, en la pared, al borde de la tapa del pedestal.
+  const tall = (2.55 - y) / (z - room.back) + (y - room.pedestal.top) / (z - room.pedestal.z - 0.4)
+  const need = degrees(tall / Math.max(0.2, 1 - top - bottom) / 2)
+  const fixed = (n) => Number(n.toFixed(3))
+  const frame = {
+    fov: Number(Math.max(38, fov, need).toFixed(2)),
+    pos: [fixed(x), fixed(y), fixed(z)],
+    look: [fixed(x), look[1], look[2]]
   }
+  // Lo que le falta bajar a la punta de las armas y lo que puede bajar el pedestal.
+  const lack = top - pointOn(frame, a, 1, [x, 2.55, room.back])[1]
+  const edge = [x, room.pedestal.top, room.pedestal.z + 0.4]
+  const spare = 1 - bottom - pointOn(frame, a, 1, edge)[1]
+  const shift = lack > spare ? (lack + spare) / 2 : Math.max(lack, Math.min(spare, 0))
+  return { ...frame, shift: fixed(shift) }
+}
+
+// --- Las etiquetas de la sala ----------------------------------------------------
+
+/**
+ * Donde cae un punto de la sala en un lienzo de w por h px, con la camara de
+ * frameFor: [x, y, px por metro a esa distancia].
+ */
+export function pointOn(frame, w, h, point) {
+  const sub = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]]
+  const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
+  const unit = (p) => p.map((n) => n / Math.hypot(...p))
+  const front = unit(sub(frame.look, frame.pos))
+  const side = unit([-front[2], 0, front[0]])
+  const up = [
+    side[1] * front[2] - side[2] * front[1],
+    side[2] * front[0] - side[0] * front[2],
+    side[0] * front[1] - side[1] * front[0]
+  ]
+  const to = sub(point, frame.pos)
+  const k = h / 2 / Math.tan((frame.fov * Math.PI) / 360) / dot(to, front)
+  return [w / 2 + dot(to, side) * k, h * (0.5 + (frame.shift || 0)) - dot(to, up) * k, k]
+}
+
+// La mitad de ancho de lo exhibido, en metros (medido en la sala), y los que se
+// salen de lo comun.
+const HALF = { rack: 0.2, wall: 0.36, stand: 0.34, head: 0.24, floor: 0.25, shelf: 0.15 }
+const HALF_OF = { warhammer: 0.31, crossbow: 0.36, plate: 0.48 }
+// Hasta donde llega lo exhibido, desde `y`: [abajo, arriba].
+const SPAN = {
+  rack: [-0.62, 0.62],
+  wall: [-0.36, 0.36],
+  stand: [0, 1.76],
+  head: [-0.23, 0.23],
+  floor: [-0.21, 0.21],
+  shelf: [-0.2, 0.2]
+}
+// Lo que mide lo mas largo de cada cosa sobre el pedestal.
+const TURNING = { rack: 0.9, stand: 0.78, shelf: 0.42 }
+
+/** El tamano de lo elegido sobre el pedestal, en metros. */
+export function turningSize(mount) {
+  return TURNING[mount] || 0.62
+}
+
+// El borde de la etiqueta que toca al objeto: debajo, o arriba (`over`) si abajo
+// la taparia lo que gira en el pedestal o el palo del maniqui. La de un yelmo va
+// debajo, y arriba (`other`) si asi entran todas.
+const EDGE = {
+  rack: { at: -0.69 },
+  wall: { at: -0.41 },
+  stand: { at: 1.92, over: true },
+  head: { at: -0.31, other: 0.29 },
+  floor: { at: 0.28, over: true },
+  shelf: { at: -0.265 }
+}
+const OUT = 0.25 // cuanto se adelanta la etiqueta
+const LETTER = 0.0958 // lo que mide su letra en la sala, en metros
+
+// La etiqueta se dibuja en 256 x 96 con letra de 40, y la placa mide 76 de alto.
+export const TAG = { width: 256, height: 96, font: 40, plate: 76, char: 24, pad: 22, least: 116 }
+
+/** El ancho de la placa de una etiqueta, en las unidades de TAG. */
+export function plateOf(text) {
+  const wide = String(text).length * TAG.char + TAG.pad * 2
+  return Math.max(TAG.least, Math.min(TAG.width - 12, wide))
+}
+
+const overlap = (a, b, gap = 0) =>
+  a.left < b.right + gap &&
+  b.left < a.right + gap &&
+  a.top < b.bottom + gap &&
+  b.top < a.bottom + gap
+
+/**
+ * Las etiquetas de lo exhibido, legibles en un lienzo de w por h px. Van todas
+ * si entran con letra de 13 px (con las palabras largas o con las cortas) sin
+ * pisarse, sin tapar otra cosa y sin que lo que gira en el pedestal les tape el
+ * texto. Si no: en la compu, las que entran y siempre la de lo elegido (se
+ * esconden las que toque); en un telefono solo la de lo elegido, mas grande y en
+ * el aire libre sobre lo exhibido, que la tira de abajo ya lista el resto. El
+ * lugar de cada una no depende de lo elegido, asi no se corren al elegir.
+ *
+ * `spots` es layoutGoods(), `words` [{ long, short }] y `top` y `bottom` los px
+ * que ocupan el titulo y la tira. Devuelve { tags, seen }: `seen[i]` son las que
+ * se ven con lo `i` elegido, y cada una es { text, font, x, y, z, scale: [ancho,
+ * alto], mark, box, letters }: el centro y el tamano del cartel entero en metros,
+ * la altura de la flecha (null: no entra) y, en px, la letra, la placa y lo escrito.
+ */
+export function tagPlan({ spots, words, frame, w, h, top = 0, bottom = 0 }) {
+  const half = (spot) => HALF_OF[spot.id] || HALF[spot.mount]
+  const roof = (spot) => spot.y + SPAN[spot.mount][1]
+  // La caja en px de algo de `wide` por `high` metros con el centro en (x, y, z).
+  const box = (x, y, z, wide, high) => {
+    const [px, py, k] = pointOn(frame, w, h, [x, y, z])
+    return {
+      left: px - (wide * k) / 2,
+      right: px + (wide * k) / 2,
+      top: py - (high * k) / 2,
+      bottom: py + (high * k) / 2
+    }
+  }
+  // Lo exhibido. Un maniqui es ancho arriba, en los hombros, y angosto abajo.
+  const goods = spots.map((spot) => {
+    const [low, high] = SPAN[spot.mount]
+    const part = (from, to, wide) =>
+      box(spot.x, spot.y + (from + to) / 2, spot.z, wide * 2, to - from)
+    if (spot.mount !== 'stand') return [part(low, high, half(spot))]
+    return [part(1.35, high, half(spot)), part(0.9, 1.35, 0.3)]
+  })
+  // Lo que ocupa cada cosa cuando gira en el pedestal, adelante de la pared.
+  const turning = spots.map((spot) => {
+    const { x, z, top: lid, float } = ROOM.pedestal
+    const [low, high] = SPAN[spot.mount]
+    const size = turningSize(spot.mount)
+    const wide = (half(spot) * size) / (high - low)
+    return box(x, lid + float + 0.04, z + wide, wide * 2, size)
+  })
+  // Una etiqueta con el borde de abajo (`over`) o el de arriba en `edge`. La letra
+  // nunca es menor que `least` px; en un lienzo grande queda la de siempre.
+  const make = (spot, text, least, edge, over, x = spot.x) => {
+    const z = spot.z + OUT
+    const k = pointOn(frame, w, h, [x, edge, z])[2]
+    const font = Math.max(least, LETTER * k)
+    const unit = font / TAG.font / k // metros por unidad del dibujo
+    const high = TAG.plate * unit
+    const y = edge + ((over ? 1 : -1) * high) / 2
+    return {
+      text,
+      font,
+      x,
+      y,
+      z,
+      scale: [TAG.width * unit, TAG.height * unit],
+      mark: Math.max(roof(spot), over ? edge + high : -Infinity) + 0.2,
+      box: box(x, y, z, plateOf(text) * unit, high),
+      letters: box(x, y, z, text.length * TAG.char * unit, TAG.font * 0.75 * unit)
+    }
+  }
+  // Si una etiqueta sirve en ese lugar, sin mirar a las otras.
+  const clear = ({ box: one, letters }, i) =>
+    one.left >= 4 &&
+    one.right <= w - 4 &&
+    one.top >= top &&
+    one.bottom <= h - bottom &&
+    goods.every((parts, j) => j === i || !parts.some((part) => overlap(one, part))) &&
+    !turning.some((piece) => overlap(letters, piece, 3))
+  const apart = (one, other) => !overlap(one.box, other.box, 5)
+  // Arriba de todo lo que tenga debajo, y entera adentro del lienzo.
+  const above = (spot, text, least) => {
+    const own = roof(spot)
+    const { left, right } = make(spot, text, least, own, true).box
+    const [middle, , k] = pointOn(frame, w, h, [spot.x, own, spot.z + OUT])
+    const reach = (right - left) / 2 + 8
+    const at = Math.max(reach, Math.min(w - reach, middle))
+    const x = spot.x + (at - middle) / k
+    const under = spots.filter((_, j) =>
+      goods[j].some((part) => part.left < at + reach && at - reach < part.right)
+    )
+    const floor = Math.max(own, ...under.map(roof))
+    // La flecha va entre el objeto y su etiqueta; si asi no entra bajo el titulo (y
+    // 2 px, que la camara respira), va pegada al objeto y sin flecha.
+    const high = make(spot, text, least, Math.max(own + 0.34, floor + 0.08), true, x)
+    if (high.box.top >= top + 2) return { ...high, mark: own + 0.17 }
+    const over = Math.max(0, top + 2 - make(spot, text, least, floor + 0.08, true, x).box.top)
+    return { ...make(spot, text, least, floor + 0.08 - over / k, true, x), mark: null }
+  }
+  // Con una sola cosa hay lugar de sobra: va grande, como la de lo elegido.
+  const least = spots.length > 1 ? 13 : 15
+  let best = null
+  for (const [size, up] of [
+    ['long', false],
+    ['long', true],
+    ['short', false],
+    ['short', true]
+  ]) {
+    const tags = spots.map((spot, i) => {
+      const { at, over, other } = EDGE[spot.mount]
+      const flip = up && other !== undefined
+      return make(spot, words[i][size], least, spot.y + (flip ? other : at), over || flip)
+    })
+    // De izquierda a derecha, las que sirven y no se pisan.
+    const fit = []
+    tags.forEach((one, i) => {
+      if (clear(one, i) && fit.every((j) => apart(one, tags[j]))) fit.push(i)
+    })
+    if (!best || fit.length > best.fit.length) best = { tags, fit }
+  }
+  let { tags, fit } = best
+  if (fit.length < spots.length) {
+    // Un telefono: ahi a la letra de siempre hay que agrandarla al doble o mas, y
+    // tantas asi tapan la pared.
+    const usual = LETTER * pointOn(frame, w, h, [frame.look[0], 1.2, ROOM.back + OUT])[2]
+    const small = usual < least / 2
+    if (small) fit = []
+    tags = tags.map((one, i) => {
+      if (small) return above(spots[i], words[i].long, 15)
+      return clear(one, i) ? one : above(spots[i], one.text, 13)
+    })
+  }
+  const seen = tags.map((one, i) => [i, ...fit.filter((j) => j !== i && apart(one, tags[j]))])
+  return { tags, seen }
 }
 
 // --- La herreria ---------------------------------------------------------------
@@ -430,6 +702,33 @@ export function smithyView(sm, extra = {}) {
     confirm: null,
     smith: sm || null
   }
+}
+
+/**
+ * Todo lo que puede mostrar la pestana abierta de la herreria: un
+ * Runa.smithyModel() por objeto y, templando un arma, por temple. La ficha
+ * guarda el alto del mas grande. Se lee con un cursor aparte, heredado del
+ * juego: el juego no cambia.
+ */
+export function smithyChoices(runa) {
+  const now = runa.smithyModel()
+  const out = []
+  const read = (cursor, temper) => {
+    const other = Object.create(runa)
+    other.smithyCursor = cursor
+    other.smithyTemper = temper
+    other.smithyConfirm = false
+    return other.smithyModel()
+  }
+  for (let i = 0; i < now.rows.length; i++) {
+    const one = read(i, null)
+    out.push(one)
+    if (now.tab !== 'templar' || !one.pick || !one.pick.temper.weapon) continue
+    for (const option of one.pick.temper.options) {
+      if (option.id !== one.pick.temper.choice) out.push(read(i, option.id))
+    }
+  }
+  return out
 }
 
 /** La etiqueta de un objeto en la herreria: 'equipped', 'stored' o 'owned'. */
