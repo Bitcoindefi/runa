@@ -46,6 +46,8 @@
   "sin direccion": "no address",
   "la direccion publica no es valida": "the public address is not valid",
   "estado: sin wallet": "status: no wallet",
+  "sin wallet": "no wallet",
+  "wallet y pvp": "wallet and pvp",
   "ENTER / A  vincular direccion publica": "ENTER / A  link public address",
   "La clave secreta nunca se guarda ni se escribe aca.": "Your secret key is never stored or entered here.",
   "Los duelos sin apuesta funcionan por P2P.": "Duels without wagers use P2P.",

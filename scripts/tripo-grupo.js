@@ -35,7 +35,7 @@ const CSS = `
   flex-direction: column;
   overflow: hidden;
   box-sizing: border-box;
-  background: var(--ui-surface, rgba(18, 14, 9, 0.92));
+  background: var(--ui-surface-solid, rgba(18, 14, 9, 0.97));
   color: var(--ui-ink, #efe6cc);
   border: 2px solid var(--ui-edge, #a8843a);
   border-radius: var(--ui-r, 14px);
@@ -101,17 +101,22 @@ const CSS = `
   background: linear-gradient(var(--ui-gold-hi, #f6dc8f), var(--ui-gold-lo, #b8862e));
   color: var(--ui-gold-ink, #1a1409); font-weight: bold;
 }
-.grp-foot button:disabled { opacity: 0.45; cursor: default; }
+/* Apagado se ve chato, no transparente: el texto se sigue leyendo. */
+.grp-foot button:disabled {
+  background: rgba(0, 0, 0, 0.35); color: var(--ui-label, #cfc4a4); border-style: dashed;
+  cursor: default;
+}
 .grp-foot button.sure { outline: 2px dashed var(--ui-gold-hi, #f6dc8f); outline-offset: 2px; }
 .grp kbd { font: inherit; opacity: 0.7; margin-left: 6px; }
 .grp-status { flex-basis: 100%; margin: 0; min-height: 1.4em; }
 /* A lo ancho, los aventureros a la izquierda y el elegido a la derecha. */
-@media (min-width: 700px) {
+@media (min-width: 700px), (min-width: 600px) and (max-height: 539px) {
   .grp-body { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
   .grp-detail { position: sticky; top: 0; align-self: start; border-top: 0; }
 }
-@media (pointer: coarse) {
-  /* La hoja centrada entre la muesca, la isla y la barra de inicio. */
+/* Con el dedo en una pantalla grande (tableta): la hoja centrada entre la muesca,
+   la isla y la barra de inicio. */
+@media (pointer: coarse) and (min-width: 700px) and (min-height: 540px) {
   .grp {
     left: calc(50% + (var(--sal, 0px) - var(--sar, 0px)) / 2);
     top: calc(50% + (var(--sat, 0px) - var(--sab, 0px)) / 2);
@@ -119,17 +124,38 @@ const CSS = `
     max-height: calc(100vh - 24px - var(--sat, 0px) - var(--sab, 0px));
     max-height: calc(100dvh - 24px - var(--sat, 0px) - var(--sab, 0px));
   }
+}
+/* Celular y ventanas chicas: el panel ocupa la pantalla, como el inventario
+   (inventario.js). El registro, el joystick, el minimapa y los botones quedan
+   debajo, sin esconder nada. */
+@media (max-width: 699px), (max-height: 539px) {
+  .grp {
+    inset: 0; left: 0; top: 0; transform: none; width: auto; max-height: none;
+    border: 0; border-radius: 0; background: rgb(18, 14, 9);
+    padding: max(12px, var(--sat, 0px)) max(12px, var(--sar, 0px))
+      max(10px, var(--sab, 0px)) max(12px, var(--sal, 0px));
+  }
+  .grp-head { padding: 0 4px 8px; }
+  .grp-body { padding: 2px 4px 10px; }
+  .grp-foot { padding: 8px 4px 0; }
+}
+/* En una columna el elegido va debajo de la lista y siempre a la vista, con el por que
+   no se puede contratar: lo que se desliza es solo la lista. */
+@media (max-width: 599px), (max-width: 699px) and (min-height: 540px) {
+  .grp-body { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 14px; }
+  .grp-pack { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .grp-detail { flex: none; max-height: 45%; overflow: auto; box-sizing: border-box; }
+}
+@media (pointer: coarse) {
   .grp kbd { display: none; }
-  /* El registro de atras no se lee entre las filas. */
-  .grp { background: rgba(18, 14, 9, 0.96); }
 }
 @media (max-width: 480px) {
   .grp-pay { max-width: 88px; white-space: normal; }
 }
 @media (max-height: 520px) {
-  .grp-head { padding: 6px 12px 4px; }
-  .grp-body { padding: 2px 12px 6px; }
-  .grp-foot { padding: 6px 12px; }
+  .grp-head { padding: 0 4px 4px; }
+  .grp-body { padding: 2px 4px 6px; }
+  .grp-foot { padding: 6px 4px 0; }
 }
 /* La ficha del companero, debajo de las barras del heroe. */
 .grp-card { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
@@ -179,7 +205,7 @@ export function createParty(ctx) {
   root.innerHTML =
     '<header class="grp-head"><h2></h2><div class="grp-gold"></div>' +
     '<button type="button" class="grp-close" data-key="escape"></button></header>' +
-    '<div class="grp-body"><div><article class="grp-mate"></article>' +
+    '<div class="grp-body"><div class="grp-pack"><article class="grp-mate"></article>' +
     '<ul class="grp-list" role="listbox"></ul></div><article class="grp-detail"></article></div>' +
     '<footer class="grp-foot"><button type="button" class="main" data-key="enter"></button>' +
     '<button type="button" class="bye" data-key="x"></button>' +

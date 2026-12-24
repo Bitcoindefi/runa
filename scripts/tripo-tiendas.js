@@ -214,8 +214,8 @@ const CSS = `
 .s3-why { color: var(--s3-no); min-height: 1.2em; }
 .s3-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .s3-tabs[hidden] { display: none; }
-.s3-tabs button { font: inherit; padding: 7px 4px; border-radius: 8px; cursor: pointer; background: #1c1813;
-  color: var(--s3-dim); border: 1px solid var(--s3-line); touch-action: manipulation; }
+.s3-tabs button { font: inherit; min-height: 40px; padding: 7px 4px; border-radius: 8px; cursor: pointer;
+  background: #1c1813; color: var(--s3-dim); border: 1px solid var(--s3-line); touch-action: manipulation; }
 .s3-tabs button.on { color: var(--s3-gold); border-color: var(--s3-gold); }
 .s3-cost { display: flex; flex-wrap: wrap; gap: 6px; font-size: 18px; margin-top: -8px; }
 .s3-cost span { border: 1px solid var(--s3-line); border-radius: 6px; padding: 2px 8px; }
@@ -246,7 +246,10 @@ const CSS = `
 @keyframes s3-in { from { opacity: 0; } }
 @keyframes s3-glow { from { color: #ffe9a0; text-shadow: 0 0 14px rgba(224, 192, 96, 0.8), 0 2px 6px #000; } }
 .s3-said.new { animation: s3-glow 1.2s ease-out; }
-@media (pointer: coarse) { .s3-acts kbd, .s3-keys { display: none; } }
+@media (pointer: coarse) {
+  .s3-acts kbd, .s3-keys { display: none; }
+  .s3-tabs button { min-height: 44px; }
+}
 @media (prefers-reduced-motion: reduce) { .shop3d, .s3-said.new { animation: none; } }
 /* En un telefono, parado o acostado: el titulo, la ficha y los botones apretados,
    que lo alto es para la sala. El lugar guardado de Vender va al final de la fila. */
@@ -287,6 +290,7 @@ const CSS = `
    y el oro y los materiales van en una sola fila, que se corre con el dedo. */
 @media (max-width: 699px) and (max-height: 700px) {
   .s3-role { display: none; }
+  .s3-card { padding-top: 7px; gap: 7px; }
   .s3-purse { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
 }
 /* Telefono acostado: la ficha angosta al costado. */
@@ -610,6 +614,8 @@ export function createShops(ctx) {
   const root = document.createElement('div')
   root.className = 'shop3d'
   root.hidden = true
+  root.setAttribute('role', 'dialog')
+  root.setAttribute('aria-label', L('Shop', 'Tienda'))
   root.innerHTML =
     '<div class="s3-stage"><canvas></canvas>' +
     '<div class="s3-head"><div class="s3-who"><div class="s3-title"></div><div class="s3-sub"></div></div>' +

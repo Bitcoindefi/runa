@@ -166,6 +166,21 @@ const CSS = `
   #dialogo .respuestas button { min-height: 44px; }
   #dialogo .respuestas kbd { display: none; }
 }
+/* En un telefono angosto (360 px) las cuatro respuestas entran sin deslizar: el boton
+   de la caja va en el renglon del nombre y cada respuesta baja a 40 px. */
+@media (max-width: 400px) {
+  #dialogo .cuerpo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+    align-items: center;
+  }
+  #dialogo .texto, #dialogo .nota { grid-column: 1 / -1; }
+  #dialogo .accion {
+    grid-column: 2; grid-row: 1; margin: 0; min-width: 0; min-height: 40px; padding: 4px 12px;
+  }
+  #dialogo .respuestas button { min-height: 40px; }
+}
 /* En un telefono acostado el boton va al costado: abajo haria crecer la caja hasta los
    botones de la grilla. */
 @media (pointer: coarse) and (max-height: 520px) {

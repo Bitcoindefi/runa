@@ -401,10 +401,16 @@ const CSS = `
     right: calc(var(--sar) + var(--gut) + var(--mini) + var(--gap));
   }
 }
+/* El aviso de girar va debajo de la ficha (42 px parado), al lado del minimapa; con
+   la barra de un jefe o un rival arriba, la ficha y el aviso bajan juntos. */
 @media (pointer: coarse) and (orientation: portrait) {
   body:has(#minimap:not([hidden])) #rotate {
     left: calc(var(--sal) + var(--gut)); transform: none;
+    top: calc(var(--sat) + var(--gut) + 48px);
     max-width: calc(100vw - var(--sal) - var(--sar) - 2 * var(--gut) - var(--mini) - var(--gap));
+  }
+  body:has(#minimap:not([hidden])):has(:is(#bossbar, #foebar, #rivalbar):not([hidden])) #rotate {
+    top: calc(var(--sat) + var(--gut) + 92px);
   }
 }
 body:has(#minimap:not([hidden])) #gait { top: calc(16px + var(--mini) + 10px); bottom: auto; }
@@ -452,8 +458,20 @@ body:has(#minimap:not([hidden])) #gait { top: calc(16px + var(--mini) + 10px); b
 #atlas .atlas-legend i.tri { border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 #atlas .atlas-legend i.star { border-radius: 0; clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); width: 11px; height: 11px; }
 #atlas .atlas-hint { position: absolute; right: 12px; bottom: 12px; font-size: 12px; color: var(--dim, #7a7a72); pointer-events: none; }
+/* El boton de las referencias: solo en el celular parado, donde tapaban el mapa. */
+#atlas .atlas-key { display: none; }
 @media (pointer: coarse) and (orientation: portrait) {
-  #atlas .atlas-legend { grid-template-columns: repeat(3, auto); right: 12px; left: 12px; }
+  /* Plegadas detras de una ficha "?" (44 px); abiertas van encima, como siempre. */
+  #atlas .atlas-legend {
+    grid-template-columns: repeat(3, auto); right: 12px; left: 12px; bottom: 64px;
+    background: rgba(11, 11, 12, 0.94);
+  }
+  #atlas .atlas-legend[hidden] { display: none; }
+  #atlas .atlas-key {
+    display: block; position: absolute; left: 12px; bottom: 12px; width: 44px; height: 44px;
+    min-height: 0; padding: 0; border-radius: 50%; font-weight: bold; pointer-events: auto;
+    touch-action: manipulation;
+  }
   #atlas .atlas-hint { display: none; }
 }
 #atlas .atlas-ways {
@@ -557,6 +575,25 @@ export function createAtlas(ctx) {
   const canvas = document.createElement('canvas')
   const legend = document.createElement('ul')
   legend.className = 'atlas-legend'
+  legend.id = 'atlas-legend'
+  // Con el dedo y el celular parado las referencias van plegadas: la ficha las abre.
+  const narrow =
+    globalThis.matchMedia && globalThis.matchMedia('(pointer: coarse) and (orientation: portrait)')
+  const coarse = !!(globalThis.matchMedia && globalThis.matchMedia('(pointer: coarse)').matches)
+  const legendKey = document.createElement('button')
+  legendKey.type = 'button'
+  legendKey.className = 'atlas-key'
+  legendKey.textContent = '?'
+  legendKey.setAttribute('aria-controls', 'atlas-legend')
+  const foldLegend = (folded) => {
+    const fold = !!folded && !!narrow && narrow.matches
+    legend.hidden = fold
+    legendKey.setAttribute('aria-expanded', String(!fold))
+    legendKey.setAttribute('aria-pressed', String(!fold && !!narrow && narrow.matches))
+  }
+  legendKey.addEventListener('click', () => foldLegend(!legend.hidden))
+  // Al girar el telefono: acostado se ven siempre, parado vuelven a plegarse.
+  if (narrow && narrow.addEventListener) narrow.addEventListener('change', () => foldLegend(true))
   const hint = document.createElement('div')
   hint.className = 'atlas-hint'
   // Las piedras de viaje descubiertas, como botones (tocar una la elige), y la
@@ -581,7 +618,7 @@ export function createAtlas(ctx) {
   pickClose.textContent = '×'
   pickClose.addEventListener('click', () => choose(null))
   pick.append(pickWhat, pickGo, pickClose)
-  stage.append(canvas, legend, hint, pick)
+  stage.append(canvas, legend, legendKey, hint, pick)
   panel.append(bar, goal, ways, stage)
   document.body.append(panel)
   // Los textos fijos, en el idioma de ahora: se rearman al abrir el mapa y al
@@ -592,7 +629,9 @@ export function createAtlas(ctx) {
     panel.setAttribute('aria-label', L('Map', 'Mapa'))
     regionTab.textContent = L('Region', 'Region')
     kingdomTab.textContent = L('Kingdom', 'Reino')
-    closer.textContent = L('Close (M)', 'Cerrar (M)')
+    // Con el dedo no hay tecla M que nombrar.
+    closer.textContent = coarse ? L('Close', 'Cerrar') : L('Close (M)', 'Cerrar (M)')
+    legendKey.setAttribute('aria-label', L('Map key', 'Referencias'))
     pickClose.setAttribute('aria-label', L('Cancel', 'Cancelar'))
     hint.textContent = L(
       'Drag to move, wheel or pinch to zoom · Tap a waystone to travel · Tab switches · M or Esc closes',
@@ -1635,6 +1674,7 @@ export function createAtlas(ctx) {
     selected = null
     refusal = ''
     fillChrome()
+    foldLegend(true)
     show(which)
     fillHeader()
     fillWays()
