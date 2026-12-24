@@ -41,9 +41,15 @@ test('pantalla: sin mostrarla el juego sigue y no la arma', async (t) => {
   t.is(built, 0, 'nadie arma la pantalla')
   t.is(frames, 0, 'ni avisa que cambio')
 
+  // Los vecinos pasean por el reloj de verdad: con el reloj quieto, ninguno cambia
+  // de casilla entre un dibujo y el otro.
+  const now = game.runa.now
+  const still = now()
+  game.runa.now = () => still
   const shown = game.frame()
   t.is(built, 1, 'al pedirla se arma una vez')
   t.is(shown, view(), 'y es la de ahora')
+  game.runa.now = now
   game.frame()
   t.is(built, 1, 'sin cambios no se rehace')
 
