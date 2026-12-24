@@ -3,8 +3,9 @@
 // Design de ElevenLabs (solo voces adultas), o `voice`, el id de una voz ya hecha (con
 // `settings` si pide otros ajustes). Las que llevan `old` siguen en la cuenta de antes de
 // ElevenLabs: la nueva pide verificar su copia (docs/voces.md). Lo que dice sale del juego: su linea del mapa, las
-// de los aventureros y lib/dialogos.js, en ingles como las muestra la pagina, que busca
-// el mp3 por el texto exacto en assets/voces-npc/manifest.json.
+// de los aventureros y lib/dialogos.js, en ingles como las muestra la pagina en ese idioma,
+// que busca el mp3 por esa frase exacta en assets/voces-npc/manifest.json. En castellano la
+// pagina muestra la frase del juego y busca la voz por la misma frase en ingles.
 
 import aventureros from '../lib/aventureros.js'
 import babel from '../lib/chapter-zero/babel.js'
@@ -32,7 +33,8 @@ const LINE = new Map(
   ].map((npc) => [npc.id, npc.line])
 )
 
-// Lo que contesta en una charla (lib/dialogos.js): nunca lo que dice el heroe.
+// Lo que contesta en una charla (lib/dialogos.js): nunca lo que dice el heroe. Cada frase
+// como la lleva el juego (`es`) y como esta grabada (`en`).
 function talkLines(id) {
   const { greet = [], topics = [], quests = {} } = DIALOGOS[id] || {}
   const answers = (list) => list.flatMap((one) => one.answers)
@@ -50,19 +52,22 @@ function talkLines(id) {
       ...(words.epilogue ? [words.epilogue] : epilogue ? [{ es: epilogue }] : [])
     )
   }
-  return said.map((one) => one.en || english(one.es))
+  return said.map((one) => ({ es: one.es, en: one.en || english(one.es) }))
 }
 
-// Todo lo que dice una persona, sin repetir.
-function linesOf(id) {
+// Todo lo que dice una persona: { es, en }, la frase del juego y la grabada.
+function saidBy(id) {
   const who = ADVENTURERS.find((one) => one.id === id)
   const fixed = who
     ? [BUSY, TIRED, who.yes, who.bye, ...who.tips]
     : LINE.has(id)
       ? [LINE.get(id)]
       : []
-  return [...new Set([...fixed.map(english), ...talkLines(id)])]
+  return [...fixed.map((es) => ({ es, en: english(es) })), ...talkLines(id)]
 }
+
+// Las frases grabadas de una persona, sin repetir.
+const linesOf = (id) => [...new Set(saidBy(id).map((one) => one.en))]
 
 const VOICES = {
   aldren: {
@@ -231,6 +236,12 @@ const VOICES = {
 export const NPC_VOICES = Object.fromEntries(
   Object.entries(VOICES).map(([id, voice]) => [id, { ...voice, lines: linesOf(id) }])
 )
+
+// Cada frase como la lleva el juego, en castellano, con la que nombra su voz: { id, es,
+// en }. La pagina llega de `es` a `en` con juego.translate('en', es), en los dos idiomas.
+export function npcSources() {
+  return Object.keys(NPC_VOICES).flatMap((id) => saidBy(id).map((one) => ({ id, ...one })))
+}
 
 // Todas las frases: { id, text }.
 export function allNpcLines() {

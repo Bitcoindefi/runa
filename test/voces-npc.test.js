@@ -33,7 +33,8 @@ const talkOf = (who) => [...who.tips, BUSY, TIRED, who.yes, who.bye]
 const lines = npcFiles(manifest)
 const ROOT = path.join(__dirname, '..', 'assets', 'voces-npc')
 
-// La caja de dialogo busca el mp3 por el texto exacto que muestra la pagina: la frase
+// La caja de dialogo busca el mp3 por el texto exacto que muestra la pagina en ingles (en
+// castellano la pagina le pasa esa misma frase aparte, test/dialogo-voz.test.js): la frase
 // traducida con la misma cuenta que lib/locale.js. Una mayuscula de mas deja a alguien mudo.
 test('voces de NPC: todos los que hablan tienen voz, y cada frase es la que muestra el juego', (t) => {
   t.alike(Object.keys(NPC_VOICES).sort(), Object.keys(DIALOGOS).sort())

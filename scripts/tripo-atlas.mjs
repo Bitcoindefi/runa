@@ -408,7 +408,7 @@ const CSS = `
   }
 }
 body:has(#minimap:not([hidden])) #gait { top: calc(16px + var(--mini) + 10px); bottom: auto; }
-/* La caja de dialogo (tripo-dialogo.js) va arriba en el celular y tapaba la
+/* La caja de dialogo (tripo-dialogo.mjs) va arriba en el celular y tapaba la
    mitad de abajo del minimapa: parado baja hasta debajo; acostado termina antes. */
 @media (max-width: 700px) and (orientation: portrait), (pointer: coarse) and (orientation: portrait) {
   body:has(#minimap:not([hidden])) #dialogo { top: calc(var(--sat) + 16px + var(--mini) + var(--gap)); }
