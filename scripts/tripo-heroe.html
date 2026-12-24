@@ -6410,7 +6410,8 @@
         if (shook) camera.position.add(shook)
         // El calado de murallas y casas termina donde mira la camara, aunque la
         // pelea con el Coloso la suba: lo que esta detras del heroe no se cala.
-        seeView.y.value = !world ? 1 : shown ? shotAt.y : controls.target.y
+        seeView.at.value.copy(shown ? shotAt : controls.target)
+        seeView.low.value = !world || shown ? -0.2 : 1
         drawn.copy(camera, false)
         // Los carteles se proyectan con sus matrices antes del proximo dibujo.
         drawn.updateMatrixWorld()

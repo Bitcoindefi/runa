@@ -252,8 +252,9 @@ function material(spec) {
   return m
 }
 
-// Los arboles se abren mas que un muro: en la pelea hay dos y no uno.
-const TREE_CUT = { from: '1.1', to: '1.9', gone: '2.0' }
+// Los arboles se abren mas que un muro, porque en la pelea hay dos y no uno, y en
+// todo el largo de la camara mas alejada (16 m): en el bosque son muchos seguidos.
+const TREE_CUT = { from: '1.1', to: '1.9', gone: '2.0', reach: '16.0' }
 
 // Suma el calado de murallas.js al shader de un material, despues de lo que ya
 // tuviera. La clave del programa cambia para no compartirlo con el sin calar.

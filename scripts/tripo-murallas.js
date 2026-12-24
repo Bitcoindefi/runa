@@ -3939,13 +3939,12 @@ function colorsFor(style, look) {
 // La muralla no tapa al heroe: la camara 2.5D mira desde el sur y arriba, y un
 // paredon al sur del heroe lo esconde. Lo que queda entre la camara y el heroe,
 // cerca de la linea que los une, se cala con un tramado (dither de Bayer 4x4):
-// se ve a traves. El heroe esta donde mira la camara, a un metro del piso (la
-// pagina apunta ahi), asi que sale de la propia camara: no hace falta pasarlo.
-// tripo-mundo.js lo usa tambien para las casas y los modelos grandes.
-// seeView.y es la altura de ese punto: la pagina lo sube cuando levanta lo que
-// mira la camara (la pelea con el Coloso), asi el corte termina en el heroe y no
-// metros detras de el.
-export const seeView = { y: { value: 1 } }
+// se ve a traves. tripo-mundo.js lo usa tambien para las casas, los arboles y los
+// modelos grandes. seeView.at es el punto que mira la camara, que la pagina pasa
+// en cada cuadro: el corte termina ahi y no metros detras del heroe. seeView.low
+// es hasta que tan pareja puede ser la mirada (la altura del rumbo: -1 al piso, 0
+// al horizonte): en las tomas de charla, a la altura de los ojos, nadie se cala.
+export const seeView = { at: { value: new THREE.Vector3(0, 1, 0) }, low: { value: 1 } }
 // Donde esta el punto en el mundo; lo repetido (los arboles) suma el lugar de
 // cada copia.
 const CUT_AT = `
@@ -3959,8 +3958,10 @@ vCutAt = ( modelMatrix * cutAt ).xyz;`
 // metros de esa linea empieza a verse y desde donde queda entero. `gone`: lo que
 // esta pegado a la camara (a menos de esos metros) no se pinta; con el tramado
 // solo, una copa delante del lente era un velo de color sobre media pantalla.
-export function seeThrough(shader, { from = '0.8', to = '1.5', gone = '' } = {}) {
-  shader.uniforms.seeY = seeView.y
+// `reach`: hasta que distancia del heroe se cala lo que lo tapa.
+export function seeThrough(shader, { from = '0.8', to = '1.5', gone = '', reach = '9.0' } = {}) {
+  shader.uniforms.seeAt = seeView.at
+  shader.uniforms.seeLow = seeView.low
   const posed = shader.vertexShader.includes('#include <skinning_vertex>')
     ? '#include <skinning_vertex>'
     : '#include <begin_vertex>'
@@ -3972,20 +3973,21 @@ export function seeThrough(shader, { from = '0.8', to = '1.5', gone = '' } = {})
       '#include <common>',
       `#include <common>
       varying vec3 vCutAt;
-      uniform float seeY;
+      uniform vec3 seeAt;
+      uniform float seeLow;
       const float BAYER[ 16 ] = float[ 16 ]( 0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0 );`
     )
     .replace(
       '#include <clipping_planes_fragment>',
       `#include <clipping_planes_fragment>
       vec3 ahead = -vec3( viewMatrix[ 0 ][ 2 ], viewMatrix[ 1 ][ 2 ], viewMatrix[ 2 ][ 2 ] );
-      if ( ahead.y < -0.2 && vCutAt.y > 0.3 ) {
-        vec3 hero = cameraPosition + ahead * ( ( seeY - cameraPosition.y ) / ahead.y );
-        vec3 span = hero - cameraPosition;
+      vec3 span = seeAt - cameraPosition;
+      // Otra camara (un retrato, un probador) no mira ese punto: no cala.
+      if ( ahead.y < seeLow && vCutAt.y > 0.3 && dot( ahead, span ) > 0.95 * length( span ) ) {
         float along = clamp( dot( vCutAt - cameraPosition, span ) / dot( span, span ), 0.0, 1.0 );
         float left = ( 1.0 - along ) * length( span );
         float off = length( vCutAt - ( cameraPosition + span * along ) );
-        if ( left > 0.35 && left < 9.0 ) {
+        if ( left > 0.35 && left < ${reach} ) {
           float keep = mix( 0.2, 1.0, smoothstep( ${from}, ${to}, off ) );
           ${gone && `keep *= smoothstep( ${gone}, ${gone} * 2.0, distance( vCutAt, cameraPosition ) );`}
           ivec2 cell = ivec2( mod( gl_FragCoord.xy, 4.0 ) );
