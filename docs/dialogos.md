@@ -103,7 +103,9 @@ cura.
   manda su número al juego. Si el texto todavía se escribe, `Enter` antes lo completa.
 - **Voz:** en inglés, todo lo que dicen tiene su audio (`docs/voces.md`). Al agregar o
   cambiar una frase hay que grabarla: `node scripts/generar-voces-npc.mjs --yes`. En
-  castellano se lee, sin voz.
+  castellano el texto se lee en castellano y suena la misma voz, la grabada en inglés: la
+  página le pasa a la caja la frase en inglés aparte (`voiced` en
+  `scripts/tripo-heroe.html`). No hay voces en castellano.
 - El recorrido 3D sin partida sigue con la línea de siempre: ahí no hay partida que
   mirar.
 

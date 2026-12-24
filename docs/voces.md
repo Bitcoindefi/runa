@@ -234,9 +234,10 @@ more".
 ## Las voces de la gente
 
 Las 37 personas con las que se puede hablar (RUNA, NOX, el camino real, Hiperborea y Babel)
-dicen en ingles todo lo suyo en la caja de dialogo (`scripts/tripo-dialogo.js`): 306 frases.
+dicen en ingles todo lo suyo en la caja de dialogo (`scripts/tripo-dialogo.mjs`): 306 frases.
 Los datos estan en `scripts/tripo-voces-npc.mjs` y los audios en
-`assets/voces-npc/<id>/en/<n>.mp3`. En castellano se leen, sin voz.
+`assets/voces-npc/<id>/en/<n>.mp3`. En castellano el texto se lee en castellano y la voz
+es la misma, la grabada en ingles: no hay voces en castellano.
 
 - **Lo que dicen** sale del juego: su linea del mapa, las de los aventureros y las respuestas
   de `lib/dialogos.js`. No hay una lista aparte: una frase nueva aparece sola como
@@ -271,11 +272,33 @@ que nadie quede mudo.
 La pagina pide `manifest.json` cada vez que se carga y pone la version de cada persona (`v`)
 en la direccion de sus mp3: los que se graban de nuevo no salen del cache del navegador.
 
-Busca el mp3 por el texto exacto: primero en `own` (`{ id: { texto: mp3 } }`), lo que dicen
-varios, como `BUSY` y `TIRED`; despues en `lines` (`{ texto: mp3 }`), lo que dice uno solo.
-Sin mp3, el texto va sin voz. `dialogue.say(id, texto)` hace sonar la voz sin abrir la caja,
-tambien con la pantalla de texto a la vista, y `dialogue.hush()` la calla. Con `Enter` el
-texto se completa y la voz sigue.
+Busca el mp3 por el texto exacto en ingles: primero en `own` (`{ id: { texto: mp3 } }`), lo
+que dicen varios, como `BUSY` y `TIRED`; despues en `lines` (`{ texto: mp3 }`), lo que dice
+uno solo (`voiceFile`). Sin mp3, el texto va sin voz. `dialogue.say(id, texto)` hace sonar la
+voz sin abrir la caja, tambien con la pantalla de texto a la vista, y `dialogue.hush()` la
+calla. Con `Enter` el texto se completa y la voz sigue.
+
+La caja recibe por separado lo que muestra y la frase que nombra la voz:
+`dialogue.show({ text, voice })`. El juego lleva todo en castellano; la pagina muestra
+`tr(frase)`, en el idioma elegido, y pasa como `voice` la frase en ingles,
+`voiced(frase)`, que es `juego.translate('en', frase)`: la misma cuenta con la que se grabo
+(`english` en `scripts/tripo-voces-npc.mjs`). En ingles las dos son iguales. Sin `voice`, la
+caja busca la voz por el texto que muestra. Una frase que no llega a ningun mp3 queda sin
+voz, nunca con la de otra.
+
+El texto se escribe al ritmo de la voz: al saber cuanto dura el mp3 de la primera linea, la
+caja reparte en ese tiempo las letras que se leen (las del castellano, si ese es el idioma),
+un 5 % mas rapido. Una traduccion mas larga que la frase grabada se escribe mas rapido y
+termina con la voz igual.
+
+Todo lo que abre una voz pasa por ahi: la charla (`syncTalk`, tambien con la pantalla de
+texto a la vista), la linea de quien no conversa o del que atiende un mostrador
+(`showNpc`), el recorrido sin partida (`talk`) y lo que dice el companero al contratarse o
+irse (`voice` de `createCompanion`). `test/dialogo-voz.test.js` recorre todas las frases
+grabadas y revisa que en castellano lleguen al mismo mp3 que en ingles. Tambien lee la
+pagina: cada `dialogue.show` y cada `dialogue.say` tiene que llevar la frase en ingles, asi
+una caja nueva no deja muda a nadie en castellano. Al cambiar de idioma con una charla
+abierta, el texto se escribe de nuevo y la voz empieza otra vez.
 
 ### Dos cuentas
 

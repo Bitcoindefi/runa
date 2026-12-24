@@ -12,7 +12,8 @@
 // color), text(texto en castellano) que traduce, extras() (lo de gente.js, o null si el
 // equipo no da para gente en 3D), figure(color) (la figura simple), free(x, z),
 // ground(x, z), meadow, seen(id) (donde se lo veia en el mapa, o null), home(id) (donde
-// lo tiene ahora la partida, si anda por este mapa, o null) y voice(id, texto).
+// lo tiene ahora la partida, si anda por este mapa, o null) y voice(id, texto en castellano):
+// la pagina sabe con que frase esta grabada.
 import * as THREE from 'three'
 import { townsfolk } from './gente.js'
 import { blobTexture, labels } from './mundo.js'
@@ -136,7 +137,7 @@ export function createCompanion(ctx) {
     if (!fresh) return
     const text = ctx.text(said.text)
     line = { id: said.id, text: [text, text], until: clock + SAYS }
-    ctx.voice(said.id, text)
+    ctx.voice(said.id, said.text)
   }
 
   function stand() {

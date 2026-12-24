@@ -83,8 +83,9 @@ const MODULES = {
   'voces-player.js': path.join(__dirname, 'tripo-voces-player.js'),
   // Los globos de los vecinos que charlan entre ellos.
   'globos.js': path.join(__dirname, 'tripo-globos.js'),
-  // La caja de dialogo de los NPC, con retrato y voz.
-  'dialogo.js': path.join(__dirname, 'tripo-dialogo.js'),
+  // La caja de dialogo de los NPC, con retrato y voz: .mjs para que las pruebas lo
+  // carguen en Bare.
+  'dialogo.js': path.join(__dirname, 'tripo-dialogo.mjs'),
   // La musica de fondo de cada mapa: que pista va en cada mapa (.mjs para que
   // las pruebas lo carguen en Bare) y el reproductor de la pagina.
   'musica-pistas.js': path.join(__dirname, 'tripo-musica-pistas.mjs'),

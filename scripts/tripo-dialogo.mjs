@@ -10,7 +10,11 @@
 //
 //   const dialogue = createDialogue({ sound: () => settings.sound !== false })
 //   dialogue.show({ id: 'cedric', name: 'sir Cedric, square knight', text })
-//   dialogue.say('dara', text)   // solo la voz, sin abrir la caja (text: una linea o varias)
+//   dialogue.show({ ..., text: 'bienvenido', voice: 'welcome' })   // lo que se lee y, aparte,
+//                     // el texto que nombra la voz: las voces estan grabadas en ingles y el
+//                     // manifiesto las busca por esa frase. Sin `voice`, es el mismo texto
+//   dialogue.say('dara', text)   // solo la voz, sin abrir la caja (text: una linea o varias,
+//                     // como estan en el manifiesto: en ingles)
 //   dialogue.hush()              // callarla
 //   dialogue.show({ ..., action: { label: 'Hire', run } })   // un boton en la caja:
 //                     // tocarlo corre run() y no adelanta ni cierra el texto
@@ -179,6 +183,14 @@ const CSS = `
 }
 `
 
+// El mp3 (relativo a assets/voces-npc) con el que `id` dice ese texto, o null. Lo que dicen
+// varios (own) va por NPC; lo demas, por el texto solo (lines). El texto es el que nombra
+// la voz: la frase en ingles, se lea en el idioma que se lea.
+export function voiceFile(data, id, text) {
+  const own = data && data.own && data.own[id]
+  return (own && own[text]) || (data && data.lines && data.lines[text]) || null
+}
+
 export function createDialogue({
   sound = () => true,
   voices = 'assets/voces-npc/',
@@ -310,12 +322,10 @@ export function createDialogue({
     arrow.hidden = !!onChoose
   }
 
-  // La direccion del mp3 con el que `id` dice ese texto, o null. Lo que dicen varios (own)
-  // va por NPC; lo demas, por el texto solo (lines). La version (v) de esa persona va en la
-  // direccion: un mp3 grabado otra vez no sale del cache del navegador.
+  // La direccion del mp3 con el que `id` dice ese texto, o null. La version (v) de esa
+  // persona va en la direccion: un mp3 grabado otra vez no sale del cache del navegador.
   function voiceOf(data, id, text) {
-    const own = data && data.own && data.own[id]
-    const file = (own && own[text]) || (data && data.lines && data.lines[text])
+    const file = voiceFile(data, id, text)
     if (!file) return null
     const url = new URL(file, voicesRoot)
     const version = data.v && data.v[file.split('/')[0]]
@@ -407,11 +417,14 @@ export function createDialogue({
     if (!box.hidden && onAction) onAction()
   }
 
-  // `still`: ya se dijo; vuelve a la vista entero y callado.
+  // `still`: ya se dijo; vuelve a la vista entero y callado. `voice`: la frase que nombra
+  // el mp3 de cada linea de `text`, si no es la misma (en castellano se lee una y suena la
+  // grabada en ingles). Una linea sin la suya queda callada, nunca con la voz de otra.
   function show({
     id,
     name: label,
     text,
+    voice,
     note,
     close,
     action,
@@ -424,6 +437,7 @@ export function createDialogue({
     win.cancelAnimationFrame(frame)
     const lines = [].concat(text || []).map(String)
     if (!lines.length) lines.push('...')
+    const said = voice === undefined || voice === null ? lines : [].concat(voice).map(String)
     full = lines.join('\n')
     speed = 32
     onClose = close || null
@@ -439,8 +453,10 @@ export function createDialogue({
     if (still) return finish()
     started = performance.now()
     frame = win.requestAnimationFrame(tick)
-    speak(id, lines, (seconds) => {
-      // Un poco mas rapido que la voz, para que el texto no quede atras.
+    speak(id, said, (seconds) => {
+      // Un poco mas rapido que la voz, para que el texto no quede atras. Cuenta las letras
+      // que se leen, no las de la frase grabada: una traduccion mas larga se escribe mas
+      // rapido y termina con la voz igual.
       speed = Math.max(12, (lines[0].length / seconds) * 1.05)
       started = performance.now() - (shown / speed) * 1000
     })

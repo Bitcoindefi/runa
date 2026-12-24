@@ -6159,7 +6159,7 @@
           const one = live && live.folk && live.folk.find((npc) => npc.id === id)
           return one ? { x: one.x * CX + CX / 2, z: one.y * CZ + CZ / 2 } : null
         },
-        voice: (id, words) => dialogue.say(id, words)
+        voice: (id, words) => dialogue.say(id, voiced(words))
       })
       window.runaCompanero = () => companion.info()
       const inventory = createInventory({
@@ -6428,6 +6428,10 @@
 
       // Los nombres de items, lugares y NPC vienen del juego en castellano.
       const tr = (text) => (juego && text ? juego.translate(settings.lang, text) : text || '')
+      // La frase que nombra la voz de un NPC: las voces estan grabadas en ingles, y el
+      // manifiesto las busca por lo que la pagina muestra en ingles. En castellano se lee
+      // tr(texto) y suena la misma grabacion.
+      const voiced = (text) => (juego && text ? juego.translate('en', text) : text || '')
       // El nombre con lo forjado en la herreria (lib/forge.js): "espada +2 rapida".
       const itemName = (entry) =>
         entry
@@ -10331,10 +10335,11 @@
         const key = JSON.stringify([talk.id, talk.lines, talk.note, talk.choices, settings.lang])
         const fresh = !told || told.key !== key
         const lines = talk.lines.map((line) => tr(line))
+        const voice = talk.lines.map((line) => voiced(line))
         if (flat) {
           if (fresh) {
             dialogue.hide()
-            dialogue.say(talk.id, lines)
+            dialogue.say(talk.id, voice)
           }
         } else if (fresh || !dialogue.open()) {
           const who = personNamed(talk.id)
@@ -10343,6 +10348,7 @@
             id: talk.id,
             name: nameOf(talk),
             text: lines,
+            voice,
             note: talk.note ? tr(talk.note) : '',
             action: hireAction(st, talk),
             choices: talk.choices.map((one) => tr(one.text)),
@@ -10397,6 +10403,7 @@
           id: npc.id,
           name: nameOf(npc),
           text: line ? tr(line) : '...',
+          voice: line ? voiced(line) : '...',
           action: hireAction(session.state(), npc)
         })
       }
@@ -10423,6 +10430,7 @@
           id: npc.id,
           name: tr(npc.name) + (npc.role ? ', ' + tr(npc.role) : ''),
           text: line ? tr(line) : '...',
+          voice: line ? voiced(line) : '...',
           note: shop
             ? L(
                 'Trading happens in a real game: Play, in the menu.',
