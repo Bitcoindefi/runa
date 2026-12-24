@@ -337,6 +337,42 @@ test('lugares: a crowded cell has a tree or a rock on its four sides', (t) => {
   t.absent(at(1, 2), 'open ground beside it')
 })
 
+test('lugares: the camera on arrival', (t) => {
+  const list = [
+    { x: 10, y: 10, azimuth: -75 },
+    { x: 14, y: 10, azimuth: 135, back: 3, up: 2 }
+  ]
+  t.is(lugares.arrivalSpot(list, { x: 11, y: 10 }).azimuth, -75, 'the nearest one')
+  t.alike(lugares.arrivalSpot(list, { x: 14, y: 12 }), list[1], 'with its distance')
+  t.is(lugares.arrivalSpot(list, { x: 14, y: 19 }), null, 'more than 8 cells away')
+  t.is(lugares.arrivalSpot([], { x: 1, y: 1 }), null)
+  t.is(lugares.arrivalSpot(null, { x: 1, y: 1 }), null)
+  t.is(lugares.arrivalSpot(list, null), null)
+
+  // The real castle: the hero appears two cells above the gate to the city.
+  const { MAPS } = require('../lib/map.js')
+  const gate = { x: MAPS.castle.spawn.x, y: MAPS.castle.spawn.y + 2, to: 'city' }
+  const ruins = { x: 10, y: 35, to: 'dungeon' }
+  const castle = lugares.arrivalsFor({ id: 'castle', exits: [ruins, gate] })
+  const spot = lugares.arrivalSpot(castle, MAPS.castle.spawn)
+  t.is(spot.azimuth, 0, 'from the south, toward the throne')
+  t.ok(spot.back < 6 && spot.up < 3.6, 'closer than the usual camera')
+  t.is(lugares.arrivalSpot(castle, ruins), null, 'the door to the ruins keeps the usual one')
+  t.is(lugares.arrivalsFor({ id: 'castle', exits: [] }), null)
+  t.is(lugares.arrivalsFor({ id: 'city', exits: [gate] }), null)
+  t.is(lugares.arrivalsFor(null), null)
+})
+
+test('lugares: every floor of Babel gets a low south wall', (t) => {
+  const { floorPlan } = require('../lib/chapter-zero/babel.js')
+  for (let floor = 1; floor <= 7; floor++) {
+    const { rows, width } = floorPlan(floor)
+    const seen = lugares.parapet(rows)
+    t.alike(seen.slice(0, -1), rows.slice(0, -1), `floor ${floor}: only the last row changes`)
+    t.is(seen[seen.length - 1], '+' + 'K'.repeat(width - 2) + '+', 'a fence between two posts')
+  }
+})
+
 test('lugares: map ids, moods and the indoor fog', (t) => {
   t.alike(lugares.placeOfId('crypt-2'), { mode: 'dungeon', floor: 2 })
   t.alike(lugares.placeOfId('camp:hachas-negras'), {

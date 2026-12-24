@@ -243,6 +243,38 @@ vista 2.5D: lente cerrada y desde lejos (o mas cerca, en Settings). Con el mouse
 se gira y se acerca. Una columna mide 0,5 y una fila 1: la celda de terminal es
 el doble de alta que de ancha.
 
+Entre dos suelos sueltos (pasto, tierra, grava, nieve) el borde no sigue las
+celdas: `soilRow` lee el suelo en un punto corrido hasta medio metro por un ruido.
+Los adoquines y las lajas, que estan hechos a mano, conservan su borde recto. Una
+parte de un lugar mas grande trae en `around` dos celdas de sus vecinas, para que
+un camino no quede cortado en la union.
+
+Al llegar a un lugar estrecho, `arrivalSpot` (`tripo-lugares.mjs`) dice desde
+donde mira la camara: la cripta y los campamentos traen sus entradas en `arrive` y
+el castillo la suya en `arrivalsFor`, mas cerca que la de siempre, porque atras
+esta la reja del porton.
+
+### Lo que un mapa trae en sus datos
+
+Ciudad, NOX, castillo, Coliseo y arena tienen su paisaje, sus murallas y su pasto en
+tablas por id. Un lugar que arma la pagina los trae en los datos, y lo que no diga
+sale de la ciudad:
+
+| Dato     | Que cambia                                      | Quien lo lee        |
+| -------- | ----------------------------------------------- | ------------------- |
+| `land`   | lomas, montanas, colores y bosque de afuera     | `tripo-terreno.js`  |
+| `grass`  | que suelos tienen pasto, su alto y sus flores   | `tripo-terreno.js`  |
+| `style`  | piedra, torres, techos y estandartes            | `tripo-murallas.js` |
+| `liquid` | color, espuma y velocidad del agua (sin juncos) | `tripo-mundo.js`    |
+| `air`    | luz, niebla y cielo                             | `tripo-efectos.js`  |
+
+`grass` tiene que traer cuatro flores: el shader lee cuatro. Con `null` no crece
+pasto.
+
+Los pisos de babel (`BABEL_LOOK`) son de adobe, con torres cuadradas sin techo, una
+llanura de arena alrededor y betun en las cisternas. El muro del sur se dibuja como
+un cerco bajo (`parapet`) para que la camara mire por encima.
+
 ### Hiperborea
 
 El continente se arma en partes de 64 x 64 m alrededor del heroe. Los datos del

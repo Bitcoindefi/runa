@@ -717,3 +717,17 @@ test('chapter zero: the atlas picture of a large map and its detail window', (t)
   t.is(atlasPage.fogScale(discovery.blockOf('hyperborea')), 4)
   t.is(atlasPage.fogScale(undefined), 1)
 })
+
+test('chapter zero: the guardian of every floor is announced in one language', (t) => {
+  const { withLanguage, t: tr } = require('../lib/locale.js')
+  for (const guardian of GUARDIANS) {
+    const name = CONTENT.foes[guardian.id].name
+    const [stairs, first] = withLanguage('en', () => [
+      tr('custodia la subida: ' + name),
+      tr('la escalera no te entiende. derrota primero a: ' + name)
+    ])
+    t.ok(stairs.startsWith('guarding the stairs: '), stairs)
+    t.ok(first.startsWith('the stairs do not understand you. first defeat: '), first)
+    t.absent(stairs.includes(name), 'and so is the name')
+  }
+})

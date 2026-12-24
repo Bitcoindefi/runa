@@ -25,7 +25,7 @@
 // de la pradera (Crowd, Effects).
 import * as THREE from 'three'
 import { campData } from './lugares.js'
-import { labels } from './mundo.js'
+import { labels, seeThroughMaterial } from './mundo.js'
 
 // Este modulo corre en el navegador; el lint del repo lo revisa como codigo de Node.
 const { document, performance } = globalThis
@@ -687,7 +687,11 @@ function buildCamp(world, ctx, field, parts) {
     fire: flames.length ? fire.geometry() : null
   }
   if (!cached) SHAPES.set(shapeKey, shapes)
-  const stakeMesh = new THREE.InstancedMesh(shapes.stake, solidMaterial, stakes.length)
+  // Se calan entre la camara y el heroe, como las murallas: al entrar por el
+  // porton la empalizada queda en el medio.
+  const stakeMaterial = seeThroughMaterial(glowMaterial({ roughness: 0.88 }))
+  owned.materials.push(stakeMaterial)
+  const stakeMesh = new THREE.InstancedMesh(shapes.stake, stakeMaterial, stakes.length)
   {
     const M = new THREE.Matrix4()
     const Q = new THREE.Quaternion()

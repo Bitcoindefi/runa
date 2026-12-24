@@ -257,7 +257,7 @@ const TREE_CUT = { from: '1.1', to: '1.9', gone: '2.0' }
 
 // Suma el calado de murallas.js al shader de un material, despues de lo que ya
 // tuviera. La clave del programa cambia para no compartirlo con el sin calar.
-function seeThroughMaterial(m, reach) {
+export function seeThroughMaterial(m, reach) {
   const prev = m.onBeforeCompile
   const key = m.customProgramCacheKey.call(m)
   m.onBeforeCompile = (shader, renderer) => {
@@ -425,22 +425,26 @@ const smooth01 = (t) => t * t * (3 - 2 * t)
 
 // Ruido de valor suave en una grilla de nx por nz puntos: cada octava es
 // [tamano del rasgo en puntos, peso, semilla]. Da manchas que no siguen la
-// grilla del mapa.
-function noiseField(nx, nz, octaves) {
+// grilla del mapa. `from` es el punto donde empieza: dos partes de un mismo
+// lugar, cada una desde el suyo, dan un ruido que sigue de una a la otra.
+function noiseField(nx, nz, octaves, from = [0, 0]) {
   const out = new Float32Array(nx * nz)
   for (const [size, weight, seed] of octaves) {
-    const lx = Math.ceil(nx / size) + 2
-    const lz = Math.ceil(nz / size) + 2
+    const lx = Math.ceil(nx / size) + 3
+    const lz = Math.ceil(nz / size) + 3
+    // El primer punto de la red y lo que falta de el hasta `from`.
+    const [li, lj] = from.map((v) => Math.floor(v / size))
+    const [ox, oz] = [from[0] - li * size, from[1] - lj * size]
     const lattice = new Float32Array(lx * lz)
     for (let i = 0; i < lattice.length; i++) {
-      lattice[i] = hash((i % lx) + seed * 1013, Math.floor(i / lx) - seed * 7919)
+      lattice[i] = hash(li + (i % lx) + seed * 1013, lj + Math.floor(i / lx) - seed * 7919)
     }
     for (let z = 0; z < nz; z++) {
-      const j = Math.floor(z / size)
-      const tz = smooth01(z / size - j)
+      const j = Math.floor((z + oz) / size)
+      const tz = smooth01((z + oz) / size - j)
       for (let x = 0; x < nx; x++) {
-        const i = Math.floor(x / size)
-        const tx = smooth01(x / size - i)
+        const i = Math.floor((x + ox) / size)
+        const tx = smooth01((x + ox) / size - i)
         const k = j * lx + i
         const top = lattice[k] + (lattice[k + 1] - lattice[k]) * tx
         const bottom = lattice[k + lx] + (lattice[k + lx + 1] - lattice[k + lx]) * tx
@@ -641,23 +645,59 @@ function roadLanes(width, height, road) {
   return { axis, from, size }
 }
 
+// Los suelos hechos a mano (adoquin, laja) y lo tapado por un edificio: su borde
+// sigue la celda. Los demas (pasto, tierra, grava, nieve, ceniza) son sueltos.
+const LAID = new Set([3, 5, 9])
+// Cuantas celdas de mas lleva la grilla que mezcla soilRow, a cada lado.
+const RIM = 2
+
+// Como se mezcla cada celda con las de al lado, en la grilla con margen: 0 si no
+// hay otro suelo a su alcance (dos columnas y una fila), 1 si hay suelos sueltos
+// de familias distintas y 2, celda por celda, si alguno esta hecho a mano o son
+// tonos de la misma familia (el pasto, casi todo el mapa).
+function soilEdges(width, height, ground, wide, family) {
+  const edges = new Uint8Array(width * height)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const c = (y + RIM) * wide + x + RIM
+      let edge = 0
+      let tones = false
+      for (let dy = -1; dy <= 1 && edge < 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const s = ground[c + dy * wide + dx]
+          if (s === ground[c]) continue
+          tones = true
+          if (family[s] === family[ground[c]]) continue
+          edge = LAID.has(family[s]) || LAID.has(family[ground[c]]) ? 2 : 1
+          if (edge === 2) break
+        }
+      }
+      edges[y * width + x] = edge || (tones ? 2 : 0)
+    }
+  }
+  return edges
+}
+
 // Pinta una fila de texeles del suelo (ver soilTexture). Mezcla las cuatro
 // celdas que rodean cada texel: si son el mismo suelo no hay nada que mezclar;
-// si no, el borde se tuerce con ruido y se funde segun la familia. Despues van el
+// si no, el borde se tuerce con ruido y se funde segun la familia. Entre suelos
+// sueltos lo que se tuerce es el lugar donde se lee, hasta medio metro: el borde
+// de un sendero no sigue las celdas. Despues van el
 // grano, las flores, las huellas de los caminos, la sombra al pie de lo alto y
 // bajo las copas, y el resplandor de la lava. Sin crear objetos: corre medio
 // millon de veces por mapa.
 function soilRow(job, v) {
   const { width, height, tx, tw, th, soil, shade, heat, near, base, grain, pattern } = job
-  const { family, warp, own, colA, colB, along, gridF, pixels } = job
+  const { family, warp, own, colA, along, gridF, pixels } = job
+  const { ground, wide, edges } = job
   const reach = 0.42
   const glow = 0.95
   const cy = (v + 0.5) / (tx * 2)
   const cellY = Math.floor(cy)
   const top = Math.floor(cy - 0.5)
   const down = cy - 0.5 - top
-  const ya = Math.max(0, top) * width
-  const yb = Math.min(height - 1, top + 1) * width
+  const ya = (top + RIM) * wide
+  const yb = ya + wide
   const gz = (v + 0.5) / tx
   const nx = width + 40
   const g = Math.floor(gz) * nx
@@ -665,10 +705,44 @@ function soilRow(job, v) {
   const pz = cy * CZ
   let o = (th - 1 - v) * tw * 4
   for (let u = 0; u < tw; u++, o += 4) {
-    const s00 = soil[ya + colA[u]]
-    const s10 = soil[ya + colB[u]]
-    const s01 = soil[yb + colA[u]]
-    const s11 = soil[yb + colB[u]]
+    const cell = cellY * width + own[u]
+    const edge = edges[cell]
+    let s00 = ground[ya + colA[u]]
+    let s10 = s00
+    let s01 = s00
+    let s11 = s00
+    let wx = 0
+    let wz = 0
+    let fx = 0
+    let fz = 0
+    if (edge === 2) {
+      s10 = ground[ya + colA[u] + 1]
+      s01 = ground[yb + colA[u]]
+      s11 = ground[yb + colA[u] + 1]
+    }
+    if (edge === 1 || s00 !== s10 || s00 !== s01 || s00 !== s11) {
+      const k = g + own[u]
+      const f = gridF[u]
+      const top0 = warp[k] + (warp[k + 1] - warp[k]) * f
+      wx = top0 + (warp[k + nx] + (warp[k + nx + 1] - warp[k + nx]) * f - top0) * gzf - 0.5
+      const top1 = warp[k + 37] + (warp[k + 38] - warp[k + 37]) * f
+      wz =
+        top1 + (warp[k + nx + 37] + (warp[k + nx + 38] - warp[k + nx + 37]) * f - top1) * gzf - 0.5
+      if (edge === 1) {
+        // El lugar donde se lee, corrido: las cuatro celdas son las de ahi.
+        const mx = own[u] + f - 0.5 + wx * 2
+        const mz = cy - 0.5 + wz
+        const left = Math.floor(mx)
+        const up = Math.floor(mz)
+        fx = mx - left
+        fz = mz - up
+        const from = (up + RIM) * wide + left + RIM
+        s00 = ground[from]
+        s10 = ground[from + 1]
+        s01 = ground[from + wide]
+        s11 = ground[from + wide + 1]
+      }
+    }
     let r = 0
     let gr = 0
     let b = 0
@@ -684,19 +758,19 @@ function soilRow(job, v) {
       draw = pattern[s00]
       worn = s00 === job.road ? 1 : 0
     } else {
-      const k = g + own[u]
-      const f = gridF[u]
-      const top0 = warp[k] + (warp[k + 1] - warp[k]) * f
-      const wx = top0 + (warp[k + nx] + (warp[k + nx + 1] - warp[k + nx]) * f - top0) * gzf - 0.5
-      const top1 = warp[k + 37] + (warp[k + 38] - warp[k + 37]) * f
-      const wz =
-        top1 + (warp[k + nx + 37] + (warp[k + nx + 38] - warp[k + nx + 37]) * f - top1) * gzf - 0.5
       const f00 = family[s00]
       const same = f00 === family[s10] && f00 === family[s01] && f00 === family[s11]
-      const fx = Math.min(1, Math.max(0, along[u] + wx * 0.5))
-      const fz = Math.min(1, Math.max(0, down + wz * 0.25))
-      const sx = smooth01(same ? fx : Math.min(1, Math.max(0, (fx - 0.5) * 2.5 + 0.5)))
-      const sz = smooth01(same ? fz : Math.min(1, Math.max(0, (fz - 0.5) * 5 + 0.5)))
+      // Cuanto se afina el paso de un suelo al otro: un tercio de metro entre
+      // suelos sueltos, la mitad contra uno hecho a mano.
+      const loosely = edge === 1
+      if (!loosely) {
+        fx = Math.min(1, Math.max(0, along[u] + wx * 0.5))
+        fz = Math.min(1, Math.max(0, down + wz * 0.25))
+      }
+      const kx = same ? 1 : loosely ? 1.4 : 2.5
+      const kz = same ? 1 : loosely ? 2.8 : 5
+      const sx = smooth01(Math.min(1, Math.max(0, (fx - 0.5) * kx + 0.5)))
+      const sz = smooth01(Math.min(1, Math.max(0, (fz - 0.5) * kz + 0.5)))
       for (let c = 0; c < 4; c++) {
         const s = c === 0 ? s00 : c === 1 ? s10 : c === 2 ? s01 : s11
         const w = (c & 1 ? sx : 1 - sx) * (c & 2 ? sz : 1 - sz)
@@ -713,7 +787,6 @@ function soilRow(job, v) {
     gr += speck
     b += speck * 0.8
     // Flores: el pasto florido se tine apenas con sus colores.
-    const cell = cellY * width + own[u]
     if (soil[cell] === job.flowery && dice(u, v, 2) < 0.12) {
       const hex = job.blooms[Math.floor(dice(u, v, 3) * job.blooms.length)]
       r += (((hex >> 16) & 255) - r) * 0.35
@@ -776,7 +849,10 @@ function soilRow(job, v) {
 // El suelo del mapa como textura: el color de cada celda, con grano y bordes que
 // se funden con ruido, mas la sombra al pie de las paredes, piedras y arboles.
 // Las manchas grandes y el relieve los pinta el shader. El alfa le dice que
-// dibujo fino lleva: 0,5 ninguno, mas es adoquin y menos es grava.
+// dibujo fino lleva: 0,5 ninguno, mas es adoquin y menos es grava. Una parte de
+// un lugar mas grande (Hiperborea) trae `around`: de donde sale en el (at) y sus
+// filas con RIM celdas mas de cada lado (rows). Asi un camino que corre por la
+// union no queda cortado en linea recta.
 function soilTexture(data, kinds) {
   const { width, height, rows } = data
   const boss = data.kind === 'boss'
@@ -836,8 +912,11 @@ function soilTexture(data, kinds) {
       }
       if (key) soil[i] = index[key]
       road[i] = key === '.' ? 1 : 0
-      shade[i] = SHADE[kind] || 0
       heat[i] = kind === 'lava' ? 1 : 0
+      // Lo de adentro de un macizo de rocas que se dibuja ralo (natureMeshes) no
+      // deja sombra: de casi ninguna de esas celdas sale una piedra.
+      if (data.thin && kind === 'rock' && crowded(kinds, width, height, x, y)) continue
+      shade[i] = SHADE[kind] || 0
       if (ROUND[kind]) round.push([(x + 0.5) * CX, (y + 0.5) * CZ, ...ROUND[kind]])
     }
   }
@@ -852,6 +931,26 @@ function soilTexture(data, kinds) {
     }
   }
   for (let i = 0; i < cells; i++) if (soil[i] === NONE) soil[i] = hidden
+
+  // Los mismos suelos con un margen: lo que sigue afuera, si se sabe (around), o
+  // la celda del borde repetida.
+  const wide = width + RIM * 2
+  const ground = new Uint8Array(wide * (height + RIM * 2))
+  for (let y = -RIM; y < height + RIM; y++) {
+    const row = data.around ? data.around.rows[y + RIM] || '' : ''
+    for (let x = -RIM; x < width + RIM; x++) {
+      const nx = Math.min(width - 1, Math.max(0, x))
+      const ny = Math.min(height - 1, Math.max(0, y))
+      let s = soil[ny * width + nx]
+      if (data.around && (nx !== x || ny !== y)) {
+        const ch = row[x + RIM]
+        if (ch === 'T') s = index.moss
+        else if (ch === '~') s = index.bed
+        else if (soils[ch]) s = index[ch]
+      }
+      ground[(y + RIM) * wide + x + RIM] = s
+    }
+  }
 
   // Las celdas con algo alto al lado (bit 1), bajo una sombra redonda (bit 2) o
   // junto a la lava (bit 4): solo ahi se calcula sombra o calor.
@@ -895,6 +994,9 @@ function soilTexture(data, kinds) {
     tw,
     th,
     soil,
+    ground,
+    wide,
+    edges: soilEdges(width, height, ground, wide, family),
     shade,
     heat,
     near,
@@ -912,12 +1014,17 @@ function soilTexture(data, kinds) {
     laneSize: lanes.size,
     // Ruido que tuerce los bordes entre suelos, en una grilla de media unidad
     // (una columna de ancho, media fila de alto). El de z se lee corrido.
-    warp: noiseField(width + 40, height * 2 + 2, [[3, 1, 5]]),
-    // Por columna de texeles: su celda, las dos celdas que mezcla (a izquierda y
-    // derecha de su punto), cuanto avanzo hacia la segunda y su punto de ruido.
+    warp: noiseField(
+      width + 40,
+      height * 2 + 2,
+      [[3, 1, 5]],
+      data.around ? [data.around.at[0], data.around.at[1] * 2] : undefined
+    ),
+    // Por columna de texeles: su celda, la celda que queda a la izquierda de su
+    // punto (en la grilla con margen; mezcla esa y la siguiente), cuanto avanzo
+    // hacia la segunda y su punto de ruido.
     own: new Int32Array(tw),
     colA: new Int32Array(tw),
-    colB: new Int32Array(tw),
     along: new Float32Array(tw),
     gridF: new Float32Array(tw),
     pixels: new Uint8ClampedArray(tw * th * 4)
@@ -926,8 +1033,7 @@ function soilTexture(data, kinds) {
     const cx = (u + 0.5) / tx
     const left = Math.floor(cx - 0.5)
     job.own[u] = Math.floor(cx)
-    job.colA[u] = Math.max(0, left)
-    job.colB[u] = Math.min(width - 1, left + 1)
+    job.colA[u] = left + RIM
     job.along[u] = cx - 0.5 - left
     job.gridF[u] = cx - job.own[u]
   }
@@ -1568,13 +1674,19 @@ function liquidMesh(data, kinds, kind, y, material) {
 // `liquidGlow`, la espuma en `foam` y la pendiente de la superficie en
 // `liquidSlope`, que tuerce la normal de arriba (los costados no). `shine` corre
 // despues de las luces, con la normal final: reflejos y destellos. `sky` es el
-// color del cielo que refleja.
-function liquidMaterial(clock, options, { paint, shine = '', sky = 0x9fb6cc }) {
+// color del cielo que refleja y `look` lo que cambia de un lugar a otro (TURQUOISE).
+function liquidMaterial(clock, options, { paint, shine = '', sky = 0x9fb6cc, look }) {
+  const { shallow, abyss, edge, foam, speed } = { ...TURQUOISE, ...look }
   const material = new THREE.MeshStandardMaterial(options)
   material.onBeforeCompile = (shader) => {
     shader.uniforms.clock = clock
     shader.uniforms.soilDetail = { value: soilDetail() }
     shader.uniforms.liquidSky = { value: new THREE.Color(sky) }
+    shader.uniforms.liquidShallow = { value: new THREE.Vector3(...shallow) }
+    shader.uniforms.liquidAbyss = { value: new THREE.Vector3(...abyss) }
+    shader.uniforms.liquidEdge = { value: new THREE.Vector3(...edge) }
+    shader.uniforms.liquidFoam = { value: foam }
+    shader.uniforms.liquidSpeed = { value: speed }
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -1597,6 +1709,11 @@ function liquidMaterial(clock, options, { paint, shine = '', sky = 0x9fb6cc }) {
         uniform float clock;
         uniform sampler2D soilDetail;
         uniform vec3 liquidSky;
+        uniform vec3 liquidShallow;
+        uniform vec3 liquidAbyss;
+        uniform vec3 liquidEdge;
+        uniform float liquidFoam;
+        uniform float liquidSpeed;
         varying float vShore;
         varying float vDepth;
         varying vec2 vLiquid;
@@ -1605,8 +1722,9 @@ function liquidMaterial(clock, options, { paint, shine = '', sky = 0x9fb6cc }) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float waveA = texture2D( soilDetail, vLiquid * 0.21 + vec2( 0.031, 0.017 ) * clock ).a;
-        float waveB = texture2D( soilDetail, vLiquid * 0.27 - vec2( 0.023, -0.027 ) * clock ).a;
+        float tide = clock * liquidSpeed;
+        float waveA = texture2D( soilDetail, vLiquid * 0.21 + vec2( 0.031, 0.017 ) * tide ).a;
+        float waveB = texture2D( soilDetail, vLiquid * 0.27 - vec2( 0.023, -0.027 ) * tide ).a;
         float wave = waveA + waveB;
         float shore = vShore;
         vec3 liquidGlow = vec3( 0.0 );
@@ -1630,6 +1748,18 @@ function liquidMaterial(clock, options, { paint, shine = '', sky = 0x9fb6cc }) {
   return material
 }
 
+// El agua del reino, en luz lineal: el color a la orilla (shallow), a un metro y
+// medio (abyss) y el del fondo que asoma al borde (edge), cuanta espuma hay y que
+// tan rapido corre. Un mapa cambia lo que quiera con `data.liquid`: el lago
+// helado de Hiperborea y el betun de babel.
+const TURQUOISE = {
+  shallow: [0.12, 0.34, 0.33],
+  abyss: [0.02, 0.09, 0.16],
+  edge: [0.2, 0.4, 0.36],
+  foam: 1,
+  speed: 1
+}
+
 // Agua: turquesa donde se ve el fondo, junto a la orilla, y honda y azul a un
 // metro y medio; dos capas de olas cruzadas tuercen la normal. Contra la orilla
 // la espuma respira en una franja cortada por el grano, y cada tanto una ola
@@ -1637,8 +1767,8 @@ function liquidMaterial(clock, options, { paint, shine = '', sky = 0x9fb6cc }) {
 // costado, el agua refleja el cielo (Fresnel).
 const WATER = {
   paint: `
-    vec2 flowA = vLiquid * 0.46 + vec2( 0.05, 0.03 ) * clock;
-    vec2 flowB = vLiquid * 0.61 - vec2( 0.04, -0.045 ) * clock;
+    vec2 flowA = vLiquid * 0.46 + vec2( 0.05, 0.03 ) * tide;
+    vec2 flowB = vLiquid * 0.61 - vec2( 0.04, -0.045 ) * tide;
     float rippleStep = 4.0 / 256.0;
     float a0 = texture2D( soilDetail, flowA ).a;
     float b0 = texture2D( soilDetail, flowB ).a;
@@ -1648,23 +1778,21 @@ const WATER = {
       texture2D( soilDetail, flowB + vec2( 0.0, rippleStep ) ).a - b0 );
     float deep = smoothstep( 0.05, 1.5, vDepth );
     liquidSlope *= 0.6 + 0.5 * deep;
-    vec3 shallow = vec3( 0.12, 0.34, 0.33 );
-    vec3 abyss = vec3( 0.02, 0.09, 0.16 );
-    diffuseColor.rgb = mix( shallow, abyss, deep ) * ( 0.9 + 0.22 * ( a0 + b0 - 1.0 ) );
-    float breakup = texture2D( soilDetail, vLiquid * 0.9 + vec2( 0.02, -0.03 ) * clock ).r;
-    float lace = texture2D( soilDetail, vLiquid * 2.3 - vec2( 0.03, 0.01 ) * clock ).b;
-    float breath = 0.12 + 0.05 * sin( clock * 1.3 + vLiquid.x * 1.9 + vLiquid.y * 1.2 );
+    diffuseColor.rgb = mix( liquidShallow, liquidAbyss, deep ) * ( 0.9 + 0.22 * ( a0 + b0 - 1.0 ) );
+    float breakup = texture2D( soilDetail, vLiquid * 0.9 + vec2( 0.02, -0.03 ) * tide ).r;
+    float lace = texture2D( soilDetail, vLiquid * 2.3 - vec2( 0.03, 0.01 ) * tide ).b;
+    float breath = 0.12 + 0.05 * sin( tide * 1.3 + vLiquid.x * 1.9 + vLiquid.y * 1.2 );
     float band = 1.0 - smoothstep( breath * 0.3, breath, vDepth + ( breakup - 0.5 ) * 0.1 );
-    float swell = fract( vDepth * 1.6 + clock * 0.3 + waveA * 0.4 );
+    float swell = fract( vDepth * 1.6 + tide * 0.3 + waveA * 0.4 );
     float crest = ( 1.0 - smoothstep( 0.0, 0.06, abs( swell - 0.5 ) ) ) * ( 1.0 - smoothstep( 0.1, 0.6, vDepth ) );
     float patches = smoothstep( 0.4, 0.62, breakup );
     foam = max( band * patches * smoothstep( 0.3, 0.6, lace ), crest * smoothstep( 0.5, 0.7, breakup ) * 0.4 );
-    foam *= 0.45 * step( 0.5, vTop );
+    foam *= 0.45 * liquidFoam * step( 0.5, vTop );
     // Junto a la orilla el agua es baja y clara: se ve el fondo.
-    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.2, 0.4, 0.36 ), ( 1.0 - smoothstep( 0.0, 0.4, vDepth ) ) * 0.5 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, liquidEdge, ( 1.0 - smoothstep( 0.0, 0.4, vDepth ) ) * 0.5 );
     diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.8, 0.88, 0.9 ), foam );
-    // Los costados del agua son la orilla mojada, oscura.
-    if ( vTop < 0.5 ) diffuseColor.rgb = vec3( 0.05, 0.08, 0.08 );
+    // Los costados son la orilla mojada: el color del borde, oscuro.
+    if ( vTop < 0.5 ) diffuseColor.rgb = liquidEdge * 0.2;
   `,
   shine: `
     vec3 liquidView = normalize( vViewPosition );
@@ -1720,6 +1848,8 @@ function natureMeshes(data, kinds, clock, fungi = []) {
   const gravelStones = data.id === 'coliseum' ? 0.025 : 0.2
   const leaves = leavesOf(data)
   const blooms = bloomsOf(data)
+  // En el betun y en el hielo no crecen juncos.
+  const reeds = !data.liquid
   const stones = boss ? [0x2a2420, 0x3b332e, 0x4a2a1e] : [0xa39c8f, 0x857e73, 0xb8b0a0, 0x6f695f]
   const trees = [[], [], []]
   const bushes = []
@@ -1798,7 +1928,7 @@ function natureMeshes(data, kinds, clock, fungi = []) {
         // dia, verde agua en la noche de NOX.
         const side = land(x + 1, y) ? 1 : land(x - 1, y) ? -1 : 0
         const shore = side ? 0 : land(x, y + 1) ? 1 : land(x, y - 1) ? -1 : 0
-        if ((side || shore) && r(x, y, 1) < 0.35) {
+        if (reeds && (side || shore) && r(x, y, 1) < 0.35) {
           const [rx, rz] = [cx + side * CX * 0.3, cz + shore * CZ * 0.3]
           const reed = night ? 0x86b2aa : 0xd8d08a
           tufts.push([rx, rz, spin, 0.9 + r(x, y, 3) * 0.3, 1.8, reed, vary, 0.05])
@@ -1838,7 +1968,8 @@ function natureMeshes(data, kinds, clock, fungi = []) {
   const blades = plantMaterial(clock, { sway: 0.25, side: both })
   const [pine, oak, poplar] = treeGeometries()
   const water = { color: 0xffffff, roughness: 0.3, metalness: 0, envMapIntensity: 0.2 }
-  const sky = night ? 0x3a3566 : 0x9fb6cc
+  const look = data.liquid
+  const sky = night ? 0x3a3566 : (look && look.sky) || 0x9fb6cc
   const big = (fade, shadow = true) => (thin ? { shadow, zone: 32, fade } : { shadow: true })
   return [
     ...plantMeshes(pine, leafy, trees[0], big('tree')),
@@ -1853,7 +1984,7 @@ function natureMeshes(data, kinds, clock, fungi = []) {
     ...plantMeshes(mushroomGeometry(), plantMaterial(clock, { glow: 1.25 }), mushrooms, {
       zone: 48
     }),
-    liquidMesh(data, kinds, 'water', 0.045, liquidMaterial(clock, water, { ...WATER, sky })),
+    liquidMesh(data, kinds, 'water', 0.045, liquidMaterial(clock, water, { ...WATER, sky, look })),
     liquidMesh(data, kinds, 'lava', 0.095, liquidMaterial(clock, { roughness: 0.8 }, LAVA))
   ].filter(Boolean)
 }

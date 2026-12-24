@@ -10,7 +10,7 @@ import * as THREE from 'three'
 import { buildWorld, CX, CZ, label } from './mundo.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clipRoles } from './combate.js'
-import { plantDensity } from './lugares.js'
+import { parapet, plantDensity } from './lugares.js'
 
 const { document } = globalThis
 
@@ -53,10 +53,19 @@ const SNOW_LOOK = {
     '`': 0xc9d1cc,
     ',': 0x8e9b86,
     '"': 0x9c9a6e,
-    '.': 0x9a8f80,
-    '%': 0x8d8a85
+    '.': 0x958c70,
+    '%': 0x8a8a7c
   },
   mood: { tint: [1, 1, 1.02], patch: [1.15, 1.15, 1.2], patchLight: [0.84, 0.88, 0.95] },
+  // Water about to freeze: pale, almost still, a little foam at the edge.
+  liquid: {
+    shallow: [0.5, 0.68, 0.76],
+    abyss: [0.16, 0.36, 0.48],
+    edge: [0.66, 0.8, 0.86],
+    foam: 0.25,
+    speed: 0.15,
+    sky: 0xbcd0de
+  },
   leaves: [
     [0x2f4f45, 0x2c4a42, 0x355a4c],
     [0x3e5a44, 0x4a6648, 0x6f7f74],
@@ -1021,17 +1030,20 @@ export function buildHyperborea(juego, opts = {}) {
   function tileData(tx, ty) {
     const x0 = tx * TILE_W
     const y0 = ty * TILE_H
-    const source = continent.region(x0, y0, TILE_W, TILE_H)
-    const rows = source.map((row, j) => {
+    // Two cells more on each side: the ground of the next tiles, so a road along
+    // the seam is not cut in a straight line (soilTexture in mundo.js).
+    const source = continent.region(x0 - 2, y0 - 2, TILE_W + 4, TILE_H + 4)
+    const wide = source.map((row, j) => {
       let out = ''
       for (let i = 0; i < row.length; i++) {
-        const x = x0 + i
-        const y = y0 + j
+        const x = x0 + i - 2
+        const y = y0 + j - 2
         const inTower = x >= towerBox.x0 && x <= towerBox.x1 && y >= towerBox.y0 && y <= towerBox.y1
         out += translateCell(row[i], inTower)
       }
       return out
     })
+    const rows = wide.slice(2, -2).map((row) => row.slice(2, -2))
     // The hero stands right below a waystone: the two posts beside it on that row
     // would cover his feet, so there the ground shows. The game's own cells stay.
     for (const stone of WAYSTONES) {
@@ -1060,6 +1072,7 @@ export function buildHyperborea(juego, opts = {}) {
         width: TILE_W,
         height: TILE_H,
         rows,
+        around: { at: [x0, y0], rows: wide },
         tiles: SNOW_TILES,
         npcs,
         ...SNOW_LOOK
@@ -1428,9 +1441,60 @@ const BABEL_TILES = {
 }
 
 const BABEL_LOOK = {
-  ground: { '`': 0xb79a6c, '%': 0xa3865b, '"': 0x6f8a45, '=': 0x6b4a2e },
+  // `bed` is the shore of the cisterns: sand soaked in bitumen.
+  ground: { '`': 0xb79a6c, '%': 0xa3865b, '"': 0x6f8a45, '=': 0x6b4a2e, bed: 0x4a3a28 },
   mood: { tint: [1.02, 0.98, 0.92], patch: [1.2, 1.1, 1] },
-  blooms: [0xf2d24b, 0xd9493b, 0xf4efe6]
+  // The cisterns hold bitumen, the mortar of the tower: black, thick and slow.
+  liquid: {
+    shallow: [0.035, 0.028, 0.022],
+    abyss: [0.008, 0.007, 0.007],
+    edge: [0.1, 0.07, 0.045],
+    foam: 0,
+    speed: 0.12,
+    sky: 0x8a7a60
+  },
+  blooms: [0xf2d24b, 0xd9493b, 0xf4efe6],
+  // Outside the walls, the plain of Shinar: low dunes in the haze, no forest and
+  // no snow on the peaks.
+  land: {
+    seed: 21,
+    hills: 3,
+    peaks: 14,
+    far: [70, 150],
+    span: 90,
+    snow: 99,
+    meadow: [0xb79a6c, 0xc4a877, 0xd6bd8c],
+    forest: 0xa3865b,
+    rock: 0x9a7f58,
+    top: 0xb89b6e,
+    snowColor: 0xd6bd8c,
+    trees: 0,
+    oak: 0,
+    rocks: 0.15
+  },
+  // Mud brick, square towers without a roof and lapis banners. The camera
+  // rises over walls of this height (BABEL_TOPS below).
+  style: {
+    stone: 0xb08a5a,
+    walk: 0x94744a,
+    trim: 0xcaa878,
+    dark: 0x3a2a18,
+    curtain: 4.2,
+    tower: 'square',
+    roof: 'none',
+    banner: 0x2a4a9e,
+    accent: 0xe7b84a,
+    voussoir: 0x8a6a44
+  },
+  // The gardens stay lush; on the sand, a few dry tufts.
+  grass: {
+    soils: { '"': 0.9, '`': 0.2 },
+    tall: { '"': 0.8, '`': 0.35 },
+    tip: 0xc9b46a,
+    // Four, like every grass of terreno.js: its shader reads four.
+    blooms: [0xf2d24b, 0xd9493b, 0xf4efe6, 0xe8a03e],
+    bloom: [0.02, 0]
+  }
 }
 
 function translateFloorCell(ch) {
@@ -1544,12 +1608,9 @@ export function buildBabel(juego, floor, opts = {}) {
       name: plan.name,
       width: plan.width,
       height: plan.height,
-      // The south wall is a low parapet: the camera looks in over it.
-      rows: plan.rows.map((row, y) =>
-        [...row]
-          .map((ch) => (y === plan.height - 1 && ch === '#' ? 'K' : translateFloorCell(ch)))
-          .join('')
-      ),
+      // The south wall is a low parapet between two bronze posts: the camera looks
+      // in over it.
+      rows: parapet(plan.rows.map((row) => [...row].map(translateFloorCell).join(''))),
       tiles: BABEL_TILES,
       // Dwellers without their Tripo model yet are drawn as sprites.
       npcs: dwellers
