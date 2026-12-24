@@ -10,6 +10,7 @@ import * as THREE from 'three'
 import { buildWorld, CX, CZ, label } from './mundo.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clipRoles } from './combate.js'
+import { plantDensity } from './lugares.js'
 
 const { document } = globalThis
 
@@ -42,10 +43,12 @@ const SNOW_TILES = {
 }
 
 const SNOW_LOOK = {
+  // Forests and rock massifs thin out with distance (thinPlants below).
+  thin: true,
   // Snow and ice are new ground kinds: smooth, and nothing grows on them.
   soil: { s: { grain: 0.03, family: 1 }, i: { grain: 0.015, family: 7 } },
   ground: {
-    s: 0xeef2f4,
+    s: 0xd4dde6,
     i: 0xa9cfe2,
     '`': 0xc9d1cc,
     ',': 0x8e9b86,
@@ -53,7 +56,7 @@ const SNOW_LOOK = {
     '.': 0x9a8f80,
     '%': 0x8d8a85
   },
-  mood: { tint: [1, 1, 1.02], patch: [1.15, 1.15, 1.2] },
+  mood: { tint: [1, 1, 1.02], patch: [1.15, 1.15, 1.2], patchLight: [0.84, 0.88, 0.95] },
   leaves: [
     [0x2f4f45, 0x2c4a42, 0x355a4c],
     [0x3e5a44, 0x4a6648, 0x6f7f74],
@@ -635,8 +638,8 @@ function merged(parts) {
 }
 
 /** A soft round spot, for the trampled ground. */
-function softSpot(inner, outer) {
-  return canvasTexture(128, (g, size) => {
+function softSpot(inner, outer, pixels = 128) {
+  return canvasTexture(pixels, (g, size) => {
     const r = size / 2
     const grad = g.createRadialGradient(r, r, 0, r, r, r)
     grad.addColorStop(0, inner)
@@ -993,7 +996,7 @@ function babelTower(TOWER, text) {
  * @param {object} juego - the bundled game module (scripts/tripo-juego.js)
  * @param {object} opts
  * @param {object} [opts.extras] - what the page passes to buildWorld (text, glb...)
- * @param {THREE.Scene} [opts.scene]
+ * @param {boolean} [opts.few] fewer plants far away (a phone)
  * @param {THREE.Camera} [opts.camera]
  * @param {{x: number, y: number}} [opts.at] - the hero's cell
  */
@@ -1029,6 +1032,15 @@ export function buildHyperborea(juego, opts = {}) {
       }
       return out
     })
+    // The hero stands right below a waystone: the two posts beside it on that row
+    // would cover his feet, so there the ground shows. The game's own cells stay.
+    for (const stone of WAYSTONES) {
+      const [i, j] = [stone.x - x0, stone.y - y0]
+      if (i < 1 || j < 0 || i >= TILE_W - 1 || j >= TILE_H) continue
+      const below = translateCell(continent.region(stone.x, stone.y + 1, 1, 1)[0], false)
+      if (!SNOW_TILES[below] || SNOW_TILES[below].solid) continue
+      rows[j] = rows[j].slice(0, i - 1) + below + rows[j][i] + below + rows[j].slice(i + 2)
+    }
     const npcs = GUIDES.filter(
       (g) => g.x >= x0 && g.x < x0 + TILE_W && g.y >= y0 && g.y < y0 + TILE_H && !people.has(g.id)
     ).map((g) => ({
@@ -1077,7 +1089,31 @@ export function buildHyperborea(juego, opts = {}) {
       built.group.add(tag)
     }
     group.add(built.group)
+    built.plants = []
+    built.group.traverse((child) => {
+      if (child.userData.plants) built.plants.push(child)
+    })
     tiles.set(key, built)
+    thinPlants(built)
+  }
+
+  // How much of each plant zone is drawn, by its distance to the hero. Runs when
+  // the hero changes cell or a tile appears, never every frame.
+  const few = !!opts.few
+  const DENSE = 150 // of one kind, in a zone of 32 x 32 m
+  function thinPlants(built) {
+    const h = toWorld(hero.x, hero.y)
+    const { x, z } = built.group.position
+    for (const mesh of built.plants) {
+      const zone = mesh.userData.plants
+      // To the nearest side of the zone, 0 inside it.
+      const gap = (away) => Math.max(0, Math.abs(away) - zone.half)
+      const d = Math.hypot(gap(x + zone.x - h.x), gap(z + zone.z - h.z))
+      const part = plantDensity(d, zone.kind, { few, dense: zone.full > DENSE })
+      mesh.count = Math.ceil(zone.full * part)
+      mesh.visible = mesh.count > 0
+      mesh.castShadow = zone.shadow && d < 26
+    }
   }
 
   function runestone() {
@@ -1177,6 +1213,16 @@ export function buildHyperborea(juego, opts = {}) {
       .catch(() => {})
   }
 
+  // The ground goes on under and beyond the tiles, into the fog, in the colour of
+  // the soil around the hero: the world does not end where the tiles end.
+  const beyond = new THREE.Mesh(
+    new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: SNOW_LOOK.ground.s, roughness: 1 })
+  )
+  beyond.position.y = -0.05
+  group.add(beyond)
+  const soilUnder = new THREE.Color(SNOW_LOOK.ground.s)
+
   // Falling snow around the camera target.
   const FLAKES = 600
   const flakePos = new Float32Array(FLAKES * 3)
@@ -1190,7 +1236,14 @@ export function buildHyperborea(juego, opts = {}) {
   flakeGeo.setAttribute('position', new THREE.BufferAttribute(flakePos, 3))
   const snow = new THREE.Points(
     flakeGeo,
-    new THREE.PointsMaterial({ color: 0xffffff, size: 0.16, transparent: true, opacity: 0.85 })
+    new THREE.PointsMaterial({
+      color: 0xffffff,
+      map: softSpot('rgba(255,255,255,1)', 'rgba(255,255,255,0)', 32),
+      size: 0.16,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false
+    })
   )
   group.add(snow)
 
@@ -1235,30 +1288,25 @@ export function buildHyperborea(juego, opts = {}) {
       .catch(() => {})
   }
 
-  // A golden arrow at the hero's feet points to the tower while it is far: the
-  // 2.5D camera looks down, so the horizon cannot do that job.
+  // A golden arrow at the hero's feet points to the tower while it is far and out
+  // of the picture: behind the camera, to a side, or under the 2.5D camera, which
+  // looks down. The fog, the light and the far plane are the page's (the map data
+  // asks for them: `air` and `far`).
   const arrow = new THREE.Mesh(
-    new THREE.ConeGeometry(0.55, 1.6, 3).rotateX(Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0xffcf4a, transparent: true, opacity: 0.85 })
+    new THREE.ConeGeometry(0.28, 0.8, 3).rotateX(Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xffcf4a, transparent: true, opacity: 0.6 })
   )
-  arrow.position.y = 0.25
+  arrow.position.y = 0.06
   group.add(arrow)
-
-  // The view reaches the tower from anywhere; fog stays on the terrain.
   const camera = opts.camera
-  const scene = opts.scene
-  const saved = {
-    far: camera ? camera.far : null,
-    fog: scene && scene.fog ? [scene.fog.color.getHex(), scene.fog.near, scene.fog.far] : null
-  }
-  if (camera) {
-    camera.far = 2000
-    camera.updateProjectionMatrix()
-  }
-  if (scene && scene.fog) {
-    scene.fog.color.setHex(0xc9d4de)
-    scene.fog.near = 40
-    scene.fog.far = 120
+  const spire = new THREE.Vector3(centre.x, BABEL_HEIGHT / 2, centre.z)
+  const seen = new THREE.Vector3()
+  function towerInView() {
+    if (!camera) return false
+    // Looking down more than 35 degrees the horizon is out of the picture.
+    if (camera.getWorldDirection(seen).y < -0.574) return false
+    seen.copy(spire).project(camera)
+    return seen.z < 1 && Math.abs(seen.x) < 1 && Math.abs(seen.y) < 1.2
   }
 
   let hero = opts.at ? { ...opts.at } : { x: ARRIVAL.x, y: ARRIVAL.y + 2 }
@@ -1289,6 +1337,10 @@ export function buildHyperborea(juego, opts = {}) {
       built.dispose()
       tiles.delete(key)
     }
+    for (const built of tiles.values()) thinPlants(built)
+    const [ch = ' '] = continent.region(Math.floor(hero.x), Math.floor(hero.y), 1, 1)
+    const soil = SNOW_LOOK.ground[translateCell(ch, false)]
+    if (soil !== undefined) soilUnder.setHex(soil)
   }
   follow(hero)
   // The tile under the hero is ready before the first frame.
@@ -1322,11 +1374,13 @@ export function buildHyperborea(juego, opts = {}) {
       const dx = centre.x - h.x
       const dz = centre.z - h.z
       const far = Math.hypot(dx, dz)
-      arrow.visible = far > 45
+      beyond.position.set(h.x, -0.05, h.z)
+      beyond.material.color.lerp(soilUnder, Math.min(1, dt * 1.5))
+      arrow.visible = far > 45 && !towerInView()
       if (arrow.visible) {
         const yaw = Math.atan2(dx, dz)
         const lead = 3.2 + Math.sin(time * 3) * 0.25
-        arrow.position.set(h.x + Math.sin(yaw) * lead, 0.25, h.z + Math.cos(yaw) * lead)
+        arrow.position.set(h.x + Math.sin(yaw) * lead, 0.06, h.z + Math.cos(yaw) * lead)
         arrow.rotation.y = yaw
       }
       for (let i = 0; i < FLAKES; i++) {
@@ -1346,17 +1400,10 @@ export function buildHyperborea(juego, opts = {}) {
       dispose(portal)
       dispose(arrow)
       for (const m of frozen) m.dispose()
+      dispose(beyond)
       flakeGeo.dispose()
+      snow.material.map.dispose()
       snow.material.dispose()
-      if (camera && saved.far) {
-        camera.far = saved.far
-        camera.updateProjectionMatrix()
-      }
-      if (scene && scene.fog && saved.fog) {
-        scene.fog.color.setHex(saved.fog[0])
-        scene.fog.near = saved.fog[1]
-        scene.fog.far = saved.fog[2]
-      }
     }
   }
 }
@@ -1718,7 +1765,9 @@ function hyperboreaHint(page, st, field, touch, L) {
           'El portal del arribo: vuelve a las ruinas volcanicas'
         )
   }
-  if (typeof field.waystoneAt === 'function' && field.waystoneAt(at.x, at.y)) {
+  // The page already says 'travel from ...' in the same spot when a stone is at hand.
+  const said = st.near && st.near.kind === 'waystone'
+  if (!said && typeof field.waystoneAt === 'function' && field.waystoneAt(at.x, at.y)) {
     return key('M') + L('travel between waystones', 'viajar entre piedras de paso')
   }
   return ''

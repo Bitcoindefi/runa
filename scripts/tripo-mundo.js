@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { buildRamparts, seeThrough } from './murallas.js'
 import { buildTerrain } from './terreno.js'
 import { townsfolk } from './gente.js'
+import { crowded } from './lugares.js'
 
 // La pagina mueve la altura del calado (ver seeThrough en murallas.js).
 export { seeView } from './murallas.js'
@@ -1034,7 +1035,9 @@ function fungusSpots(data, kinds, palette) {
 // las grietas tienen brasas. `glow` es la luz propia del suelo (soilGlow).
 function soilMaterial(texture, data, w, d, { clock = { value: 0 }, glow = null } = {}) {
   const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 1 })
-  const { patch } = moodOf(data)
+  // patchLight: el tono de las manchas en los suelos claros (tierra, piedra,
+  // nieve); patch, el de los oscuros (pasto).
+  const { patch, patchLight = [0.86, 0.83, 0.8] } = moodOf(data)
   material.defines = {}
   if (data.id === 'coliseum') material.defines.SOIL_SAND = ''
   if (data.kind === 'boss') material.defines.SOIL_ASH = ''
@@ -1049,6 +1052,7 @@ function soilMaterial(texture, data, w, d, { clock = { value: 0 }, glow = null }
       soilDetail: { value: soilDetail() },
       soilSize: { value: new THREE.Vector2(w, d) },
       soilPatch: { value: new THREE.Vector3(...patch) },
+      soilPatchLight: { value: new THREE.Vector3(...patchLight) },
       soilGlow: { value: glow }
     })
     shader.fragmentShader = shader.fragmentShader
@@ -1058,6 +1062,7 @@ function soilMaterial(texture, data, w, d, { clock = { value: 0 }, glow = null }
         uniform sampler2D soilDetail;
         uniform vec2 soilSize;
         uniform vec3 soilPatch;
+        uniform vec3 soilPatchLight;
         uniform float clock;
         #ifdef SOIL_GLOW
           uniform sampler2D soilGlow;
@@ -1088,7 +1093,7 @@ function soilMaterial(texture, data, w, d, { clock = { value: 0 }, glow = null }
           float lum = dot( sampledDiffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) );
           float plain = ( 1.0 - smoothstep( 0.02, 0.1, abs( sampledDiffuseColor.a - 0.5 ) ) ) *
             ( 1.0 - smoothstep( 0.1, 0.14, lum ) );
-          vec3 tone = mix( vec3( 0.86, 0.83, 0.8 ), soilPatch, plain );
+          vec3 tone = mix( soilPatchLight, soilPatch, plain );
           vec3 soil = sampledDiffuseColor.rgb * mix( vec3( 1.0 ), tone, smoothstep( 0.34, 0.66, spots ) );
           soil *= 0.82 + 0.36 * ( fine.r * 0.4 + broad * 0.6 );
           soil *= mix( 1.0, 0.4 + 0.9 * fine.g, cobble );
@@ -1402,10 +1407,18 @@ function plantMaterial(clock, { sway = 0, glow = 0, side = THREE.FrontSide } = {
   return material
 }
 
+const FEW_PLANTS = 200
+
 // Muchas copias de una forma. Con `zone` van en mallas por zona del mapa: la
 // camara ve pocas a la vez y three.js descarta las que quedan fuera de cuadro.
 // Cada item: [x, z, giro, escala, alto, color, variacion, inclinacion].
-function plantMeshes(geometry, material, items, { zone = 0, shadow = false } = {}) {
+// `fade` (tree, bush o rock) deja la malla lista para dibujar menos copias de
+// lejos: van mezcladas, asi las primeras de la lista cubren la zona parejo, y
+// userData.plants dice cuantas son y que cuadrado ocupa la zona: { x, z } es el
+// centro y half, medio lado. Si son pocas va una sola zona del doble de lado:
+// partirlas costaria mas llamadas que las copias que ahorra.
+function plantMeshes(geometry, material, items, { zone = 0, shadow = false, fade = '' } = {}) {
+  if (fade && items.length < FEW_PLANTS) zone *= 2
   const zones = new Map()
   for (const item of items) {
     const key = zone ? Math.floor(item[0] / zone) * 4096 + Math.floor(item[1] / zone) : 0
@@ -1419,6 +1432,11 @@ function plantMeshes(geometry, material, items, { zone = 0, shadow = false } = {
   const s = new THREE.Vector3()
   const c = new THREE.Color()
   return [...zones.values()].map((list) => {
+    if (fade) {
+      const turn = ([x, z]) => hash(Math.round(x * 100), Math.round(z * 100))
+      list = list.map((item) => [turn(item), item]).sort((a, b) => a[0] - b[0])
+      list = list.map(([, item]) => item)
+    }
     const mesh = new THREE.InstancedMesh(geometry, material, list.length)
     list.forEach(([x, z, yaw, size, tall, hex, vary, tilt = 0], i) => {
       e.set(tilt * Math.cos(vary * 40), yaw, tilt * Math.sin(vary * 40))
@@ -1430,6 +1448,14 @@ function plantMeshes(geometry, material, items, { zone = 0, shadow = false } = {
     })
     mesh.castShadow = shadow
     mesh.receiveShadow = true
+    if (fade) {
+      const middle = (v) => (Math.floor(v / zone) + 0.5) * zone
+      const [x, z] = [middle(list[0][0]), middle(list[0][1])]
+      mesh.userData.plants = { kind: fade, full: list.length, x, z, half: zone / 2, shadow }
+      // La esfera que mira la camara, con todas las copias: three.js la mide una
+      // sola vez, y si toca cuando se dibujan pocas despues faltan plantas.
+      mesh.computeBoundingSphere()
+    }
     return mesh
   })
 }
@@ -1687,6 +1713,9 @@ function natureMeshes(data, kinds, clock, fungi = []) {
   const { width, height, rows } = data
   const boss = data.kind === 'boss'
   const night = data.id === 'nox'
+  // Hiperborea: bosques y macizos enormes, que se dibujan por zonas y ralean de
+  // lejos (hiperborea-3d.js mira userData.plants).
+  const thin = !!data.thin
   // En la arena del Coliseo casi no hay piedritas: es arena rastrillada.
   const gravelStones = data.id === 'coliseum' ? 0.025 : 0.2
   const leaves = leavesOf(data)
@@ -1731,6 +1760,14 @@ function natureMeshes(data, kinds, clock, fungi = []) {
       if (kind === 'tree' || kind === 'rock') {
         if (!clear(x + 1, y) && !clear(x - 1, y) && !clear(x, y + 1) && !clear(x, y - 1)) continue
         const size = 0.85 + r(x, y, 5) * 0.35
+        // Lo encerrado de un macizo de rocas va en pocas piedras grandes.
+        if (kind === 'rock' && thin && crowded(kinds, width, height, x, y)) {
+          if (r(x, y, 12) >= 0.16) continue
+          const [jx, jz] = [(r(x, y, 13) - 0.5) * 0.6 * CX, (r(x, y, 14) - 0.5) * 0.6 * CZ]
+          const tall = (0.8 + vary * 0.4) * 1.4
+          rocks.push([cx + jx, cz + jz, spin, size * 0.9 * 2.2, tall, 0x857f76, vary, 0.1])
+          continue
+        }
         if (kind === 'rock') {
           // Girada de punta a punta nada mas: asi no se sale de su celda.
           const [turn, hex] = [Math.round(spin / Math.PI) * Math.PI, night ? 0x6c6a7c : 0x857f76]
@@ -1750,7 +1787,10 @@ function natureMeshes(data, kinds, clock, fungi = []) {
         const [tx, tz] = [cx + (r(x, y, 2) - 0.5) * 0.08, cz + (r(x, y, 3) - 0.5) * 0.14]
         const [tall, leaf] = [0.9 + r(x, y, 6) * 0.25, pick(leaves[species], x, y, 7)]
         trees[species].push([tx, tz, spin, size, tall, leaf, vary, 0.05])
-        // Una mata al pie, del lado de la camara.
+        // Una mata al pie, del lado de la camara. En un bosque ralo de verdad
+        // (thin), si adelante hay otro arbol no se ve.
+        const front = y + 1 < height ? kinds[(y + 1) * width + x] : null
+        if (thin && (front === 'tree' || front === 'rock')) continue
         const bush = night ? 0x3b3f66 : 0x3f6e2e
         bushes.push([tx, cz + 0.22, spin + 2, 0.8 + r(x, y, 11) * 0.2, 1, bush, vary])
       } else if (kind === 'water') {
@@ -1799,12 +1839,14 @@ function natureMeshes(data, kinds, clock, fungi = []) {
   const [pine, oak, poplar] = treeGeometries()
   const water = { color: 0xffffff, roughness: 0.3, metalness: 0, envMapIntensity: 0.2 }
   const sky = night ? 0x3a3566 : 0x9fb6cc
+  const big = (fade, shadow = true) => (thin ? { shadow, zone: 32, fade } : { shadow: true })
   return [
-    ...plantMeshes(pine, leafy, trees[0], { shadow: true }),
-    ...plantMeshes(oak, leafy, trees[1], { shadow: true }),
-    ...plantMeshes(poplar, leafy, trees[2], { shadow: true }),
-    ...plantMeshes(bushGeometry(), plantMaterial(clock), bushes, { shadow: true }),
-    ...plantMeshes(rockGeometry(), stone, rocks, { shadow: true }),
+    ...plantMeshes(pine, leafy, trees[0], big('tree')),
+    ...plantMeshes(oak, leafy, trees[1], big('tree')),
+    ...plantMeshes(poplar, leafy, trees[2], big('tree')),
+    // La sombra redonda de la copa ya esta pintada en el suelo.
+    ...plantMeshes(bushGeometry(), plantMaterial(clock), bushes, big('bush', false)),
+    ...plantMeshes(rockGeometry(), stone, rocks, big('rock')),
     ...plantMeshes(pebbleGeometry(), stone, pebbles, { zone: 48 }),
     ...plantMeshes(flowerGeometry(), petals, flowers, { zone: 48 }),
     ...plantMeshes(tuftGeometry(), blades, tufts, { zone: 48 }),
