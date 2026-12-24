@@ -1791,8 +1791,8 @@ const WATER = {
     // Junto a la orilla el agua es baja y clara: se ve el fondo.
     diffuseColor.rgb = mix( diffuseColor.rgb, liquidEdge, ( 1.0 - smoothstep( 0.0, 0.4, vDepth ) ) * 0.5 );
     diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.8, 0.88, 0.9 ), foam );
-    // Los costados del agua son la orilla mojada, oscura.
-    if ( vTop < 0.5 ) diffuseColor.rgb = vec3( 0.05, 0.08, 0.08 );
+    // Los costados son la orilla mojada: el color del borde, oscuro.
+    if ( vTop < 0.5 ) diffuseColor.rgb = liquidEdge * 0.2;
   `,
   shine: `
     vec3 liquidView = normalize( vViewPosition );
