@@ -1088,8 +1088,8 @@ const CSS = `
 }
 /* Celular acostado: el muneco a la izquierda y la mochila al lado. */
 @media (max-height: 539px) and (min-width: 600px) {
-  /* El muneco no pasa del 38 % del ancho (con muchos materiales la bolsa baja
-     de renglon): la lista de la mochila no queda de menos de 280 px. */
+  /* El muneco no pasa del 38 % del ancho: la lista de la mochila no queda de
+     menos de 280 px. */
   .inv {
     --inv-cell: 44px;
     display: grid;
@@ -1106,9 +1106,40 @@ const CSS = `
   .inv-top {
     grid-column: 1;
     grid-row: 2 / 5;
-    grid-template-columns: auto;
+    grid-template-columns: auto minmax(0, 1fr);
     align-content: start;
+    gap: 10px 16px;
+    min-height: 0;
     border-bottom: 0;
+    /* Si igual no entra, se desliza. Con lugar para el brillo de las casillas. */
+    margin: 0 -8px;
+    padding: 12px 8px 0;
+    overflow: hidden auto;
+  }
+  /* El oro, las pociones y los materiales van al lado del muneco: abajo se
+     salian de la pantalla. */
+  .inv-sheet {
+    display: contents;
+  }
+  .inv-bar,
+  .inv-totals {
+    grid-column: 1 / -1;
+  }
+  .inv-purse {
+    grid-column: 2;
+    grid-row: 1;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-self: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .inv-stat {
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+  .inv-stat b {
+    margin-left: auto;
   }
   .inv-tabs {
     grid-column: 2;
@@ -1133,8 +1164,26 @@ const CSS = `
     grid-template-columns: fit-content(31%) minmax(0, 1fr);
     column-gap: 12px;
   }
-  .inv-figure {
+  .inv-figure,
+  .inv-total svg {
     display: none;
+  }
+  /* Al lado del muneco no hay lugar: la bolsa va arriba, en renglones. */
+  .inv {
+    --inv-cell: 40px;
+  }
+  .inv-top {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding-top: 8px;
+  }
+  .inv-doll {
+    justify-self: center;
+  }
+  .inv-purse {
+    grid-column: 1;
+    flex-flow: row wrap;
+    gap: 2px 14px;
   }
   .inv-detail {
     padding: 8px;
@@ -1149,13 +1198,6 @@ const CSS = `
   }
   .inv-name {
     font-size: 15px;
-  }
-  .inv-stat {
-    flex-wrap: wrap;
-    gap: 0 8px;
-  }
-  .inv-stat b {
-    margin-left: auto;
   }
 }
 /* Sobre la pantalla de texto (una zona sin mapa 3D): el panel va al centro y

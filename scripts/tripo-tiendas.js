@@ -615,7 +615,6 @@ export function createShops(ctx) {
   root.className = 'shop3d'
   root.hidden = true
   root.setAttribute('role', 'dialog')
-  root.setAttribute('aria-label', L('Shop', 'Tienda'))
   root.innerHTML =
     '<div class="s3-stage"><canvas></canvas>' +
     '<div class="s3-head"><div class="s3-who"><div class="s3-title"></div><div class="s3-sub"></div></div>' +
@@ -1425,6 +1424,7 @@ export function createShops(ctx) {
     const lang = (ctx.settings && ctx.settings.lang) || 'en'
     redraw('head', [lang, m.id, m.name, m.mapId, room && room.keeper.who.name].join('|'), () => {
       ui.title.textContent = pick(NAMES[m.id] || [title(tr(m.name)), title(m.name)])
+      root.setAttribute('aria-label', ui.title.textContent)
       const who = room && room.keeper.who
       const named = who && who.name ? who.name : title(tr(m.keeper))
       const role = who && who.name && who.role ? ', ' + tr(who.role) : ''

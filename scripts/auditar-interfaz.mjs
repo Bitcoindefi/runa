@@ -441,6 +441,13 @@ function inPage() {
         past: [...new Set(out)]
       }
     },
+    // El oro, las pociones y los materiales: el renglon mas bajo y el alto de la pantalla.
+    purse: () => {
+      const low = all('.inv-purse span')
+        .filter(vis)
+        .map((e) => e.getBoundingClientRect().bottom)
+      return { shown: low.length, bottom: Math.round(Math.max(...low)), height: innerHeight }
+    },
     atlas: () => {
       const legend = one('#atlas .atlas-legend')
       const chip = one('#atlas .atlas-key')
@@ -938,7 +945,20 @@ function audit(origin, size, lang) {
         detailIn: views.every((v) => v.detailIn),
         detail: views[0].detail,
         cutNames: [...new Set(views.flatMap((v) => v.cutNames))],
-        past: [...new Set(views.flatMap((v) => v.past))]
+        past: [...new Set(views.flatMap((v) => v.past))],
+        purses: []
+      }
+      // Con tres y con cinco clases de materiales la bolsa ocupa mas renglones.
+      for (const mats of [
+        { bone: 12, iron: 8, steel: 3 },
+        { bone: 12, iron: 8, steel: 3, rune: 2, shard: 1 }
+      ]) {
+        await page.run((mats) => {
+          window.runaGame.runa.player.mats = mats
+        }, mats)
+        await sleep(400)
+        out.inventory.purses.push(await page.run(() => window.AUD.purse()))
+        await shot('inventario-bolsa-' + Object.keys(mats).length)
       }
       await page.key('Escape')
       await sleep(400)
@@ -1130,6 +1150,15 @@ function checks(m, other) {
         `lista ${v.listWidth} px, ficha ${v.detail}, cortados: ${v.cutNames.join(', ') || 'ninguno'}, se salen: ${v.past.join('; ') || 'nada'}`
       )
     }
+  }
+  if (phone && m.inventory) {
+    const purses = m.inventory.purses
+    add(
+      7,
+      'inventario: el oro, las pociones y los materiales dentro de la pantalla',
+      purses.length === 2 && purses.every((p) => p.shown === 3 && p.bottom <= p.height),
+      purses.map((p) => `${p.shown} a la vista, hasta ${p.bottom} de ${p.height}`).join('; ')
+    )
   }
   if (phone && portrait && m.rotate) {
     add(

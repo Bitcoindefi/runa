@@ -335,6 +335,15 @@ test('lugares: a crowded cell has a tree or a rock on its four sides', (t) => {
   t.absent(at(0, 1), 'the edge of the map')
   t.absent(at(4, 3), 'the corner')
   t.absent(at(1, 2), 'open ground beside it')
+
+  // A part of a larger map knows what follows past its edge.
+  const wide = ['TTTTTTT', 'TTTTTTT', '.TTQTTT', 'TTT.TTT', 'TTTTTTT', 'TTT.TTT']
+  const beyond = lugares.beyondEdge(wide, 1)
+  const past = (x, y) => lugares.crowded(kinds, 5, 4, x, y, beyond)
+  t.ok(past(4, 3), 'the corner, with trees on the other side')
+  t.absent(past(0, 1), 'open ground past the west edge')
+  t.absent(past(2, 3), 'open ground past the south edge')
+  t.ok(beyond(9, 9), 'farther than the rows reach, it goes on the same')
 })
 
 test('lugares: the camera on arrival', (t) => {

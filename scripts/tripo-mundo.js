@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { buildRamparts, seeThrough } from './murallas.js'
 import { buildTerrain } from './terreno.js'
 import { townsfolk } from './gente.js'
-import { crowded } from './lugares.js'
+import { beyondEdge, crowded } from './lugares.js'
 
 // La pagina mueve la altura del calado (ver seeThrough en murallas.js).
 export { seeView } from './murallas.js'
@@ -890,6 +890,10 @@ function soilTexture(data, kinds) {
   // Las celdas de camino de tierra, para sus huellas (roadLanes).
   const road = new Uint8Array(cells)
   const round = []
+  // Lo de adentro de un macizo de rocas que se dibuja ralo (natureMeshes).
+  const beyond = data.around ? beyondEdge(data.around.rows, RIM) : undefined
+  const massif = (x, y) =>
+    data.thin && kinds[y * width + x] === 'rock' && crowded(kinds, width, height, x, y, beyond)
   const paved = (x, y) => ((rows[y] || '')[x] === ';' ? 1 : 0)
   for (let y = 0; y < height; y++) {
     const row = rows[y] || ''
@@ -904,6 +908,9 @@ function soilTexture(data, kinds) {
       } else if (!kind) key = soils[ch] ? ch : '`'
       else if (kind === 'tree') key = 'moss'
       else if (kind === 'water') key = 'bed'
+      // Ahi el suelo es un pedregal, igual en todas las partes de Hiperborea: el de
+      // la celda abierta mas cercana cambiaba en linea recta de una parte a otra.
+      else if (massif(x, y)) key = 'scree'
       // Un adoquin suelto entre el pasto es una piedra que asoma, no una baldosa.
       if (
         key === ';' &&
@@ -914,9 +921,8 @@ function soilTexture(data, kinds) {
       if (key) soil[i] = index[key]
       road[i] = key === '.' ? 1 : 0
       heat[i] = kind === 'lava' ? 1 : 0
-      // Lo de adentro de un macizo de rocas que se dibuja ralo (natureMeshes) no
-      // deja sombra: de casi ninguna de esas celdas sale una piedra.
-      if (data.thin && kind === 'rock' && crowded(kinds, width, height, x, y)) continue
+      // Y no deja sombra: de casi ninguna de esas celdas sale una piedra.
+      if (massif(x, y)) continue
       shade[i] = SHADE[kind] || 0
       if (ROUND[kind]) round.push([(x + 0.5) * CX, (y + 0.5) * CZ, ...ROUND[kind]])
     }
@@ -937,6 +943,8 @@ function soilTexture(data, kinds) {
   // la celda del borde repetida.
   const wide = width + RIM * 2
   const ground = new Uint8Array(wide * (height + RIM * 2))
+  const enclosed = (x, y) =>
+    beyond(x - 1, y) && beyond(x + 1, y) && beyond(x, y - 1) && beyond(x, y + 1)
   for (let y = -RIM; y < height + RIM; y++) {
     const row = data.around ? data.around.rows[y + RIM] || '' : ''
     for (let x = -RIM; x < width + RIM; x++) {
@@ -947,6 +955,7 @@ function soilTexture(data, kinds) {
         const ch = row[x + RIM]
         if (ch === 'T') s = index.moss
         else if (ch === '~') s = index.bed
+        else if (data.thin && ch === 'Q' && enclosed(x, y)) s = index.scree
         else if (soils[ch]) s = index[ch]
       }
       ground[(y + RIM) * wide + x + RIM] = s
@@ -1845,6 +1854,7 @@ function natureMeshes(data, kinds, clock, fungi = []) {
   // Hiperborea: bosques y macizos enormes, que se dibujan por zonas y ralean de
   // lejos (hiperborea-3d.js mira userData.plants).
   const thin = !!data.thin
+  const beyond = data.around ? beyondEdge(data.around.rows, RIM) : undefined
   // En la arena del Coliseo casi no hay piedritas: es arena rastrillada.
   const gravelStones = data.id === 'coliseum' ? 0.025 : 0.2
   const leaves = leavesOf(data)
@@ -1892,7 +1902,7 @@ function natureMeshes(data, kinds, clock, fungi = []) {
         if (!clear(x + 1, y) && !clear(x - 1, y) && !clear(x, y + 1) && !clear(x, y - 1)) continue
         const size = 0.85 + r(x, y, 5) * 0.35
         // Lo encerrado de un macizo de rocas va en pocas piedras grandes.
-        if (kind === 'rock' && thin && crowded(kinds, width, height, x, y)) {
+        if (kind === 'rock' && thin && crowded(kinds, width, height, x, y, beyond)) {
           if (r(x, y, 12) >= 0.16) continue
           const [jx, jz] = [(r(x, y, 13) - 0.5) * 0.6 * CX, (r(x, y, 14) - 0.5) * 0.6 * CZ]
           const tall = (0.8 + vary * 0.4) * 1.4
