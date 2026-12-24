@@ -84,6 +84,15 @@ export function touchText(language, line) {
 }
 
 /**
+ * La clase de la etiqueta de un boton tactil: 'long' desde 8 letras (Rechazar,
+ * Espera 12), que van en letra mas chica para entrar en un boton de 48 px; '' si
+ * entra con la letra normal.
+ */
+export function labelFit(text) {
+  return String(text || '').length > 7 ? 'long' : ''
+}
+
+/**
  * Lo que hace el boton atras segun donde esta el jugador. Devuelve:
  *  - 'sheet': en la pausa, lo mismo que el Volver de la hoja abierta (una hoja
  *    interna vuelve a la principal y la principal cierra la pausa);
@@ -212,7 +221,8 @@ export function blockPinch(doc, active) {
  *  - canvas: el del renderer, para el contexto perdido;
  *  - save(): guarda la partida si hay una;
  *  - say(text): el aviso de la pagina;
- *  - lostText: el aviso al perder el contexto;
+ *  - lostText: el aviso al perder el contexto (un texto, o una funcion que lo da en
+ *    el idioma del momento; lo mismo busyText);
  *  - busy(): si hay un duelo o una pelea con el jefe, que recargar perderia;
  *  - busyText: el aviso cuando la recarga espera a que termine esa pelea;
  *  - lostWait: cuanto se espera a que el navegador devuelva el contexto;
@@ -237,6 +247,8 @@ export function createMobile({
   doc.head.append(style)
 
   const guard = createBackGuard(win, { wanted, onBack })
+  // Un aviso puede venir como funcion: se lee recien al mostrarlo.
+  const text = (value) => (typeof value === 'function' ? value() : value)
   // Solo con el dedo: el pellizco del trackpad de una Mac sigue acercando.
   const coarse = () => !win.matchMedia || win.matchMedia('(pointer: coarse)').matches
   blockPinch(doc, () => coarse() && wanted())
@@ -253,7 +265,7 @@ export function createMobile({
     if (doc.visibilityState === 'hidden') keep()
     // Se perdio la grafica en segundo plano: al volver se avisa y se recarga.
     else if (lost && !lostTimer) {
-      say(lostText)
+      say(text(lostText))
       lostTimer = setTimeout(reload, lostWait)
     }
   })
@@ -270,7 +282,7 @@ export function createMobile({
     lostTimer = 0
     if (doc.visibilityState !== 'visible') return
     if (busy()) {
-      if (!waiting) say(busyText)
+      if (!waiting) say(text(busyText))
       waiting = true
       lostTimer = setTimeout(reload, Math.min(1000, lostWait))
       return
@@ -283,7 +295,7 @@ export function createMobile({
       event.preventDefault()
       lost = true
       keep()
-      say(lostText)
+      say(text(lostText))
       // Si el navegador no lo devuelve, se recarga igual. Oculta, la pagina
       // espera a volver a la vista (visibilitychange).
       clearTimeout(lostTimer)

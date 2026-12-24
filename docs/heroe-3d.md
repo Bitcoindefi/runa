@@ -282,6 +282,34 @@ a otra) y los botones de la izquierda son E, I, F, Esc, OK, correr o caminar, T,
 la pantalla de texto y el menu. En una pantalla del juego, como una tienda, cada
 toque de la cruceta mueve el cursor y sostenido se repite.
 
+### Auditar la interfaz
+
+`scripts/auditar-interfaz.mjs` abre el sitio ya armado en un Chrome sin ventana,
+en una computadora (1920 x 1080) y en tres telefonos (390 x 844, 360 x 640 y
+844 x 390 acostado), en ingles y en castellano, y recorre el titulo, la ficha,
+la pausa, las habilidades, el grupo, el inventario, el mapa, una charla, la
+herreria y la pantalla de texto con un heroe de nombre largo y nivel 30. Mide
+que nada se pise y que todo se alcance: los paneles a pantalla completa y con
+fondo solido en el telefono, el boton Aprender a la vista, las cuatro
+respuestas de una charla enteras, el aviso sin tapar el registro, el nivel a la
+vista, nada que se toque de menos de 40 px, las etiquetas de los botones
+tactiles sin cortar, el foco dentro de la pausa y cero errores de la pagina.
+
+```powershell
+node scripts/build-web.js
+node scripts/auditar-interfaz.mjs
+node scripts/auditar-interfaz.mjs --tamanos 360x640 --idiomas es --fotos out/fotos
+node scripts/auditar-interfaz.mjs --contra ..\otra-copia\out\web
+```
+
+Imprime cada chequeo con sus numeros (bien o FALLA) y sale con error si alguno
+falla. `--contra` compara el menu de titulo, pixel por pixel, con el de otro
+build; `--fotos` deja una captura por pantalla y `--json` las medidas crudas.
+Un tamano con el lado corto de menos de 600 px se abre como telefono. Es un
+telefono imitado: las zonas seguras de la muesca valen cero y no reemplaza la
+prueba en uno de verdad. Los cuadros por segundo se miden aparte, con
+`scripts/medir-web.mjs`.
+
 ## Prueba
 
 El 9 de octubre, con el juego en la pagina, en Chrome headless sobre la GPU y

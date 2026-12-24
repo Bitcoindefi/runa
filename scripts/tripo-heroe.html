@@ -50,6 +50,9 @@
         --log-h: 84px;
         --stats-w: min(290px, 36vw);
         --ui-surface: rgba(18, 14, 9, 0.84);
+        /* Los paneles que tapan el juego (habilidades, grupo): casi opacos, lo de
+           atras no se lee entre las filas. */
+        --ui-surface-solid: rgba(18, 14, 9, 0.97);
         --ui-surface-press: rgba(52, 40, 16, 0.92);
         --ui-edge: #a8843a;
         --ui-edge-hi: #f0d27a;
@@ -114,6 +117,19 @@
       #keys {
         color: var(--dim);
       }
+      /* Los dibujos de los botones en la linea de ayuda del recorrido, y la corona
+         de la mision en la ficha. */
+      #keys svg,
+      #stats .quest svg {
+        width: 1.1em;
+        height: 1.1em;
+        vertical-align: -0.2em;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
       #gear {
         display: grid;
         grid-template-columns: auto auto;
@@ -151,6 +167,11 @@
         width: max-content;
         max-width: calc(100vw - 32px);
         text-align: center;
+        box-sizing: border-box;
+        /* Siempre con fondo: se lee sobre cualquier escena. */
+        padding: 4px 12px;
+        background: rgba(20, 14, 8, 0.94);
+        border: 1px solid var(--accent);
         color: var(--accent);
         font-size: 16px;
         letter-spacing: 0.05em;
@@ -162,12 +183,26 @@
       #toast.show {
         opacity: 1;
       }
-      /* Un aviso que no se puede pasar por alto (otra pestana guardo el heroe):
-         con fondo, para leerse encima del registro. */
+      /* Un aviso que no se puede pasar por alto (otra pestana guardo el heroe). */
       #toast.alerta {
-        padding: 6px 12px;
-        background: rgba(20, 14, 8, 0.94);
         font-size: 15px;
+      }
+      /* En la PC, jugando: arriba del registro (hasta cuatro lineas), de la barra de
+         habilidades y de la ayuda (#hint, a 150 px del borde). Con la caja de
+         dialogo abierta el registro no se ve y el aviso vuelve abajo, sin quedar
+         detras de la caja. */
+      @media (pointer: fine) {
+        body:has(#play:not([hidden])) #toast {
+          bottom: calc(16px + var(--log-h) + 92px);
+        }
+        /* Tampoco se ve con un panel o la pausa encima: ahi el aviso va abajo, y
+           delante del panel si la ventana es baja. */
+        #toast {
+          z-index: 7;
+        }
+        body:has(:is(#dialogo, #pause, .hab, .grp):not([hidden])) #toast {
+          bottom: 32px;
+        }
       }
       /* El borde rojo cuando el heroe pisa donde va a pegar el Coloso. */
       #peligro {
@@ -268,7 +303,8 @@
         left: 50%;
         top: calc(10px + var(--sat));
         transform: translateX(-50%);
-        z-index: 6;
+        /* Debajo de la pausa (4) y de los paneles (6): un aviso, no un cartel. */
+        z-index: 3;
         padding: 8px 14px;
         border-radius: 14px;
         border: 1px solid var(--accent);
@@ -521,6 +557,9 @@
         position: fixed;
         inset: 0;
         pointer-events: none;
+        /* El gris de la ficha (lugar, oro, paso) sobre una escena clara: mas claro
+           que el del titulo, que no cambia. Es el de las tiendas (tiendas.js). */
+        --dim: #9a9a90;
       }
       #stats {
         position: absolute;
@@ -540,8 +579,21 @@
         color: var(--accent);
         font-size: 12px;
       }
+      /* El nombre se corta con puntos si no entra; el nivel se ve siempre. */
       #stats .who {
+        display: flex;
         color: var(--accent);
+      }
+      .who-name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .who-lv {
+        flex: none;
+        margin-left: 1ch;
+        white-space: nowrap;
       }
       #stats .where {
         color: var(--dim);
@@ -575,6 +627,10 @@
         padding-left: 6px;
         font-size: 11px;
         line-height: 14px;
+      }
+      /* Los numeros sobre el rojo de la vida y el azul de la experiencia. */
+      #stats .bar span {
+        text-shadow: 0 1px 1px #000;
       }
       #stats .purse,
       #stats .worn {
@@ -806,9 +862,13 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
+      /* Desde 8 letras (movil.js labelFit): letra mas chica y apretada, a todo el
+         ancho del boton; si aun asi no entra se corta sin puntos, que roban una letra. */
       #actions button small.long {
         font-size: 9px;
-        letter-spacing: 0;
+        letter-spacing: -0.2px;
+        max-width: 100%;
+        text-overflow: clip;
       }
       /* Contratar va encima del boton grande y toma su ancho: la palabra entra entera. */
       #actions button[data-act='u'] {
@@ -1081,6 +1141,21 @@
       #pause .sheet > * {
         flex-shrink: 0;
       }
+      /* Controles en el celular: el teclado y el mouse, plegados debajo. */
+      #pause .sheet .keys-more summary {
+        box-sizing: border-box;
+        min-height: 44px;
+        padding: 11px 10px;
+        border: 1px solid var(--line);
+        color: var(--accent);
+        cursor: pointer;
+      }
+      #pause .sheet .keys-more[open] summary {
+        margin-bottom: 4px;
+      }
+      #pause .sheet .keys-more > * + * {
+        margin-top: 8px;
+      }
       /* Un grupo dentro de la hoja (el codigo privado, la lista de la sala). */
       .room-box {
         display: flex;
@@ -1211,11 +1286,23 @@
         body.paused :is(#actions, #pad) {
           visibility: hidden;
         }
+        /* Con la pantalla de texto a la vista el boton de habilidades (z 4) quedaba
+           encima de su esquina. El joystick no se esconde: en la pantalla de texto
+           mueve el cursor de las listas y camina (acostado queda tenue, mas abajo). */
+        body:has(#term:not([hidden])) .hab-toggle {
+          visibility: hidden;
+        }
       }
       @media (pointer: fine) {
         #actions {
           display: none;
         }
+      }
+      /* Con la caja de dialogo abierta (dialogo.js) el registro, la ayuda y el
+         aviso de girar no se ven detras ni al lado, tampoco en la PC: las teclas
+         que decia la ayuda van en la nota de la caja. */
+      body:has(#dialogo:not([hidden])) :is(#log, #hint, #meadow-hint, #rotate) {
+        visibility: hidden;
       }
       @media (max-width: 640px) {
         /* En pantallas angostas la barra del Coloso va debajo de la ficha. */
@@ -1312,15 +1399,14 @@
           padding: 4px 8px;
         }
         #stats .who {
-          flex: none;
-          max-width: 9em;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
+          flex: 0 1 auto;
+          min-width: 0;
+          max-width: 12em;
           font-size: 13px;
         }
+        /* Si falta lugar cede primero la barra, hasta su minimo; despues el nombre. */
         #stats .bar.hp {
-          flex: 1 1 96px;
+          flex: 1 1000 96px;
           min-width: 72px;
           margin-top: 0;
         }
@@ -1427,6 +1513,10 @@
         }
         body:has(#term:not([hidden])) #pad {
           opacity: 0.35;
+        }
+        /* Acostado la caja va arriba, a todo el ancho: la ficha no queda debajo. */
+        body:has(#dialogo:not([hidden])) #stats {
+          visibility: hidden;
         }
       }
 
@@ -1627,7 +1717,7 @@
       </div>
       <dl id="gear"></dl>
     </header>
-    <div id="toast"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
     <div id="peligro" aria-hidden="true"></div>
     <div id="failure" hidden></div>
     <script>
@@ -1714,7 +1804,9 @@
     </div>
     <div id="actions" hidden></div>
     <pre id="term" hidden></pre>
-    <div id="pause" hidden><div class="sheet"></div></div>
+    <div id="pause" hidden role="dialog" aria-modal="true" aria-label="Menu">
+      <div class="sheet"></div>
+    </div>
 
     <div id="pad" hidden aria-label="joystick"><div class="knob"></div></div>
     <div id="rotate" hidden></div>
@@ -1753,7 +1845,8 @@
         goFullscreen,
         leaveFullscreen,
         createInstall,
-        touchText
+        touchText,
+        labelFit
       } from './movil.js'
       import {
         readout,
@@ -6378,16 +6471,19 @@
         canvas: renderer.domElement,
         save: () => session && session.runa.saveCurrent(),
         say,
-        lostText: L(
-          'The graphics were reset. Reloading the game...',
-          'Se reinicio la grafica. Recargando el juego...'
-        ),
+        // Funciones: el aviso sale en el idioma del momento, no en el del arranque.
+        lostText: () =>
+          L(
+            'The graphics were reset. Reloading the game...',
+            'Se reinicio la grafica. Recargando el juego...'
+          ),
         // Un duelo o el jefe: recargar seria rendirse o dejar la pelea.
         busy: () => !!((live && live.duel) || (world && world.map === 'boss')),
-        busyText: L(
-          'The graphics were reset. The game reloads when this fight ends.',
-          'Se reinicio la grafica. El juego se recarga al terminar esta pelea.'
-        ),
+        busyText: () =>
+          L(
+            'The graphics were reset. The game reloads when this fight ends.',
+            'Se reinicio la grafica. El juego se recarga al terminar esta pelea.'
+          ),
         wanted: () => screen === 'play' || screen === 'tour',
         onBack: backPressed
       })
@@ -6553,12 +6649,21 @@
         return () => box.append(button(L('Back', 'Volver'), null, back))
       }
 
-      // Un grupo de botones que elige uno.
+      // Un grupo de botones que elige uno. En la pausa, despues de elegir (la hoja se
+      // rearma) el foco vuelve a la opcion apretada, como en el armario: las flechas
+      // siguen desde ahi. La hoja del titulo queda como estaba.
       function choice(box, options, current, onPick) {
         const row = document.createElement('div')
         row.className = 'pick'
         for (const [value, text] of options) {
-          const b = button(text, null, () => onPick(value))
+          const b = button(text, null, () => {
+            const at = [...box.querySelectorAll('.pick button')].indexOf(b)
+            onPick(value)
+            if (!box.closest('#pause')) return
+            const same = box.querySelectorAll('.pick button')[at]
+            if (same && same.dataset.pick === String(value)) same.focus()
+          })
+          b.dataset.pick = String(value)
           b.setAttribute('aria-pressed', String(value === current))
           row.append(b)
         }
@@ -7209,8 +7314,20 @@
       // que la pagina le pasa al juego). Si cambia una tecla, cambia aca.
       function controlsPage(box, back) {
         const done = sheet(box, L('Controls', 'Controles'), back)
+        // En el celular, en la pausa: primero lo que se toca, y el teclado y el mouse
+        // plegados. La hoja del titulo (#menu-page) queda como estaba.
+        const phoneFirst = touchPad && !!box.closest('#pause')
+        const more = phoneFirst ? document.createElement('details') : null
+        if (more) {
+          more.className = 'keys-more'
+          const summary = document.createElement('summary')
+          summary.textContent = L('Keyboard and mouse', 'Teclado y mouse')
+          more.append(summary)
+        }
+        // Donde va cada grupo: la hoja, o lo plegado.
+        let into = more || box
         const group = (title, rows) => {
-          line(box, title, 'keys-head')
+          line(into, title, 'keys-head')
           const list = document.createElement('dl')
           for (const [key, what] of rows) {
             const dt = document.createElement('dt')
@@ -7219,7 +7336,7 @@
             dd.textContent = what
             list.append(dt, dd)
           }
-          box.append(list)
+          into.append(list)
         }
         const third = settings.camera === 'third'
         const follow = settings.follow !== false
@@ -7255,7 +7372,7 @@
         ])
         if (third) {
           line(
-            box,
+            into,
             follow
               ? L(
                   'The camera follows you from behind when you walk forward, turn or go sideways (not when you back up). Settings > Third person camera > Free turns it only by hand.',
@@ -7390,6 +7507,8 @@
             L('move through a list or a shop', 'moverse por una lista o una tienda')
           ]
         ])
+        // El grupo del telefono va directo a la hoja: con lo demas plegado queda primero.
+        into = box
         group(L('On a phone', 'En el celular'), [
           [
             L('Joystick', 'Joystick'),
@@ -7444,6 +7563,7 @@
             )
           ]
         ])
+        if (more) box.append(more)
         done()
       }
 
@@ -7798,7 +7918,9 @@
       // vienen del juego en castellano y se traducen como el resto.
       function questLine(story) {
         if (!story || story.status === 'done') return ''
-        const head = `&#128081; ${L('Chapter', 'Capitulo')} ${story.chapter}/${story.chapters}`
+        // La corona es un dibujo de ICONS, no un emoji: se ve igual en todos lados.
+        const crown = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${ICONS.crown}"/></svg>`
+        const head = `${crown} ${L('Chapter', 'Capitulo')} ${story.chapter}/${story.chapters}`
         let text
         if (story.status === 'available') text = tr('el rey Aldren te espera en el castillo')
         else if (story.status === 'ready')
@@ -7890,7 +8012,8 @@
           .map((entry) => `<b>${esc(itemName(entry))}</b>`)
           .join(', ')
         statsBox.innerHTML =
-          `<div class="who">${esc(st.name)} &middot; ${L('Lv', 'Nv')} ${st.level}</div>` +
+          `<div class="who"><span class="who-name">${esc(st.name)}</span>` +
+          `<span class="who-lv">&middot; ${L('Lv', 'Nv')} ${st.level}</span></div>` +
           `<div class="where">${esc(placeOf(st))} <span class="xy"></span></div>` +
           bar('hp', st.hp, st.maxhp, `${L('HP', 'Vida')} ${st.hp}/${st.maxhp}`) +
           bar('xp', st.xp, st.xpneed, `${L('XP', 'Exp')} ${st.xp}/${st.xpneed || '-'}`) +
@@ -7934,9 +8057,7 @@
             ? state
             : 'F ' + L('attack', 'atacar') + ' · R ' + L('surrender', 'rendirse') + ' · ' + state
         } else if (st.overlay === 'talk') {
-          hint = touchPad
-            ? ''
-            : L('Arrows choose · Enter say it · E leave', 'Flechas elegir · Enter decir · E irse')
+          hint = touchPad ? '' : talkKeys()
         } else if (st.invite && st.invite.direction === 'out')
           hint =
             L('Waiting for ', 'Esperando a ') +
@@ -8399,6 +8520,7 @@
         if (released) mover.held.delete(released)
         if (paused) {
           if (down && event.key === 'Escape') closePause()
+          else if (down) pauseKey(event)
           return
         }
         const st = live || session.state()
@@ -9277,6 +9399,7 @@
         if (session && session.runa && session.runa.partyOpen) session.runa.closeParty()
         paused = true
         document.body.classList.add('paused')
+        checkRotate()
         dialogue.hide()
         atlas.close()
         mover.held.clear()
@@ -9327,11 +9450,12 @@
         pausePage = 'main'
         const done = sheet(pauseSheet, L('Menu', 'Menu'), closePause)
         pauseSheet.append(
-          button(L('Back to the game', 'Volver al juego'), L('Esc', 'Esc'), closePause)
+          // Con el dedo no hay teclas que nombrar.
+          button(L('Back to the game', 'Volver al juego'), touchPad ? null : 'Esc', closePause)
         )
         if (live && live.duel) {
           pauseSheet.append(
-            button(L('Surrender the duel', 'Rendirse en el duelo'), 'R', () => {
+            button(L('Surrender the duel', 'Rendirse en el duelo'), touchPad ? null : 'R', () => {
               closePause()
               if (session) session.press('r')
             })
@@ -9495,7 +9619,8 @@
         retreat: 'M10 6 4 12l6 6M4 12h11a5 5 0 0 1 5 5v1',
         rune: 'M12 2 7 9l5 13 5-13zM7 9h10M12 2v20',
         hammer: 'M5 3h12v5H5zM11 8v13M19 4l2-1M19 7l2 1',
-        hire: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8v6M22 11h-6'
+        hire: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8v6M22 11h-6',
+        crown: 'M3 8l4 4 5-7 5 7 4-4-2 10H5zM5 21h14'
       }
       // La pocion, la guardia y la retirada en una pelea (L2, L4, L5): ocupan los
       // lugares de Usar, Mochila y Esc, que en la pelea no estan.
@@ -9658,7 +9783,7 @@
         if (o.label && a.small.textContent !== o.label) {
           a.small.textContent = o.label
           // Un texto largo (Espera 12) achica la letra para entrar en el boton redondo.
-          a.small.classList.toggle('long', o.label.length > 8)
+          a.small.classList.toggle('long', labelFit(o.label) === 'long')
           a.b.setAttribute('aria-label', o.label)
         }
         if (o.pressed === undefined) a.b.removeAttribute('aria-pressed')
@@ -10349,7 +10474,10 @@
             name: nameOf(talk),
             text: lines,
             voice,
-            note: talk.note ? tr(talk.note) : '',
+            // En la PC la ayuda (#hint) no se ve con la caja abierta: las teclas van aca.
+            note: [talk.note ? tr(talk.note) : '', touchPad ? '' : talkKeys()]
+              .filter(Boolean)
+              .join(' · '),
             action: hireAction(st, talk),
             choices: talk.choices.map((one) => tr(one.text)),
             cursor: talk.cursor,
@@ -10373,6 +10501,9 @@
       }
 
       const nameOf = ({ name, role }) => tr(name) + (role ? ', ' + tr(role) : '')
+      // Las teclas de la charla, para la nota de la caja y la ayuda.
+      const talkKeys = () =>
+        L('Arrows choose · Enter say it · E leave', 'Flechas elegir · Enter decir · E irse')
 
       // Con quien se habla: la camara lo encuadra (talkGoal) y la caja sabe de quien es.
       function aimAt(npc) {
@@ -10541,15 +10672,19 @@
           'The 3D world without rules. The hero, the helmet, the Colossus and the kingdom are Tripo models; Higgsfield rigged and animated the hero.',
           'El mundo 3D sin reglas. El heroe, el yelmo, el Coloso y el reino son modelos de Tripo; Higgsfield le puso esqueleto y animo al heroe.'
         )
-        keysLine.textContent = touchPad
-          ? L(
-              'Joystick: run. Tap a place. ✋: talk. 🎒: bag.',
-              'Joystick: correr. Toca un lugar. ✋: hablar. 🎒: mochila.'
-            )
-          : L(
-              `WASD: run (Shift sprints). E: talk. I: bag. H: Tripo helmet. 1-${PLACES.length}: place. Esc: menu.`,
-              `WASD: correr (Shift esprinta). E: hablar. I: mochila. H: yelmo de Tripo. 1-${PLACES.length}: lugar. Esc: menu.`
-            )
+        if (touchPad) {
+          // Los dibujos de los botones (ICONS), no emojis: se ven igual en todos lados.
+          const [start, talks, bags] = L(
+            ['Joystick: run. Tap a place. ', ': talk. ', ': bag.'],
+            ['Joystick: correr. Toca un lugar. ', ': hablar. ', ': mochila.']
+          )
+          keysLine.replaceChildren(start, iconNode('hand'), talks, iconNode('bag'), bags)
+        } else {
+          keysLine.textContent = L(
+            `WASD: run (Shift sprints). E: talk. I: bag. H: Tripo helmet. 1-${PLACES.length}: place. Esc: menu.`,
+            `WASD: correr (Shift esprinta). E: hablar. I: mochila. H: yelmo de Tripo. 1-${PLACES.length}: lugar. Esc: menu.`
+          )
+        }
         placeButtons.forEach((b, i) => {
           b.textContent = i + 1 + ' ' + pick(PLACES[i].short)
         })
@@ -10794,10 +10929,53 @@
         }
       }
 
+      // La pausa con el teclado, como el titulo (menuKey): las flechas y W/S mueven el
+      // foco por la hoja, y Tab da la vuelta adentro en vez de salir al juego de atras.
+      function pauseKey(event) {
+        const tab = event.key === 'Tab'
+        // Las flechas no entran a los campos de texto: ahi escriben, y no se saldria.
+        const stops = 'button:not([disabled]), summary' + (tab ? ', input, textarea' : '')
+        const list = [...pauseSheet.querySelectorAll(stops)].filter(
+          (stop) => stop.getClientRects().length
+        )
+        if (!list.length) return
+        const at = list.indexOf(document.activeElement)
+        const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
+        let to = -1
+        if (tab) {
+          // Solo en los bordes; en el medio lo mueve el navegador.
+          if (event.shiftKey ? at <= 0 : at === -1 || at === list.length - 1) {
+            to = event.shiftKey ? list.length - 1 : 0
+          }
+        } else if (event.target.closest && event.target.closest('input, textarea')) return
+        else if (key === 'ArrowDown' || key === 's') to = (at + 1) % list.length
+        else if (key === 'ArrowUp' || key === 'w') to = at <= 0 ? list.length - 1 : at - 1
+        if (to < 0) return
+        event.preventDefault()
+        // Una pagina larga de texto (Controles) se lee de a poco: mientras lo que sigue
+        // este lejos del borde, o no haya otro boton, la hoja se desliza.
+        if (!tab) {
+          const down = key === 'ArrowDown' || key === 's'
+          const sheet = pauseSheet.getBoundingClientRect()
+          const stop = list[to].getBoundingClientRect()
+          const away = down ? stop.bottom - sheet.bottom : sheet.top - stop.top
+          // La vuelta (del primero al ultimo o al reves) recien cuando no queda que leer.
+          const { scrollTop, scrollHeight, clientHeight } = pauseSheet
+          const left = down ? scrollHeight - clientHeight - scrollTop : scrollTop
+          if (to === at || away > sheet.height / 2 || (away < -sheet.height && left > 1)) {
+            pauseSheet.scrollBy({ top: down ? 60 : -60 })
+            return
+          }
+        }
+        list[to].focus()
+      }
+
       window.addEventListener('keydown', (event) => {
         if (event.ctrlKey || event.metaKey || event.altKey) return
         const typing = event.target.closest && event.target.closest('input, textarea')
         if (screen === 'menu') return menuKey(event)
+        // Tab en la pausa tambien desde un campo de texto: no se sale de la hoja.
+        if (screen === 'play' && paused && event.key === 'Tab') return pauseKey(event)
         if (typing) {
           if (event.key === 'Escape' && screen === 'play') closePause()
           return
@@ -11029,17 +11207,25 @@
       // tocandolo, mientras se juega o se recorre.
       const rotate = document.getElementById('rotate')
       let rotateClosed = false
-      rotate.textContent = L(
-        'Turn your phone sideways for a wider view · tap to hide',
-        'Gira el celular para ver mas · toca para ocultar'
-      )
+      // El texto se lee al mostrarlo: sale en el idioma de ahora.
+      const rotateText = () =>
+        L(
+          'Turn your phone sideways for a wider view · tap to hide',
+          'Gira el celular para ver mas · toca para ocultar'
+        )
       let rotateTimer = 0
       function checkRotate() {
+        // Con la pausa abierta no se ve: el menu va encima.
         rotate.hidden =
           rotateClosed ||
           !touchPad ||
+          paused ||
           innerHeight <= innerWidth ||
           (screen !== 'play' && screen !== 'tour')
+        if (!rotate.hidden) {
+          const text = rotateText()
+          if (rotate.textContent !== text) rotate.textContent = text
+        }
         // Se ve unos segundos y se va solo: debajo esta la ficha. Solo cuenta el
         // tiempo en que se ve.
         if (rotate.hidden && rotateTimer) {

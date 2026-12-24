@@ -327,6 +327,74 @@ test('movil: la grafica devuelta fuera de una pelea recarga enseguida', (t) => {
   t.is(page.win.reloads, 1)
 })
 
+test('movil: el aviso de la grafica sale en el idioma del momento', async (t) => {
+  const page = fakePage()
+  let lang = 'en'
+  let fighting = true
+  mobileOn(page, {
+    busy: () => fighting,
+    lostText: () => (lang === 'es' ? 'perdida' : 'lost'),
+    busyText: () => (lang === 'es' ? 'al terminar' : 'when it ends')
+  })
+  page.lose()
+  t.is(page.said.at(-1), 'lost')
+  // El idioma se cambio en Opciones despues de armar la pagina.
+  lang = 'es'
+  page.restore()
+  t.is(page.said.at(-1), 'al terminar', 'el texto se lee al mostrarlo')
+  // Termina la pelea: la recarga pendiente no deja un reloj dando vueltas.
+  fighting = false
+  await wait(60)
+  t.is(page.win.reloads, 1)
+})
+
+test('movil: la etiqueta de un boton tactil se achica desde 8 letras', (t) => {
+  t.is(movil.labelFit('Give up'), '', '7 letras entran con la letra normal')
+  t.is(movil.labelFit('Rechazar'), 'long', '8 letras')
+  t.is(movil.labelFit('Contratar'), 'long', '9 letras')
+  t.is(movil.labelFit('Wait (12)'), 'long')
+  t.is(movil.labelFit(''), '')
+  t.is(movil.labelFit(undefined), '', 'un boton sin texto no rompe')
+})
+
+// El contraste WCAG de un color de texto sobre una superficie casi opaca, con lo peor
+// detras (blanco): los paneles que tapan el juego se leen sobre cualquier escena.
+function contrastOnWhite(ink, surface) {
+  const hex = (value) => [1, 3, 5].map((at) => parseInt(value.slice(at, at + 2), 16))
+  const [r, g, b, a] = surface.match(/[\d.]+/g).map(Number)
+  const back = [r, g, b].map((channel) => channel * a + 255 * (1 - a))
+  const light = (rgb) => {
+    const [x, y, z] = rgb.map((channel) => {
+      const c = channel / 255
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * x + 0.7152 * y + 0.0722 * z
+  }
+  const [hi, lo] = [light(hex(ink)), light(back)].sort((p, q) => q - p)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+test('movil: la tinta de los paneles se lee sobre la superficie solida', (t) => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'tripo-heroe.html'), 'utf8')
+  const root = page.slice(page.indexOf(':root {'), page.indexOf('}', page.indexOf(':root {')))
+  const token = (name) => {
+    const found = root.match(new RegExp('--' + name + ':\\s*([^;]+);'))
+    return found ? found[1].trim() : null
+  }
+  const solid = token('ui-surface-solid')
+  t.ok(/^rgba\(/.test(solid || ''), '--ui-surface-solid esta en :root')
+  t.ok(Number(solid.match(/[\d.]+/g)[3]) >= 0.97, 'casi opaca: lo de atras no se lee')
+  const ink = contrastOnWhite(token('ui-ink'), solid)
+  const label = contrastOnWhite(token('ui-label'), solid)
+  t.ok(ink >= 7, 'el texto: ' + ink.toFixed(1) + ' a 1')
+  t.ok(label >= 4.5, 'los rotulos: ' + label.toFixed(1) + ' a 1')
+  // Los dos paneles la usan: si alguno vuelve a la translucida, se nota aca.
+  for (const file of ['tripo-habilidades.js', 'tripo-grupo.js']) {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'scripts', file), 'utf8')
+    t.ok(css.includes('background: var(--ui-surface-solid, rgba(18, 14, 9, 0.97));'), file)
+  }
+})
+
 // Una ventana para la pantalla completa: fullscreen y la traba de la pantalla
 // se pueden negar, como en un navegador que no las tiene.
 function fullWindow({ ua = '', fullscreen = true, lock = true, touch = 0 } = {}) {

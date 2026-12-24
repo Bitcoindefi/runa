@@ -447,18 +447,25 @@ const CSS = `
   color: var(--inv-gold);
   white-space: nowrap;
 }
+/* El nombre se corta con puntos si no entra; el nivel se ve siempre. */
 .inv-who {
   flex: 1;
   min-width: 0;
-  text-align: right;
+  display: flex;
+  justify-content: flex-end;
   color: var(--inv-dim);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .inv-who b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--inv-fg);
   font-weight: 600;
+}
+.inv-who .who-lv {
+  flex: none;
+  margin-left: 1ch;
 }
 .inv-close {
   display: inline-flex;
@@ -1023,6 +1030,13 @@ const CSS = `
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 3px 14px;
   }
+  /* En dos columnas angostas la mejora baja de renglon en vez de salirse. */
+  .inv-stat {
+    flex-wrap: wrap;
+  }
+  .inv-stat b {
+    margin-left: auto;
+  }
 }
 @keyframes inv-in {
   from {
@@ -1074,12 +1088,17 @@ const CSS = `
 }
 /* Celular acostado: el muneco a la izquierda y la mochila al lado. */
 @media (max-height: 539px) and (min-width: 600px) {
+  /* El muneco no pasa del 38 % del ancho (con muchos materiales la bolsa baja
+     de renglon): la lista de la mochila no queda de menos de 280 px. */
   .inv {
     --inv-cell: 44px;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: fit-content(38%) minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     column-gap: 16px;
+  }
+  .inv-body {
+    grid-template-columns: minmax(min(280px, 58%), 1fr) minmax(0, 1fr);
   }
   .inv-head {
     grid-column: 1 / -1;
@@ -1105,6 +1124,38 @@ const CSS = `
   }
   .inv-detail {
     max-height: none;
+  }
+}
+/* Acostado y chico (640x360, 667x375): el muneco cede ancho y la ficha se aprieta, asi
+   los nombres entran enteros y ningun numero se sale. */
+@media (max-height: 539px) and (min-width: 600px) and (max-width: 759px) {
+  .inv {
+    grid-template-columns: fit-content(31%) minmax(0, 1fr);
+    column-gap: 12px;
+  }
+  .inv-figure {
+    display: none;
+  }
+  .inv-detail {
+    padding: 8px;
+  }
+  .inv-detail-top {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .inv-art {
+    width: 40px;
+    height: 40px;
+  }
+  .inv-name {
+    font-size: 15px;
+  }
+  .inv-stat {
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+  .inv-stat b {
+    margin-left: auto;
   }
 }
 /* Sobre la pantalla de texto (una zona sin mapa 3D): el panel va al centro y
@@ -1375,7 +1426,9 @@ export function createInventory(ctx) {
       'aria-label',
       v.home ? L('Home chest', 'Cofre del hogar') : L('Inventory', 'Inventario')
     )
-    ui.who.innerHTML = `<b>${esc(v.name)}</b> &middot; ${L('Lv', 'Nv')} ${esc(v.level)}`
+    ui.who.innerHTML =
+      `<b class="who-name">${esc(v.name)}</b>` +
+      `<span class="who-lv">&middot; ${L('Lv', 'Nv')} ${esc(v.level)}</span>`
     ui.close.setAttribute('aria-label', L('Close', 'Cerrar'))
     ui.close.title = L('Close (Esc)', 'Cerrar (Esc)')
   }

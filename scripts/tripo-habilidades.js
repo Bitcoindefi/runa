@@ -36,10 +36,12 @@ const CSS = `
   transform: translate(-50%, -50%);
   width: min(560px, calc(100vw - 24px));
   max-height: calc(100vh - 24px);
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   box-sizing: border-box;
-  padding: 14px 16px;
-  background: var(--ui-surface, rgba(18, 14, 9, 0.92));
+  padding: 0;
+  background: var(--ui-surface-solid, rgba(18, 14, 9, 0.97));
   color: var(--ui-ink, #efe6cc);
   border: 2px solid var(--ui-edge, #a8843a);
   border-radius: var(--ui-r, 14px);
@@ -48,14 +50,19 @@ const CSS = `
   font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace;
 }
 .hab[hidden], .hab-bar[hidden], .hab-ring[hidden], .hab-toggle[hidden] { display: none; }
-.hab-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.hab-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 16px 8px; }
 .hab-head h2 { margin: 0; font-size: 16px; letter-spacing: 1px; color: var(--ui-gold-hi, #f6dc8f); }
 .hab-pts { flex: 1; color: var(--ui-label, #cfc4a4); }
 .hab-pts b { color: #8fd18a; }
 .hab button { font: inherit; color: inherit; cursor: pointer; }
 .hab-close {
   background: none; border: 1px solid var(--ui-edge, #a8843a); border-radius: 8px;
-  padding: 4px 10px; min-height: 36px;
+  padding: 4px 10px; min-height: 40px;
+}
+/* Lo del medio se desliza; el titulo y los botones quedan siempre a la vista. */
+.hab-body {
+  flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain;
+  padding: 2px 16px 10px;
 }
 .hab-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .hab-row {
@@ -73,11 +80,14 @@ const CSS = `
 .hab-name small { display: block; color: var(--ui-label, #cfc4a4); font-size: 12px; }
 .hab-pips { letter-spacing: 2px; color: var(--ui-gold-hi, #f6dc8f); white-space: nowrap; }
 .hab-pips i { font-style: normal; color: #4b4436; }
-.hab-detail { margin: 12px 0 8px; padding: 10px; border-top: 1px solid rgba(168, 132, 58, 0.35); }
+.hab-detail { margin: 12px 0 0; padding: 10px; border-top: 1px solid rgba(168, 132, 58, 0.35); }
 .hab-detail p { margin: 2px 0; }
 .hab-detail .next { color: #8fd18a; }
 .hab-detail .no { color: #e07a6a; }
-.hab-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.hab-foot {
+  flex: none; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  padding: 8px 16px 10px; border-top: 1px solid rgba(168, 132, 58, 0.35);
+}
 .hab-foot button {
   min-height: 44px; padding: 6px 14px; border-radius: 10px;
   border: 1px solid var(--ui-edge, #a8843a); background: rgba(0, 0, 0, 0.35);
@@ -86,7 +96,11 @@ const CSS = `
   background: linear-gradient(var(--ui-gold-hi, #f6dc8f), var(--ui-gold-lo, #b8862e));
   color: var(--ui-gold-ink, #1a1409); font-weight: bold;
 }
-.hab-foot button:disabled { opacity: 0.45; cursor: default; }
+/* Apagado se ve chato, no transparente: el texto se sigue leyendo. */
+.hab-foot button:disabled {
+  background: rgba(0, 0, 0, 0.35); color: var(--ui-label, #cfc4a4); border-style: dashed;
+  cursor: default;
+}
 .hab-foot kbd { font: inherit; opacity: 0.7; margin-left: 6px; }
 .hab-status { flex-basis: 100%; margin: 4px 0 0; min-height: 1.4em; color: var(--ui-label, #cfc4a4); }
 .hab-bar {
@@ -139,8 +153,9 @@ const CSS = `
   .hab-head h2 { flex: 1; }
   .hab-pts { order: 3; flex-basis: 100%; }
 }
-@media (pointer: coarse) {
-  /* La hoja centrada entre la muesca, la isla y la barra de inicio. */
+/* Con el dedo en una pantalla grande (tableta): la hoja centrada entre la muesca,
+   la isla y la barra de inicio. */
+@media (pointer: coarse) and (min-width: 700px) and (min-height: 540px) {
   .hab {
     left: calc(50% + (var(--sal, 0px) - var(--sar, 0px)) / 2);
     top: calc(50% + (var(--sat, 0px) - var(--sab, 0px)) / 2);
@@ -148,6 +163,35 @@ const CSS = `
     max-height: calc(100vh - 24px - var(--sat, 0px) - var(--sab, 0px));
     max-height: calc(100dvh - 24px - var(--sat, 0px) - var(--sab, 0px));
   }
+}
+/* Celular y ventanas chicas: el panel ocupa la pantalla, como el inventario
+   (inventario.js). El registro, el joystick, el minimapa y los botones quedan
+   debajo, sin esconder nada. */
+@media (max-width: 699px), (max-height: 539px) {
+  .hab {
+    inset: 0; left: 0; top: 0; transform: none; width: auto; max-height: none;
+    border: 0; border-radius: 0; background: rgb(18, 14, 9);
+    padding: max(12px, var(--sat, 0px)) max(12px, var(--sar, 0px))
+      max(10px, var(--sab, 0px)) max(12px, var(--sal, 0px));
+  }
+  .hab-head { padding: 0 4px 8px; }
+  /* Se desliza solo la lista: lo que hace la elegida, y por que no se puede aprender,
+     queda siempre a la vista. */
+  .hab-body { display: flex; flex-direction: column; overflow: hidden; padding: 2px 4px 10px; }
+  .hab-list { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .hab-detail { flex: none; max-height: 50%; overflow: auto; box-sizing: border-box; margin-top: 8px; }
+  .hab-foot { padding: 8px 4px 0; }
+}
+/* Celular acostado: la lista a la izquierda y la elegida a la derecha. */
+@media (min-width: 600px) and (max-height: 539px) {
+  .hab-body {
+    display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr); gap: 12px;
+  }
+  .hab-list { align-content: start; }
+  .hab-detail { max-height: none; margin: 0; padding: 0 0 0 12px; border-top: 0; }
+}
+@media (pointer: coarse) {
   .hab-head kbd, .hab-foot kbd { display: none; }
   .hab-close { min-height: 44px; min-width: 44px; }
   /* Con un dialogo abierto abajo, el boton no queda encima. */
@@ -228,8 +272,8 @@ export function createSkills(ctx) {
   root.innerHTML =
     '<header class="hab-head"><h2></h2><div class="hab-pts"></div>' +
     '<button type="button" class="hab-close" data-key="escape"></button></header>' +
-    '<ul class="hab-list" role="listbox"></ul>' +
-    '<article class="hab-detail"></article>' +
+    '<div class="hab-body"><ul class="hab-list" role="listbox"></ul>' +
+    '<article class="hab-detail"></article></div>' +
     '<footer class="hab-foot"><button type="button" class="main" data-key="enter"></button>' +
     '<button type="button" data-key="x"></button><p class="hab-status" aria-live="polite"></p></footer>'
   document.body.append(root)
@@ -238,6 +282,7 @@ export function createSkills(ctx) {
     title: part('h2'),
     points: part('.hab-pts'),
     close: part('.hab-close'),
+    body: part('.hab-body'),
     list: part('.hab-list'),
     detail: part('.hab-detail'),
     learn: part('[data-key="enter"]'),
@@ -282,6 +327,8 @@ export function createSkills(ctx) {
   let shown = false
   let model = null
   let drawn = ''
+  // La fila elegida la ultima vez que se dibujo: si cambia, queda a la vista.
+  let cursor = -1
   let heard = null
   let ringOpen = false
   let barKey = ''
@@ -390,6 +437,12 @@ export function createSkills(ctx) {
         : esc(
             L(`Respec: Sira or Theryn, ${r.cost} gold`, `Reasignar: Sira o Theryn, ${r.cost} oro`)
           )
+      // Con las flechas o el joystick, la fila elegida queda a la vista.
+      if (m.cursor !== cursor) {
+        cursor = m.cursor
+        const row = ui.list.querySelector('.on')
+        if (row && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' })
+      }
     }
     // Lo que dijo el juego desde que se abrio el panel, abajo.
     const log = Array.isArray(runa.log) ? runa.log : []
@@ -403,6 +456,8 @@ export function createSkills(ctx) {
     shown = true
     root.hidden = false
     drawn = ''
+    cursor = -1
+    ui.body.scrollTop = 0
   }
 
   function hide() {
