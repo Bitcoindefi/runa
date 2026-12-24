@@ -10307,18 +10307,24 @@
         const { talk } = st
         if (!talk) {
           if (!told) return
-          const { id, spoken } = told
+          const { id, spoken, covered } = told
           told = null
           dialogue.hide()
+          if (!covered) dialogue.hush()
           // Lo que contesto al despedirse, si acepto o rechazo una mision.
           const last = session.runa.spoken
           const who = last !== spoken && last.id === id && exploring(st) ? personNamed(id) : null
           if (who) showNpc(who)
           return
         }
-        // Tapada por otra pantalla o por la pausa: vuelve entera y callada.
+        // Tapada por otra pantalla o por la pausa: vuelve entera y callada. Se calla una sola
+        // vez: ahi puede hablar otro, el que se contrata.
         if (st.overlay !== 'talk' || paused) {
-          if (told) dialogue.hide()
+          if (told) {
+            dialogue.hide()
+            if (!told.covered) dialogue.hush()
+            told.covered = true
+          }
           return
         }
         const key = JSON.stringify([talk.id, talk.lines, talk.note, talk.choices, settings.lang])
@@ -10327,7 +10333,7 @@
         if (flat) {
           if (fresh) {
             dialogue.hide()
-            dialogue.say(talk.id, lines[0])
+            dialogue.say(talk.id, lines)
           }
         } else if (fresh || !dialogue.open()) {
           const who = personNamed(talk.id)

@@ -231,48 +231,68 @@ more".
 - `runaVoices()` en la consola dice el estado: manifiesto, frases dichas, audios
   oidos y el globo.
 
-## Las voces de los NPC
+## Las voces de la gente
 
-La gente de RUNA y de NOX, los cinco aventureros de la pradera y Eira, la guia, hablan
-en ingles en la caja de dialogo (`scripts/tripo-dialogo.js`). Los datos estan en
-`scripts/tripo-voces-npc.mjs` y los audios en `assets/voces-npc/<id>/en/<n>.mp3`.
+Las 37 personas con las que se puede hablar (RUNA, NOX, el camino real, Hiperborea y Babel)
+dicen en ingles todo lo suyo en la caja de dialogo (`scripts/tripo-dialogo.js`): 306 frases.
+Los datos estan en `scripts/tripo-voces-npc.mjs` y los audios en
+`assets/voces-npc/<id>/en/<n>.mp3`. En castellano se leen, sin voz.
 
-- Los de la ciudad tienen un `brief`: el generador les disena una voz y guarda su id en
-  `voces.json`.
-- Los aventureros y Eira tienen un `voice`, el id de una voz ya hecha de ElevenLabs. No
-  se disena nada ni se toca `voces.json`. Con `settings` se cambian los ajustes de esa
-  voz.
-- Las frases de los aventureros (los consejos, `BUSY`, `TIRED`, `yes` y `bye`) y la de
-  Eira salen de `lib/`, traducidas con la misma cuenta que la pagina. Las de la ciudad
-  estan escritas a mano. `test/voces-npc.test.js` revisa que todas sean las que muestra el
-  juego.
-- Las lineas que dependen de la partida (`lib/dialogos.js`, ver `docs/dialogos.md`) no
-  tienen audio todavia: se leen en la caja y van en silencio.
+- **Lo que dicen** sale del juego: su linea del mapa, las de los aventureros y las respuestas
+  de `lib/dialogos.js`. No hay una lista aparte: una frase nueva aparece sola como
+  pendiente. Lo que dice el heroe no se graba.
+- **Con que voz**: `brief` es un pedido de voz (el generador la disena y guarda su id en
+  `voces.json`) y `voice`, el id de una voz ya hecha de ElevenLabs, la de los aventureros y
+  Eira. Con `settings` se cambian los ajustes de una.
 
 ```sh
-node scripts/generar-voces-npc.mjs         # cuenta letras, no gasta
-node scripts/generar-voces-npc.mjs --yes   # genera lo que falta y rehace el manifiesto
+node scripts/generar-voces-npc.mjs                    # cuenta letras, no gasta
+node scripts/generar-voces-npc.mjs --yes              # graba lo que falta
+node scripts/generar-voces-npc.mjs --yes --redo dara  # graba otra vez todo lo de Dara
+node scripts/generar-voces-npc.mjs --yes --redo dara/en/3.mp3  # o una sola
 ```
 
-Un mp3 que ya existe no se vuelve a pedir, salvo que haya cambiado el texto de su frase.
-Para rehacer uno que no gusta, o despues de cambiar una voz, hay que borrarlo antes. Si
-una frase falla, las demas siguen, y otra corrida pide solo las que faltan.
+Que hace con cada frase:
 
-El generador no toca el volumen. Dara, Bastian, Odo, Vaelis y Eira salieron unos 5 dB mas
-bajo que la gente del pueblo, y se subieron con ffmpeg hasta la voz del medio
-(-17,4 LUFS), lo mismo a todas las frases de cada voz:
+1. La pide con mayusculas y punto final (`aloud`) a `eleven_v4`.
+2. Escucha la toma con Speech to Text (`scripts/voces-oido.mjs`). Si antes de la frase hay
+   un quejido o una palabra de mas, y despues un silencio, corta ahi (`startOf`): el motor de
+   antes lo hace seguido. Si falta o cambia una palabra, el ritmo es raro o hay un ruido,
+   pide otra, hasta tres (`--takes`), y se queda con la mejor. Al final lista las que no
+   salieron perfectas, para escucharlas.
+3. Con ffmpeg le saca el silencio de las puntas y la deja en -17,4 LUFS, mono, 32 kHz y
+   48 kbit/s.
 
-```sh
-ffmpeg -i 3.mp3 -af "volume=4.7dB,alimiter=limit=0.84:attack=2:release=60:level=disabled" \
-  -ar 22050 -ac 1 -c:a libmp3lame -b:a 48k salida.mp3
-```
+Una frase sin cambios no se vuelve a pedir. Una que cambio lleva un mp3 nuevo, con otro
+numero, y el viejo se borra: agregar una frase en el medio no mueve las demas. Si una falla,
+las otras siguen, y otra corrida pide solo las que faltan. `test/voces-npc.test.js` no deja
+que nadie quede mudo.
 
-Si se rehace una de esas voces hay que volver a medirla (`ffmpeg -af ebur128`).
+La pagina pide `manifest.json` cada vez que se carga y pone la version de cada persona (`v`)
+en la direccion de sus mp3: los que se graban de nuevo no salen del cache del navegador.
 
-La pagina busca el mp3 por el texto exacto en `manifest.json`: primero en `own`
-(`{ id: { texto: mp3 } }`), lo que dicen varios, como `BUSY` y `TIRED`; despues en
-`lines` (`{ texto: mp3 }`), lo que dice uno solo. `dialogue.say(id, texto)` hace sonar la
-voz sin abrir la caja. Sin mp3, el texto va sin voz.
+Busca el mp3 por el texto exacto: primero en `own` (`{ id: { texto: mp3 } }`), lo que dicen
+varios, como `BUSY` y `TIRED`; despues en `lines` (`{ texto: mp3 }`), lo que dice uno solo.
+Sin mp3, el texto va sin voz. `dialogue.say(id, texto)` hace sonar la voz sin abrir la caja,
+tambien con la pantalla de texto a la vista, y `dialogue.hush()` la calla. Con `Enter` el
+texto se completa y la voz sigue.
+
+### Dos cuentas
+
+Desde el 2026-12-23 el proyecto usa la cuenta grande de ElevenLabs. Su clave esta en el
+`.env` de la raiz, que Git ignora; lo escribe `npx -y @elevenlabs/cli@latest onboard init`.
+`scripts/elevenlabs-clave.mjs` dice el orden en que se busca, tambien desde otro worktree.
+
+- Las voces disenadas en la cuenta de antes se pasaron con una copia (Instant Voice Clone)
+  de sus propias muestras. A tres de esas copias, Aldren, Theryn y Nym, ElevenLabs les pide
+  una verificacion que solo puede hacer una persona hablando. Por eso llevan `old`: usan su
+  voz original, en la cuenta de antes (`~/.config/elevenlabs/.env`, 10 000 creditos por
+  mes) y con el motor de antes.
+- Las voces de los monstruos (`assets/voces/voces.json`) tambien son de la cuenta de antes:
+  `generar-voces.mjs` sigue leyendo esa clave.
+- La clave del `.env` graba, pero no puede guardar voces nuevas: le falta el permiso
+  `voices_write`. Para disenar otra hay que darselo en elevenlabs.io > Developers > API
+  keys, o crearla con `elevenlabs text-to-voice create` y anotar su id en `voces.json`.
 
 ## Efectos de sonido (Sound Effects)
 
