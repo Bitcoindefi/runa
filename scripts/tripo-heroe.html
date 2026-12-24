@@ -200,8 +200,12 @@
         #toast {
           z-index: 7;
         }
-        body:has(:is(#dialogo, #pause, .hab, .grp):not([hidden])) #toast {
+        body:has(:is(#dialogo, #pause, .hab, .grp, .inv):not([hidden])) #toast {
           bottom: 32px;
+        }
+        /* El inventario ya lo dice en su linea de estado: el aviso va detras. */
+        body:has(.inv:not([hidden])) #toast {
+          z-index: 5;
         }
       }
       /* El borde rojo cuando el heroe pisa donde va a pegar el Coloso. */
@@ -3563,7 +3567,10 @@
         // Un lugar estrecho (la cripta, el campamento, el castillo) dice desde
         // donde se lo mira al llegar a cada entrada (arrivalSpot en lugares.js).
         const third = settings.camera === 'third'
-        const spot = third ? arrivalSpot(data.arrive || arrivalsFor(data), at) : null
+        const near = third ? arrivalSpot(data.arrive || arrivalsFor(data), at) : null
+        // Caminando con otra tecla que no es adelante, el castillo tampoco gira la
+        // camara: con S sostenida el heroe daba la vuelta y salia por el porton.
+        const spot = near && near.back && stepping() && !rawForward ? null : near
         const facing = spot ? THREE.MathUtils.degToRad(spot.azimuth) : 0
         if (spot) {
           off.set(
@@ -4320,13 +4327,16 @@
           shot.arrived = null
           return null
         }
+        // La rueda acerca o aleja la camara de siempre: el plano la sigue en la
+        // misma proporcion, desde la distancia que habia al llegar.
+        if (!from.chosen) from.chosen = dist
         Object.assign(shot, {
           x: controls.target.x,
           y: controls.target.y,
           z: controls.target.z,
           azimuth: from.azimuth,
           rise: from.rise === undefined ? rise : from.rise,
-          dist: from.dist === undefined ? dist : from.dist
+          dist: from.dist === undefined ? dist : (from.dist * dist) / from.chosen
         })
         return { key: 'arrive', name: 'arrive', face: null }
       }

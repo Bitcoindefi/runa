@@ -45,8 +45,13 @@ const SNOW_TILES = {
 const SNOW_LOOK = {
   // Forests and rock massifs thin out with distance (thinPlants below).
   thin: true,
-  // Snow and ice are new ground kinds: smooth, and nothing grows on them.
-  soil: { s: { grain: 0.03, family: 1 }, i: { grain: 0.015, family: 7 } },
+  // Snow and ice are new ground kinds: smooth, and nothing grows on them. Scree is
+  // the ground inside the rock massifs (soilTexture in tripo-mundo.js).
+  soil: {
+    s: { grain: 0.03, family: 1 },
+    i: { grain: 0.015, family: 7 },
+    scree: { grain: 0.09, family: 8, pattern: -0.55 }
+  },
   ground: {
     s: 0xd4dde6,
     i: 0xa9cfe2,
@@ -54,7 +59,8 @@ const SNOW_LOOK = {
     ',': 0x8e9b86,
     '"': 0x9c9a6e,
     '.': 0x958c70,
-    '%': 0x8a8a7c
+    '%': 0x8a8a7c,
+    scree: 0x7f8078
   },
   mood: { tint: [1, 1, 1.02], patch: [1.15, 1.15, 1.2], patchLight: [0.84, 0.88, 0.95] },
   // Water about to freeze: pale, almost still, a little foam at the edge.

@@ -16,7 +16,7 @@
 //                           giro de la camara al llegar ahi, o null
 //   arrivalsFor(data)       las entradas de los mapas que no las traen (arrive)
 //   parapet(rows)           un lugar amurallado con el muro del sur bajo
-//   crowded(kinds, w, h, x, y)  si una celda de arbol o roca tiene arbol o roca
+//   crowded(kinds, w, h, x, y, beyond)  si una celda de arbol o roca tiene arbol o roca
 //                           en sus cuatro lados
 //   plantDensity(d, kind, { few, dense })  que parte de las plantas de una zona
 //                           se dibuja a d metros del heroe
@@ -89,13 +89,26 @@ export function heroFog(fog, distance) {
 }
 
 // Una celda de arbol o de roca encerrada: arbol o roca en sus cuatro lados. El
-// heroe no llega a tocarla, asi que ahi se puede dibujar menos. En el borde del
-// mapa no se sabe que hay del otro lado: no cuenta como encerrada.
-export function crowded(kinds, width, height, x, y) {
-  if (x < 1 || y < 1 || x >= width - 1 || y >= height - 1) return false
-  const solid = (i) => kinds[i] === 'tree' || kinds[i] === 'rock'
-  const i = y * width + x
-  return solid(i) && solid(i - 1) && solid(i + 1) && solid(i - width) && solid(i + width)
+// heroe no llega a tocarla, asi que ahi se puede dibujar menos. `beyond(x, y)`
+// dice si hay arbol o roca mas alla del borde, donde el mapa sigue en otra parte
+// (beyondEdge); sin el no se sabe, y una celda del borde no cuenta.
+export function crowded(kinds, width, height, x, y, beyond = () => false) {
+  const solid = (cx, cy) => {
+    if (cx < 0 || cy < 0 || cx >= width || cy >= height) return beyond(cx, cy)
+    const kind = kinds[cy * width + cx]
+    return kind === 'tree' || kind === 'rock'
+  }
+  return solid(x, y) && solid(x - 1, y) && solid(x + 1, y) && solid(x, y - 1) && solid(x, y + 1)
+}
+
+// Lo que hay pasando el borde de una parte de un mapa mas grande: `rows` son sus
+// filas con `rim` celdas mas de cada lado. Mas lejos no se sabe, y se toma como
+// que sigue igual.
+export function beyondEdge(rows, rim) {
+  return (x, y) => {
+    const ch = (rows[y + rim] || '')[x + rim]
+    return ch === undefined || ch === 'T' || ch === 'Q'
+  }
 }
 
 // La entrada de `list` mas cercana a la celda `at`, a 8 celdas o menos, o null.

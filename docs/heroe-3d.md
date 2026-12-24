@@ -3,9 +3,10 @@
 La pagina `/heroe` del visor es Runa en el navegador: el juego entero de la
 terminal corre dentro de la pagina y se ve en 3D. Camina el heroe de Tripo, con
 esqueleto y animaciones de Higgsfield (ver "El heroe animado"), por la version
-3D de los mapas ASCII; el inventario, las tiendas, la pradera y el combate se ven
-con la pantalla de texto del juego. La pagina abre con un menu de titulo: el
-Coloso de Tripo gira detras del heroe, como en el menu de la terminal.
+3D de los mapas ASCII, y pelea en 3D en la pradera, los campamentos, la cripta e
+Hiperborea. El inventario, las tiendas, las habilidades, el grupo y el mapa son
+paneles de la pagina. La pagina abre con un menu de titulo: el Coloso de Tripo
+gira detras del heroe, como en el menu de la terminal.
 
 La misma pagina se publica como sitio estatico en GitHub Pages, en ingles. Ver
 "Sitio web" abajo.
@@ -40,14 +41,14 @@ El juego empaquetado (`juego.js`) es `lib/game.js` con su `SaveStore`, en el
 mismo `Program` de bare-tui que usa la terminal. `scripts/build-juego.js` lo arma
 con esbuild y cambia solo la plataforma (`scripts/navegador/`):
 
-| Paquete de Bare                       | En el navegador                                                    |
-| ------------------------------------- | ------------------------------------------------------------------ |
-| `bare-fs`                             | `localStorage`, con prefijo `runa:fs:` (memoria si esta bloqueado) |
-| `bare-path`                           | `join` posix                                                       |
-| `bare-https`                          | `fetch`: la semilla del dia sigue saliendo de Stellar testnet      |
-| `bare-tty`                            | no hay terminal: las teclas llegan como `KeyMsg`                   |
-| `net.js`, `hyperswarm`, `bare-crypto` | no cargan: el juego ya sabe jugar solo                             |
-| `events`, `Buffer`                    | `bare-events` y un `Buffer` minimo inyectado                       |
+| Paquete de Bare             | En el navegador                                                    |
+| --------------------------- | ------------------------------------------------------------------ |
+| `bare-fs`                   | `localStorage`, con prefijo `runa:fs:` (memoria si esta bloqueado) |
+| `bare-path`                 | `join` posix                                                       |
+| `bare-https`                | `fetch`: la semilla del dia sigue saliendo de Stellar testnet      |
+| `bare-tty`                  | no hay terminal: las teclas llegan como `KeyMsg`                   |
+| `hyperswarm`, `bare-crypto` | no cargan: en linea se juega por WebRTC (`red-webrtc.js`)          |
+| `events`, `Buffer`          | `bare-events` y un `Buffer` minimo inyectado                       |
 
 `scripts/tripo-juego.js` es el borde: arranca el `Program` con un renderer que le
 pasa cada cuadro a la pagina, manda teclas como las decodifica la terminal (Q y
@@ -56,10 +57,9 @@ la vista 3D con `scripts/tripo-estado.js`, el mismo modulo que usa el visor para
 describir un guardado. Las partidas se guardan en cada paso, como en la
 terminal, en las tres ranuras de este navegador.
 
-Lo que el mapa 3D no muestra se ve en la pantalla de texto del juego, con sus
-colores: el inventario, las tiendas, la wallet, el ranking, la ayuda, un desafio,
-el combate y las zonas sin mapa 3D (la pradera, los campamentos y la cripta).
-Tab la muestra en cualquier momento. La letra se ajusta para que entren al menos
+Lo que no tiene mapa 3D ni panel se ve en la pantalla de texto del juego, con sus
+colores: la wallet, el ranking, la ayuda y un desafio. Tab la muestra en cualquier
+momento. La letra se ajusta para que entren al menos
 64 columnas y 18 filas, y el juego se acomoda al tamano que queda.
 
 Esc abre el menu de la partida: volver, la estrategia de combate (el mismo
@@ -154,12 +154,13 @@ lo hace a mano en `vendor/runa-juego.js`.
 | `casco`       | capucha de cuero, o el yelmo de hierro de Tripo (`yelmo.glb`) |
 | `botas`       | botas de cuero                                                |
 
-| Escena                        | Fondo                          |
-| ----------------------------- | ------------------------------ |
-| Menu de titulo                | El Coloso de Tripo y ceniza    |
-| Ruinas volcanicas (`boss`)    | Mapa 3D, Coloso de Tripo       |
-| Ciudades e interiores (`map`) | Mapa 3D                        |
-| Pradera, campamentos, cripta  | La pantalla de texto del juego |
+| Escena                        | Fondo                       |
+| ----------------------------- | --------------------------- |
+| Menu de titulo                | El Coloso de Tripo y ceniza |
+| Ruinas volcanicas (`boss`)    | Mapa 3D, Coloso de Tripo    |
+| Ciudades e interiores (`map`) | Mapa 3D                     |
+| Pradera, campamentos, cripta  | Mapa 3D                     |
+| Hiperborea y torre de babel   | Mapa 3D                     |
 
 Un GLB llamado como el id del item en `assets/tripo/` (por ejemplo `spear.glb`
 o `shield.glb`) reemplaza a la forma simple sin tocar codigo. Las armas se paran
@@ -348,10 +349,9 @@ no carga; la galeria las usa solo en telefonos. gltf-transform y sharp viven
 fuera del repo, en `..\tools\gltf` (o `RUNA_GLTF_TOOLS`); el comentario de
 `glb-ligero.js` dice como instalarlos.
 
-En un celular la cruceta mueve al heroe (se puede deslizar el dedo de una flecha
-a otra) y los botones de la izquierda son E, I, F, Esc, OK, correr o caminar, T,
-la pantalla de texto y el menu. En una pantalla del juego, como una tienda, cada
-toque de la cruceta mueve el cursor y sostenido se repite.
+En un celular el joystick de la izquierda mueve al heroe y los botones de accion,
+con dibujo y palabra, van a la derecha. En una pantalla de texto del juego, como el
+ranking, cada empujon del joystick mueve el cursor y sostenido se repite.
 
 ### Auditar la interfaz
 
@@ -362,9 +362,11 @@ la pausa, las habilidades, el grupo, el inventario, el mapa, una charla, la
 herreria y la pantalla de texto con un heroe de nombre largo y nivel 30. Mide
 que nada se pise y que todo se alcance: los paneles a pantalla completa y con
 fondo solido en el telefono, el boton Aprender a la vista, las cuatro
-respuestas de una charla enteras, el aviso sin tapar el registro, el nivel a la
-vista, nada que se toque de menos de 40 px, las etiquetas de los botones
-tactiles sin cortar, el foco dentro de la pausa y cero errores de la pagina.
+respuestas de una charla enteras, la bolsa del inventario dentro de la pantalla,
+el aviso sin tapar el registro, el nivel a la vista, nada que se toque de menos
+de 40 px, las etiquetas de los botones tactiles sin cortar, el foco dentro de la
+pausa y cero errores de la pagina. Otros controles encimados se imprimen como
+"se pisan en ..." pero no cuentan como falla: hay que leerlos.
 
 ```powershell
 node scripts/build-web.js
@@ -374,8 +376,8 @@ node scripts/auditar-interfaz.mjs --contra ..\otra-copia\out\web
 ```
 
 Imprime cada chequeo con sus numeros (bien o FALLA) y sale con error si alguno
-falla. `--contra` compara el menu de titulo, pixel por pixel, con el de otro
-build; `--fotos` deja una captura por pantalla y `--json` las medidas crudas.
+falla. `--contra` compara el menu de titulo con el de otro build: el lugar, el
+tamano y el texto de sus botones, no la imagen; `--fotos` deja una captura por pantalla y `--json` las medidas crudas.
 Un tamano con el lado corto de menos de 600 px se abre como telefono. Es un
 telefono imitado: las zonas seguras de la muesca valen cero y no reemplaza la
 prueba en uno de verdad. Los cuadros por segundo se miden aparte, con

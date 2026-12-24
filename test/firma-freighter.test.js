@@ -251,5 +251,9 @@ test('la pantalla muestra el error si no hay Freighter', async (t) => {
   await game.connectWallet()
   t.absent(game.walletBusy)
   t.ok(game.walletPane(90).includes('ERROR: no se encontro Freighter'))
-  t.ok(game.walletPane(90).includes('estado: sin wallet'))
+  t.ok(game.walletPane(90).includes('  estado: sin wallet'))
+  t.ok(
+    withLanguage('en', () => game.walletPane(90)).includes('  status: no wallet'),
+    'y entera en ingles'
+  )
 })
