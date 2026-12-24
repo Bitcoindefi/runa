@@ -12,6 +12,10 @@
 //   cryptData(field, names) el piso de la cripta como datos de mapa, con `cripta`
 //   campData(field, names)  el campamento como datos de mapa, con `campamento`
 //   moodKey(data, moods)    que clima de efectos.js le toca a un mapa
+//   crowded(kinds, w, h, x, y)  si una celda de arbol o roca tiene arbol o roca
+//                           en sus cuatro lados
+//   plantDensity(d, kind, { few, dense })  que parte de las plantas de una zona
+//                           se dibuja a d metros del heroe
 //   heroFog(fog, distance)  la niebla de un lugar cerrado, medida desde el heroe
 //   cryptHeights(data)      el alto del piso de cada celda de la cripta (CRYPT)
 //   cryptSees(data, a, b)   si la luz va de la celda a a la b sin cruzar roca
@@ -60,11 +64,13 @@ export function placeOfId(id) {
   return null
 }
 
-// El clima de un mapa en la tabla `known` (MOODS de efectos.js): el de su id
-// (crypt-2), si no el de su tipo (boss, crypt, camp) y si no el de la ciudad. La
-// pradera ('field', kind 'map') sigue con el de la ciudad. null sin mapa.
+// El clima de un mapa en la tabla `known` (MOODS de efectos.js): el que pide el
+// mapa (`air`: Hiperborea y los pisos de babel), el de su id (crypt-2), si no el
+// de su tipo (boss, crypt, camp) y si no el de la ciudad. La pradera ('field',
+// kind 'map') sigue con el de la ciudad. null sin mapa.
 export function moodKey(data, known) {
   if (!data) return null
+  if (typeof data.air === 'string' && Object.hasOwn(known, data.air)) return data.air
   if (Object.hasOwn(known, data.id)) return data.id
   if (Object.hasOwn(known, data.kind)) return data.kind
   return 'city'
@@ -76,6 +82,30 @@ export function moodKey(data, known) {
 export function heroFog(fog, distance) {
   const away = Number.isFinite(distance) && distance > 0 ? distance : 0
   return [fog[1] + away, fog[2] + away]
+}
+
+// Una celda de arbol o de roca encerrada: arbol o roca en sus cuatro lados. El
+// heroe no llega a tocarla, asi que ahi se puede dibujar menos. En el borde del
+// mapa no se sabe que hay del otro lado: no cuenta como encerrada.
+export function crowded(kinds, width, height, x, y) {
+  if (x < 1 || y < 1 || x >= width - 1 || y >= height - 1) return false
+  const solid = (i) => kinds[i] === 'tree' || kinds[i] === 'rock'
+  const i = y * width + x
+  return solid(i) && solid(i - 1) && solid(i + 1) && solid(i - width) && solid(i + width)
+}
+
+// Que parte (de 0 a 1) de los arboles, matas y rocas de una zona se dibuja, con
+// lo mas cercano de la zona a `distance` metros del heroe. Hasta 35 m van todos:
+// son los que frenan el paso y tienen que verse. De ahi baja hasta un cuarto a
+// los 95 m (menos con `few`, la pantalla de un telefono) y a los 120 la niebla
+// de Hiperborea ya tapo todo. En una zona tupida (`dense`) los de adelante tapan
+// a los de atras y baja en la mitad del camino. Las matas, chicas, se van antes.
+export function plantDensity(distance, kind, { few = false, dense = false } = {}) {
+  if (!(distance > 35)) return 1
+  if (distance >= 120) return 0
+  if (kind === 'bush') return Math.max(0, (55 - distance) / 20)
+  const least = few || dense ? 0.18 : 0.25
+  return 1 - (1 - least) * Math.min(1, (distance - 35) / (dense ? 30 : 60))
 }
 
 // Rectangulos golosos: el primero toma la fila mas larga que puede desde su

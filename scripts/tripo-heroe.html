@@ -3307,7 +3307,8 @@
         Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach })
         sun.shadow.camera.far = on ? 30 : 80
         sun.shadow.camera.updateProjectionMatrix()
-        camera.far = on ? 100 : 220
+        // Hiperborea pide ver mas lejos: la torre se ve desde cualquier lado.
+        camera.far = on ? 100 : (world && world.data.far) || 220
         camera.updateProjectionMatrix()
       }
 
@@ -3380,6 +3381,9 @@
           npcs: [],
           // Lo que dibujan el minimapa y el mapa (atlas.js), sin filas.
           picture: atlasPicture(juego, id),
+          // Su clima en efectos.js y hasta donde ve la camara, en metros.
+          air: hyperborea ? 'hyperborea' : 'babel',
+          far: hyperborea ? 2000 : 220,
           build: (data, extras) => {
             const own = {
               ...extras,
@@ -3388,7 +3392,7 @@
               dropRig
             }
             return hyperborea
-              ? buildHyperborea(juego, { extras: own, scene, camera, at: lastAt })
+              ? buildHyperborea(juego, { extras: own, camera, at: lastAt, few: touchPad })
               : buildBabel(juego, floor, { extras: own })
           }
         }

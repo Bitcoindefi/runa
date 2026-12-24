@@ -212,10 +212,12 @@ plaza, en el ASCII de la terminal y como respaldo.
 
 ## El mundo en 3D
 
-En la ciudad, NOX, el castillo, el Coliseo y la arena del Coloso, la pagina arma
-ese mapa en 3D con el mismo arte ASCII y la tabla `TILES` del juego
-(`scripts/tripo-mundo.js`, servido en `/mundo.js`; los mapas salen de
-`/world/<id>.json`):
+Todos los lugares del juego se ven en 3D. La pagina arma cada mapa con el mismo
+arte ASCII y la tabla `TILES` del juego (`scripts/tripo-mundo.js`, servido en
+`/mundo.js`). La ciudad, NOX, el castillo, el Coliseo y la arena del Coloso salen
+de `/world/<id>.json`; la pradera, los campamentos, la cripta, Hiperborea y los
+pisos de babel, de la partida abierta (`tripo-pradera.js`, `tripo-lugares.mjs` y
+`chapter-zero/hiperborea-3d.js`):
 
 - Cada edificio cerrado del arte es una casa con techo, ventanas encendidas,
   postigos y puertas, o una fortaleza si es enorme. Todos los edificios de un
@@ -240,6 +242,43 @@ La camara sigue al heroe desde el sur, mirando al norte como la terminal, en una
 vista 2.5D: lente cerrada y desde lejos (o mas cerca, en Settings). Con el mouse
 se gira y se acerca. Una columna mide 0,5 y una fila 1: la celda de terminal es
 el doble de alta que de ancha.
+
+### Hiperborea
+
+El continente se arma en partes de 64 x 64 m alrededor del heroe. Los datos del
+mapa piden su clima (`air`, en `MOODS` de `tripo-efectos.js`) y hasta donde ve la
+camara (`far`): 2000 m, para que la torre se vea desde cualquier lado.
+
+Los bosques y los macizos de roca ralean de lejos. Con `thin` en los datos,
+`plantMeshes` los parte en zonas de 32 m y `plantDensity` (`tripo-lugares.mjs`)
+dice cuanto se dibuja de cada zona:
+
+- Hasta 35 m del heroe, todo: lo que frena el paso siempre se ve.
+- De ahi baja hasta un cuarto a los 95 m, y un poco menos en pantallas tactiles.
+  En un bosque tupido, donde los de adelante tapan al resto, baja a los 65 m.
+- Desde los 120 m, nada: la niebla ya lo tapo.
+- Las matas al pie de los arboles desaparecen a los 55 m.
+
+La cuenta se hace cuando el heroe cambia de celda, no en cada cuadro.
+
+### Presupuesto de cuadro
+
+Lo mas pesado que se midio en cada lugar, parado, con la calidad de fabrica. Un
+cambio que pase estos numeros tiene que decir por que.
+
+| Lugar                     | PC 1920x1080: triangulos / llamadas | Celular: triangulos / llamadas |
+| ------------------------- | ----------------------------------- | ------------------------------ |
+| Ciudad                    | 435 mil / 165                       | 372 mil / 170                  |
+| NOX                       | 461 mil / 189                       | 349 mil / 144                  |
+| Pradera                   | 371 mil / 82                        | 264 mil / 83                   |
+| Campamento                | 255 mil / 64                        | 202 mil / 53                   |
+| Castillo                  | 192 mil / 42                        | 129 mil / 36                   |
+| Coliseo                   | 248 mil / 31                        | 195 mil / 30                   |
+| Cripta                    | 56 mil / 35                         | 59 mil / 23                    |
+| Arena del Coloso          | 91 mil / 106                        | 91 mil / 93                    |
+| Hiperborea, pinos blancos | 935 mil / 130                       | 949 mil / 133                  |
+| Hiperborea, el resto      | 378 mil / 147                       | 379 mil / 137                  |
+| Pisos de babel            | 249 mil / 44                        | 196 mil / 43                   |
 
 ## Sitio web
 

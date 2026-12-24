@@ -520,6 +520,33 @@ const MOODS = {
       contrast: 1.03,
       tint: [1.03, 0.99, 0.95]
     }
+  },
+  // Hiperborea: un dia palido del norte, sol bajo al sur, cielo velado y niebla
+  // clara que cierra a los 120 m. La torre pasa por encima (hiperborea-3d.js).
+  hyperborea: {
+    sun: [9, 200],
+    air: [2.2, 1.6, 0.004, 0.8],
+    sky: [0.55, [0.96, 1, 1.06]],
+    paint: [0xe6e2d8, 0xc9d4de, 0xa9c2dc, 0x5c86b8, [0.2, 0.75, 3, 0.55]],
+    clouds: [0.8, 0.6, 0.25, 0xf4f6f8, 0xb4c0cc],
+    fog: [0xc9d4de, 40, 120],
+    hemi: [0xe4ecf4, 0x4a5058, 1.25],
+    light: [0xf2f0ea, 2.2],
+    env: 0.45,
+    post: { bloom: null, vignette: 0.2, saturation: 0.96, tint: [0.99, 1, 1.02] }
+  },
+  // Los pisos de babel: tarde de Mesopotamia, polvo dorado en el aire.
+  babel: {
+    sun: [38, 140],
+    air: [6, 1.2, 0.008, 0.82],
+    sky: [0.5, [1.04, 0.98, 0.88]],
+    paint: [0xf0d9a8, 0xd8c8a4, 0xb9c2c4, 0x6f93b8, [0.22, 0.8, 2.6, 0.6]],
+    clouds: [0.3, 0.3, 0.3, 0xfff0d8, 0xc8b89a],
+    fog: [0xd9c9a6, 45, 130],
+    hemi: [0xf0e4c8, 0x5a4428, 1.25],
+    light: [0xffe2b0, 2.6],
+    env: 0.45,
+    post: { bloom: null, vignette: 0.22, saturation: 1.02, tint: [1.03, 1, 0.95] }
   }
 }
 
@@ -1142,8 +1169,8 @@ export function createEffects({ renderer, scene, camera, settings = {}, lights =
   }
 }
 
-// El clima de un mapa: el de su id, el de su tipo (las ruinas, la cripta, el
-// campamento) o el de la ciudad (lugares.js moodKey).
+// El clima de un mapa: el que pide (Hiperborea, babel), el de su id, el de su
+// tipo (las ruinas, la cripta, el campamento) o el de la ciudad (lugares.js moodKey).
 export function moodOf(data) {
   const key = moodKey(data, MOODS)
   return key ? MOODS[key] : null

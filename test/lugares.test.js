@@ -300,6 +300,43 @@ test('lugares: chapter zero fields get the map ids of the game and the page', (t
   }
 })
 
+test('lugares: plants thin out with distance, never next to the hero', (t) => {
+  for (const kind of ['tree', 'rock', 'bush']) {
+    for (const how of [{}, { few: true }, { dense: true }]) {
+      t.is(lugares.plantDensity(0, kind, how), 1)
+      t.is(lugares.plantDensity(35, kind, how), 1, 'what blocks the way is always drawn')
+      let last = 1
+      let rises = false
+      for (let d = 0; d <= 300; d += 5) {
+        const part = lugares.plantDensity(d, kind, how)
+        if (part > last || part < 0) rises = true
+        last = part
+      }
+      t.absent(rises, 'never more plants farther away')
+      t.is(last, 0, 'nothing behind the fog')
+    }
+  }
+  t.is(lugares.plantDensity(95, 'tree'), 0.25)
+  t.is(lugares.plantDensity(119, 'rock'), 0.25)
+  t.ok(lugares.plantDensity(95, 'tree', { few: true }) < 0.25, 'fewer on a phone')
+  t.ok(lugares.plantDensity(65, 'tree', { dense: true }) < 0.25, 'a thick forest thins sooner')
+  t.is(lugares.plantDensity(56, 'bush'), 0)
+})
+
+test('lugares: a crowded cell has a tree or a rock on its four sides', (t) => {
+  const rows = ['TTTTT', 'TTQTT', 'TT.TT', 'TTTTT']
+  const kinds = rows.flatMap((row) =>
+    [...row].map((ch) => (ch === 'T' ? 'tree' : ch === 'Q' ? 'rock' : null))
+  )
+  const at = (x, y) => lugares.crowded(kinds, 5, 4, x, y)
+  t.ok(at(1, 1))
+  t.absent(at(2, 1), 'open ground below')
+  t.absent(at(2, 2), 'not a plant')
+  t.absent(at(0, 1), 'the edge of the map')
+  t.absent(at(4, 3), 'the corner')
+  t.absent(at(1, 2), 'open ground beside it')
+})
+
 test('lugares: map ids, moods and the indoor fog', (t) => {
   t.alike(lugares.placeOfId('crypt-2'), { mode: 'dungeon', floor: 2 })
   t.alike(lugares.placeOfId('camp:hachas-negras'), {
@@ -324,6 +361,10 @@ test('lugares: map ids, moods and the indoor fog', (t) => {
     'the meadow keeps the city mood'
   )
   t.is(lugares.moodKey(null, moods), null, 'no map, showcase')
+  const air = { ...moods, hyperborea: 6, babel: 7 }
+  t.is(lugares.moodKey({ id: 'babel-3', kind: 'map', air: 'babel' }, air), 'babel')
+  t.is(lugares.moodKey({ id: 'hyperborea', kind: 'map', air: 'hyperborea' }, air), 'hyperborea')
+  t.is(lugares.moodKey({ id: 'x', kind: 'map', air: 'nope' }, air), 'city', 'an unknown air')
 
   t.alike(lugares.heroFog([0, 4, 24], 7), [11, 31], 'fog starts at the hero')
   t.alike(lugares.heroFog([0, 4, 24], NaN), [4, 24])
