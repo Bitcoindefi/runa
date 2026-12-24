@@ -28,6 +28,7 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { townsfolk } from './gente.js'
+import { newLine } from './grupo-datos.js'
 import { cc0Library } from './pradera.js'
 import {
   KEEPER_KIND,
@@ -648,7 +649,7 @@ export function createShops(ctx) {
   let drawn = {}
   let size = ''
   let view = null
-  let saidCount = -1
+  let heard = null
   const cc0 = cc0Library()
 
   function setup() {
@@ -1520,15 +1521,14 @@ export function createShops(ctx) {
         ui.rest.innerHTML = cards.map((card) => `<div class="s3-one">${card}</div>`).join('')
       }
     )
-    // La ultima linea del registro del juego: lo que paso.
+    // Lo ultimo que dijo el juego desde que se abrio: lo que paso.
     const runa = session && session.runa
     const log = runa && Array.isArray(runa.log) ? runa.log : []
-    if (log.length !== saidCount) {
-      const first = saidCount < 0
-      saidCount = log.length
-      const last = log.length ? String(log[log.length - 1]) : ''
-      ui.said.textContent = first ? '' : title(tr(last))
-      if (!first) {
+    const last = heard ? newLine(heard, log) : ''
+    if (!heard || last) {
+      heard = log.slice()
+      ui.said.textContent = last ? title(tr(last)) : ''
+      if (last) {
         ui.said.classList.remove('new')
         void ui.said.offsetWidth
         ui.said.classList.add('new')
@@ -1873,7 +1873,7 @@ export function createShops(ctx) {
     root.hidden = true
     drawn = {}
     before = null
-    saidCount = -1
+    heard = null
     hover = -1
   }
 

@@ -3063,7 +3063,8 @@
         }
         if (announce && id) {
           pop(shown)
-          say(L('equipped ', 'equipaste ') + itemName(entry))
+          // En una tienda lo dice la tienda (tiendas.js), y este cartel le tapa la tira.
+          if (!shopCovers) say(L('equipped ', 'equipaste ') + itemName(entry))
           hop = performance.now()
         }
       }

@@ -23,6 +23,8 @@
 // ('tech', 'bash' o 'wind') y inFight(st) (si hay una pelea que muestra la
 // pagina). window.runaSkills() cuenta que muestra, para probarlo.
 
+import { newLine } from './grupo-datos.js'
+
 // Este modulo corre en el navegador; el lint del repo lo revisa como codigo de Node.
 const { document, performance } = globalThis
 
@@ -280,7 +282,7 @@ export function createSkills(ctx) {
   let shown = false
   let model = null
   let drawn = ''
-  let saidAt = null
+  let heard = null
   let ringOpen = false
   let barKey = ''
   let lastBar = []
@@ -391,9 +393,8 @@ export function createSkills(ctx) {
     }
     // Lo que dijo el juego desde que se abrio el panel, abajo.
     const log = Array.isArray(runa.log) ? runa.log : []
-    if (saidAt === null) saidAt = log.length
-    const fresh = log.length > saidAt ? log[log.length - 1] : ''
-    const text = typeof fresh === 'string' ? fresh : (fresh && fresh.text) || ''
+    if (!heard) heard = log.slice()
+    const text = newLine(heard, log)
     ui.status.textContent = text ? tr(text) : ''
   }
 
@@ -409,7 +410,7 @@ export function createSkills(ctx) {
     shown = false
     root.hidden = true
     drawn = ''
-    saidAt = null
+    heard = null
     model = null
   }
 
