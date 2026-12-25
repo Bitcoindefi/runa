@@ -50,6 +50,7 @@ const CSS = `
   color: #f3ead6;
   font: 16px/1.4 Georgia, 'Times New Roman', serif;
   z-index: 40;
+  zoom: var(--hud, 1);
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -95,7 +96,7 @@ const CSS = `
 #dialogo .accion:active { background: #5a4520; }
 #dialogo .accion:focus-visible { outline: 3px solid #fff0bf; outline-offset: 2px; }
 /* La charla: las respuestas van abajo, a todo el ancho. Si no entran, corren adentro. */
-#dialogo.elige { padding-bottom: 14px; max-height: calc(100dvh - 150px); }
+#dialogo.elige { padding-bottom: 14px; max-height: calc(100dvh / var(--hud, 1) - 150px); }
 #dialogo:not(.elige) .respuestas { display: none; }
 #dialogo .respuestas {
   min-height: 0;

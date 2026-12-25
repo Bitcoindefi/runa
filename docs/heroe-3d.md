@@ -58,13 +58,27 @@ describir un guardado. Las partidas se guardan en cada paso, como en la
 terminal, en las tres ranuras de este navegador.
 
 Lo que no tiene mapa 3D ni panel se ve en la pantalla de texto del juego, con sus
-colores: la wallet, el ranking, la ayuda y un desafio. Tab la muestra en cualquier
+colores: la wallet, el ranking y un desafio. Tab la muestra en cualquier
 momento. La letra se ajusta para que entren al menos
 64 columnas y 18 filas, y el juego se acomoda al tamano que queda.
 
 Esc abre el menu de la partida: volver, la estrategia de combate (el mismo
 `script.txt` de la terminal, que el juego relee solo al cambiar), opciones,
-controles y guardar y salir al titulo.
+controles y guardar y salir al titulo. Dentro de una pagina del menu, Esc vuelve
+una pagina atras y recien en el menu lo cierra; en el celular, el boton atras hace
+lo mismo. `?` abre los controles de la pagina (y otra vez `?` los cierra) y `O` la
+sala, sin pasar por el menu: de esas se vuelve directo al juego.
+
+Al caer, un cartel arriba dice cuanto oro se perdio, cuantas pociones se gastaron
+en esa pelea y donde desperto el heroe. Sale de `runa.lastFall` (`lib/game.js`,
+`fell()`), que cubre la iglesia, la piedra de paso de Hiperborea y el pie del piso
+en Babel. El texto lo arma `fallLines()` de `scripts/tripo-combate.mjs`.
+
+En una computadora con pantalla grande los paneles crecen: la variable `--hud`
+vale 1,2 desde 1600 x 850, 1,5 desde 2400 x 1250 y 2 desde 3600 x 1900, y los
+paneles la usan como `zoom`. Un panel nuevo que mida algo contra la ventana divide
+por `--hud`. Solo crecen en un navegador con `currentCSSZoom` (Chrome 128, Safari
+26.4): en los anteriores las medidas de un panel con `zoom` no son las de la ventana. En el celular la ficha muestra el oro y las pociones.
 
 En la arena el juego marca en el piso 3D las celdas donde va a pegar el Coloso
 (rojo, late) y lo que ya quema (naranja), y arriba va su barra de vida.
@@ -281,6 +295,12 @@ un cerco bajo (`parapet`) para que la camara mire por encima.
 El continente se arma en partes de 64 x 64 m alrededor del heroe. Los datos del
 mapa piden su clima (`air`, en `MOODS` de `tripo-efectos.js`) y hasta donde ve la
 camara (`far`): 2000 m, para que la torre se vea desde cualquier lado.
+
+El horizonte lo cierran dos cordilleras (`mountains()` en
+`scripts/chapter-zero/hiperborea-3d.js`): una sola malla de 488 triangulos a 1850 m
+que camina con el heroe. Lleva la bruma pintada, sin la niebla de la escena: hasta
+50 m de alto es del color de la niebla, para que los arboles que la niebla ya tapo no
+se recorten contra la roca. Es baja a proposito: lo que manda es la torre.
 
 Los bosques y los macizos de roca ralean de lejos. Con `thin` en los datos,
 `plantMeshes` los parte en zonas de 32 m y `plantDensity` (`tripo-lugares.mjs`)

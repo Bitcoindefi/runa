@@ -378,10 +378,10 @@ const BIG_ZOOM = 8
 const HIT_PX = 22
 
 const CSS = `
-:root { --mini: 132px; }
+:root { --mini: calc(132px * var(--hud, 1)); }
 @media (pointer: coarse), (max-width: 640px) { :root { --mini: 104px; } }
 #minimap {
-  position: fixed; top: calc(var(--sat) + 16px); right: calc(var(--sar) + 16px);
+  position: fixed; top: calc(var(--sat) + 16px * var(--hud, 1)); right: calc(var(--sar) + 16px * var(--hud, 1));
   width: var(--mini); height: var(--mini); padding: 0; margin: 0;
   border-radius: 50%; border: 2px solid var(--ui-edge, #a8843a);
   background: #0d0d0f; box-shadow: 0 2px 8px rgba(0,0,0,.55), inset 0 0 0 1px rgba(0,0,0,.7);
@@ -401,19 +401,28 @@ const CSS = `
     right: calc(var(--sar) + var(--gut) + var(--mini) + var(--gap));
   }
 }
-/* El aviso de girar va debajo de la ficha (42 px parado), al lado del minimapa; con
+/* El aviso de girar va debajo de la ficha (42 px parado, y 22 de la lengueta del oro
+   y las pociones), al lado del minimapa; con
    la barra de un jefe o un rival arriba, la ficha y el aviso bajan juntos. */
 @media (pointer: coarse) and (orientation: portrait) {
   body:has(#minimap:not([hidden])) #rotate {
     left: calc(var(--sal) + var(--gut)); transform: none;
-    top: calc(var(--sat) + var(--gut) + 48px);
+    top: calc(var(--sat) + var(--gut) + 70px);
     max-width: calc(100vw - var(--sal) - var(--sar) - 2 * var(--gut) - var(--mini) - var(--gap));
   }
   body:has(#minimap:not([hidden])):has(:is(#bossbar, #foebar, #rivalbar):not([hidden])) #rotate {
-    top: calc(var(--sat) + var(--gut) + 92px);
+    top: calc(var(--sat) + var(--gut) + 114px);
   }
 }
-body:has(#minimap:not([hidden])) #gait { top: calc(16px + var(--mini) + 10px); bottom: auto; }
+@media (pointer: coarse) and (orientation: portrait) {
+  /* Con un companero hay una linea mas (.grp-card, 30 px). */
+  body:has(#minimap:not([hidden])):has(.grp-card) #rotate { top: calc(var(--sat) + var(--gut) + 100px); }
+  body:has(#minimap:not([hidden])):has(.grp-card):has(:is(#bossbar, #foebar, #rivalbar):not([hidden])) #rotate {
+    top: calc(var(--sat) + var(--gut) + 144px);
+  }
+}
+/* El paso va adentro de #play, que ya crece con --hud: el minimapa, sin crecer. */
+body:has(#minimap:not([hidden])) #gait { top: calc(26px + var(--mini) / var(--hud, 1)); bottom: auto; }
 /* La caja de dialogo (tripo-dialogo.mjs) va arriba en el celular y tapaba la
    mitad de abajo del minimapa: parado baja hasta debajo; acostado termina antes. */
 @media (max-width: 700px) and (orientation: portrait), (pointer: coarse) and (orientation: portrait) {
@@ -435,6 +444,8 @@ body:has(#minimap:not([hidden])) #gait { top: calc(16px + var(--mini) + 10px); b
   touch-action: none; -webkit-user-select: none; user-select: none;
 }
 #atlas[hidden] { display: none; }
+/* En una pantalla grande crecen los textos; el lienzo los dibuja con bigger(). */
+#atlas :is(.atlas-top, .atlas-goal, .atlas-ways, .atlas-legend, .atlas-hint, .atlas-pick) { zoom: var(--hud, 1); }
 #atlas .atlas-top { display: flex; align-items: center; gap: 8px; padding: 10px 12px; flex-wrap: wrap; }
 #atlas .atlas-tabs { display: flex; gap: 6px; }
 #atlas button {
@@ -1217,7 +1228,11 @@ export function createAtlas(ctx) {
     return { g0, W, H }
   }
 
+  // Cuanto crecen los textos en esta pantalla (--hud, tripo-heroe.html).
+  const bigger = () => Number(globalThis.getComputedStyle(stage).getPropertyValue('--hud')) || 1
+
   function paintRegion() {
+    const big = bigger()
     const rect = stage.getBoundingClientRect()
     const g = fit(canvas, rect.width, rect.height)
     g.clearRect(0, 0, rect.width, rect.height)
@@ -1264,7 +1279,7 @@ export function createAtlas(ctx) {
       g.setLineDash([])
     }
     marks(g, data, place, {
-      scale: 1.2,
+      scale: 1.2 * big,
       labels: true,
       ringPx: t && t.radius ? t.radius * g0.sx * cam.k : null,
       hits: wayHits
@@ -1275,10 +1290,11 @@ export function createAtlas(ctx) {
       const [fx, fy] = tf.project(view.heroAt.x + Math.sin(f), view.heroAt.z + Math.cos(f))
       fa = Math.atan2(fy - hero[1], fx - hero[0])
     }
-    arrow(g, hero[0], hero[1], fa, 9, MARK.hero)
+    arrow(g, hero[0], hero[1], fa, 9 * big, MARK.hero)
   }
 
   function paintKingdom() {
+    const big = bigger()
     const rect = stage.getBoundingClientRect()
     const g = fit(canvas, rect.width, rect.height)
     g.clearRect(0, 0, rect.width, rect.height)
@@ -1332,7 +1348,7 @@ export function createAtlas(ctx) {
       g.setLineDash([])
     }
     const ids = [...Object.keys(KINGDOM.boxes), ...camps.map((c) => 'camp:' + c.id)]
-    const fontPx = Math.max(10, Math.min(14, k * 2.2))
+    const fontPx = Math.max(10, Math.min(14 * big, k * 2.2))
     for (const id of ids) {
       const b = box(id)
       if (!b) continue
@@ -1456,7 +1472,7 @@ export function createAtlas(ctx) {
         if (!sb) continue
         at = P(sb.x + stone.u * sb.w, sb.y + stone.v * sb.h)
       }
-      rune(g, at[0], at[1], 6.5, { ...stone, picked: stone.id === selected })
+      rune(g, at[0], at[1], 6.5 * big, { ...stone, picked: stone.id === selected })
       wayHits.push({ id: stone.id, x: at[0], y: at[1] })
     }
     // El heroe en su region y el objetivo.

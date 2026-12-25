@@ -35,7 +35,8 @@ const CSS = `
   top: 50%;
   transform: translate(-50%, -50%);
   width: min(560px, calc(100vw - 24px));
-  max-height: calc(100vh - 24px);
+  max-height: calc(100vh / var(--hud, 1) - 24px);
+  zoom: var(--hud, 1);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -105,7 +106,7 @@ const CSS = `
 .hab-status { flex-basis: 100%; margin: 4px 0 0; min-height: 1.4em; color: var(--ui-label, #cfc4a4); }
 .hab-bar {
   position: fixed; left: 50%; bottom: calc(var(--sab, 0px) + 18px); transform: translateX(-50%);
-  display: flex; gap: 8px; z-index: 4; pointer-events: auto;
+  display: flex; gap: 8px; z-index: 4; pointer-events: auto; zoom: var(--hud, 1);
 }
 .hab-bar button, .hab-ring button, .hab-toggle {
   font: 12px/1.2 ui-monospace, Menlo, Consolas, monospace; color: var(--ui-ink, #efe6cc);
@@ -142,6 +143,7 @@ const CSS = `
   z-index: 4; padding: 3px 10px; border-radius: 8px; pointer-events: none; white-space: nowrap;
   font: 12px/1.3 ui-monospace, Menlo, Consolas, monospace; color: var(--ui-label, #cfc4a4);
   background: var(--ui-surface, rgba(18, 14, 9, 0.84)); border: 1px solid rgba(168, 132, 58, 0.5);
+  zoom: var(--hud, 1);
 }
 .hab-note[hidden] { display: none; }
 .hab-note.off { color: #e0a06a; }

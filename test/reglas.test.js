@@ -451,3 +451,60 @@ test('la terminal muestra la barra de carga en la pelea y en el duelo', (t) => {
   press(duel, 'f')
   t.ok(style.stripAnsi(duel.view()).includes('preparando el golpe'), 'L7: se ve la carga')
 })
+
+// Lo que cuesta caer: el juego lo anota (lastFall) y lo dice. La pagina lo lee.
+const COST = 'la caida te cuesta 25 de oro'
+
+test('caer en la pradera anota donde despierta, el oro y las pociones de esa pelea', (t) => {
+  const { game, world } = fightWith('skeleton')
+  t.is(game.lastFall, null, 'todavia no cayo')
+  game.player.gold = 100
+  const carried = game.player.potions
+  t.ok(carried > 0, 'lleva pociones')
+  world.hero.hp = 1
+  press(game, COMBAT_KEYS.potion)
+  const drunk = carried - world.potions
+  t.is(drunk, 1, 'toma una')
+  for (let i = 0; i < 400 && game.field; i++) {
+    world.hero.hp = Math.min(world.hero.hp, 1)
+    press(game, COMBAT_KEYS.guard)
+  }
+  t.is(game.field, null, 'cayo y desperto en la ciudad')
+  t.alike(game.lastFall, { at: 'church', gold: 25, potions: 1 })
+  t.is(game.player.gold, 75, 'es lo que falta en la bolsa')
+  t.ok(game.log.some((line) => String(line.text || line).includes(COST)))
+})
+
+test('caer sin oro que perder no inventa un costo', (t) => {
+  const { game, world } = fightWith('skeleton')
+  game.player.gold = 0
+  for (let i = 0; i < 400 && game.field; i++) {
+    world.hero.hp = Math.min(world.hero.hp, 1)
+    press(game, COMBAT_KEYS.guard)
+  }
+  t.alike(game.lastFall, { at: 'church', gold: 0, potions: 0 })
+  t.absent(game.log.some((line) => String(line.text || line).includes('la caida te cuesta')))
+})
+
+test('ganar o retirarse no anota ninguna caida', (t) => {
+  const flee = fightWith('skeleton')
+  press(flee.game, COMBAT_KEYS.retreat)
+  t.is(flee.world.over, RETREAT)
+  t.is(flee.game.lastFall, null, 'la retirada no es una caida')
+  const win = fightWith('skeleton')
+  win.world.foe.hp = 1
+  press(win.game, 'f')
+  t.ok(win.game.field && !win.game.field.combat, 'la pelea termino')
+  t.is(win.game.lastFall, null, 'la victoria tampoco')
+})
+
+test('caer ante el Coloso anota la iglesia y el oro', (t) => {
+  const game = new Runa({ presence: false })
+  startGame(game)
+  game.player.gold = 100
+  game.field = new BossZone({ player: game.player })
+  game.drain([{ type: 'boss-death', text: 'el Coloso te derriba' }])
+  t.is(game.field, null)
+  t.alike(game.lastFall, { at: 'church', gold: 25, potions: 0 })
+  t.ok(game.log.some((line) => String(line.text || line).includes(COST)))
+})

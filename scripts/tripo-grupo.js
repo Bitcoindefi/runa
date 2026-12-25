@@ -30,7 +30,8 @@ const CSS = `
   top: 50%;
   transform: translate(-50%, -50%);
   width: min(720px, calc(100vw - 24px));
-  max-height: calc(100vh - 24px);
+  max-height: calc(100vh / var(--hud, 1) - 24px);
+  zoom: var(--hud, 1);
   display: flex;
   flex-direction: column;
   overflow: hidden;

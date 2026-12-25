@@ -388,6 +388,13 @@ async function newGame(player, name) {
   await page.eval(`document.activeElement && document.activeElement.blur()`)
 }
 
+// Del menu al juego: en una pagina del menu el primer Esc vuelve al menu.
+async function backToGame(page) {
+  await page.press('Escape')
+  if (!(await page.eval(`document.getElementById('pause').hidden`))) await page.press('Escape')
+  await page.waitFor(`document.getElementById('pause').hidden`, 5000, 'volver al juego')
+}
+
 // Esc, En linea, el codigo y Entrar: como lo hace alguien con el teclado.
 async function joinRoom(player, code) {
   const { page } = player
@@ -411,8 +418,7 @@ async function joinRoom(player, code) {
     30000,
     'la sala ' + code
   )
-  await page.press('Escape')
-  await page.waitFor(`document.getElementById('pause').hidden`, 5000, 'volver al juego')
+  await backToGame(page)
   await page.eval(`document.activeElement && document.activeElement.blur()`)
 }
 
@@ -1017,8 +1023,7 @@ async function runChat() {
       5000,
       'Nico silenciado'
     )
-    await b.page.press('Escape')
-    await b.page.waitFor(`document.getElementById('pause').hidden`, 5000, 'volver al juego')
+    await backToGame(b.page)
     await sleep(2000)
     check((await say(a, 'secreto')).ok, 'Nico manda algo mas', failures)
     await shows(a, 'Nico: secreto')
