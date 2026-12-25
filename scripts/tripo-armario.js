@@ -2,8 +2,8 @@
 //
 // Dos piezas, aparte de tripo-heroe.html para no engordarla:
 //  - armarioPage: la hoja del menu de la partida con lo que se puede poner. Lo
-//    propio se pone y se saca; lo pago todavia no se vende (proximamente) y en
-//    las versiones sin tienda (Steam, patch.gg) ni aparece.
+//    propio se pone y se saca; lo pago aparece recien cuando se puede comprar
+//    (`armario.compras`), y en las versiones sin tienda (Steam, patch.gg) nunca.
 //  - createLooks: viste a un portador (el heroe propio o un jugador de la sala)
 //    con su look: el tinte del cuerpo, el aura a los pies y las piezas 3D de
 //    Blender (assets/cosmeticos/) colgadas de su hueso. Cada GLB se baja recien
@@ -50,6 +50,14 @@ function swatchOf(entry) {
 }
 
 /**
+ * Lo que muestra una ranura del armario: lo gratis, lo propio y, si se vende, lo demas.
+ * Un renglon apagado que dice "proximamente" no le sirve a nadie.
+ */
+export function aLaVista(items, vende) {
+  return items.filter((entry) => vende || entry.gratis || entry.propio)
+}
+
+/**
  * La hoja del armario. `armario` es el de tripo-juego.js (modelo, equipar,
  * quitar); `tienda` dice si esta version puede mostrar lo pago (false en Steam
  * y en patch.gg: ahi solo va lo gratis). `sheet`, `button` y `line` son los de
@@ -70,7 +78,7 @@ export function armarioPage({ box, back, L, lang, sheet, button, line, armario, 
     const model = armario.modelo()
     let focus = null
     for (const slot of model.slots) {
-      const items = slot.items.filter((entry) => tienda || entry.gratis)
+      const items = aLaVista(slot.items, tienda && !!armario.compras)
       if (!items.length) continue
       const h = document.createElement('h3')
       h.textContent = nombre(slot.nombre, lang)

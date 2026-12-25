@@ -60,6 +60,7 @@ const STYLE = `
   box-sizing: border-box;
   width: max-content;
   max-width: min(88vw, 340px);
+  zoom: var(--hud, 1);
   padding: 6px 11px 7px 6px;
   border: 2px solid #d9b25a;
   border-radius: 6px;
@@ -438,20 +439,22 @@ export function createVoices({
     const spot = shown.at ? project(shown.at) : null
     const vw = win.innerWidth
     const vh = win.innerHeight
-    const w = bubble.offsetWidth
-    const h = bubble.offsetHeight
+    // En una pantalla grande el globo crece (--hud): z lleva sus medidas a la ventana.
+    const z = bubble.currentCSSZoom || 1
+    const w = bubble.offsetWidth * z
+    const h = bubble.offsetHeight * z
     // Sin punto (detras de la camara o sin monstruo): arriba al medio.
     const x = spot ? spot.x : vw / 2
     const y = spot ? spot.y : vh * 0.22
     const docked = shown.dock ? dock(x, w, h, vw, vh) : null
     const left = docked ? docked.left : Math.max(8, Math.min(vw - w - 8, x - w / 2))
     // Arriba queda TOP libre: ahi van el nombre y la barra del monstruo.
-    const top = docked ? docked.top : Math.max(TOP, Math.min(vh - h - 12, y - h - 14))
+    const top = docked ? docked.top : Math.max(TOP * z, Math.min(vh - h - 12, y - h - 14))
     taken = docked ? { left, right: left + w, bottom: top + h } : null
     const tail = Math.max(14, Math.min(w - 14, x - left))
-    bubble.style.left = left.toFixed(1) + 'px'
-    bubble.style.top = top.toFixed(1) + 'px'
-    bubble.style.setProperty('--cola', tail.toFixed(1) + 'px')
+    bubble.style.left = (left / z).toFixed(1) + 'px'
+    bubble.style.top = (top / z).toFixed(1) + 'px'
+    bubble.style.setProperty('--cola', (tail / z).toFixed(1) + 'px')
   }
 
   /** Cada cuadro: el globo sigue al monstruo y se apaga a su tiempo. */

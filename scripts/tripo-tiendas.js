@@ -134,7 +134,7 @@ const CSS = `
   inset: 0;
   z-index: 3;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(320px, 27vw, 400px);
+  grid-template-columns: minmax(0, 1fr) calc(clamp(320px, 27vw, 400px) * var(--hud, 1));
   background: #0a0807;
   color: var(--s3-fg);
   font: 14px/1.35 ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
@@ -147,6 +147,8 @@ const CSS = `
 .shop3d[hidden] { display: none; }
 .s3-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 .s3-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+/* En una pantalla grande crecen los textos (--hud), no la sala. */
+.s3-head, .s3-strip, .s3-said, .s3-card { zoom: var(--hud, 1); }
 .s3-stage canvas.point { cursor: pointer; }
 .s3-stage canvas.drag { cursor: grabbing; }
 .s3-head {
@@ -1576,8 +1578,11 @@ export function createShops(ctx) {
     const w = ui.canvas.clientWidth
     const h = ui.canvas.clientHeight
     if (!w || !h) return null
-    const top = ui.head.offsetTop + ui.head.offsetHeight
-    const bottom = ui.strip.offsetHeight
+    // Con getBoundingClientRect: el titulo y la tira crecen con --hud y el lienzo no.
+    const top = Math.round(
+      ui.head.getBoundingClientRect().bottom - ui.canvas.getBoundingClientRect().top
+    )
+    const bottom = Math.round(ui.strip.getBoundingClientRect().height)
     const key = [w, h, top, bottom].join('|')
     if (!view || view.key !== key) {
       const frame = frameFor(w / h, { top: (top + 33) / h, bottom: bottom / h })

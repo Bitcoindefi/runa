@@ -721,3 +721,32 @@ export function reachBox(arena, cx, cz) {
     inside: num(arena.distance) <= num(arena.self.reach)
   }
 }
+
+/**
+ * Lo que dice el cartel de derrota: el titulo, lo que costo la caida y donde desperto
+ * el heroe. `fall` es el lastFall del juego (lib/game.js) y L(en, es) elige el idioma.
+ * @param {{ at: string, gold: number, potions: number }} fall
+ * @returns {string[]}
+ */
+export function fallLines(fall, L) {
+  const gold = Math.max(0, num(fall && fall.gold))
+  const drunk = Math.max(0, num(fall && fall.potions))
+  const paid = gold
+    ? L(`You lost ${gold} gold`, `Perdiste ${gold} de oro`)
+    : L('You kept all your gold', 'No perdiste oro')
+  const used = !drunk
+    ? ''
+    : drunk === 1
+      ? L(' and used 1 potion', ' y gastaste 1 pocion')
+      : L(` and used ${drunk} potions`, ` y gastaste ${drunk} pociones`)
+  const wakes = {
+    waystone: L('You wake up by the last waystone.', 'Despertas junto a la ultima piedra de paso.'),
+    floor: L('You wake up at the foot of the floor.', 'Despertas al pie del piso.')
+  }
+  return [
+    L('You fell in battle', 'Caiste en combate'),
+    paid + used + '.',
+    wakes[fall && fall.at] ||
+      L('You wake up in the church of your city.', 'Te despertas en la iglesia de tu ciudad.')
+  ]
+}

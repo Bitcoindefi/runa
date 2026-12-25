@@ -352,8 +352,10 @@ function createTurntable(ctx) {
     if (!renderer || !shown || shown.id !== wanted || !host || !host.isConnected) return
     if (now - drawnAt < 30) return
     drawnAt = now
-    const w = canvas.clientWidth
-    const h = canvas.clientHeight
+    // En una pantalla grande el panel crece (--hud): el dibujo, con sus pixeles.
+    const zoom = canvas.currentCSSZoom || 1
+    const w = Math.round(canvas.clientWidth * zoom)
+    const h = Math.round(canvas.clientHeight * zoom)
     if (!w || !h) return
     if (size !== w + 'x' + h) {
       size = w + 'x' + h
@@ -390,7 +392,8 @@ const CSS = `
   top: 16px;
   right: 16px;
   bottom: 16px;
-  width: clamp(440px, 44vw, 640px);
+  width: clamp(440px, calc(44vw / var(--hud, 1)), 640px);
+  zoom: var(--hud, 1);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -1208,8 +1211,8 @@ const CSS = `
     left: 50%;
     right: auto;
     bottom: auto;
-    width: min(760px, calc(100vw - 32px));
-    height: min(760px, calc(100vh - 32px));
+    width: min(760px, calc(100vw / var(--hud, 1) - 32px));
+    height: min(760px, calc(100vh / var(--hud, 1) - 32px));
     transform: translate(-50%, -50%);
     box-shadow:
       0 0 0 100vmax rgba(5, 5, 6, 0.93),
@@ -1223,8 +1226,10 @@ const CSS = `
   }
 }
 /* Pantallas altas (1080p): la ficha del objeto como una carta, con el dibujo
-   grande arriba. */
-@media (min-width: 900px) and (min-height: 860px) {
+   grande arriba. Donde el panel ya crece con --hud (desde 1600 px de ancho) hace
+   falta mas alto: con 860 px los datos quedaban abajo, cortados. */
+@media (min-width: 900px) and (max-width: 1599px) and (min-height: 860px),
+  (min-width: 900px) and (min-height: 1032px) {
   .inv-detail-top {
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;

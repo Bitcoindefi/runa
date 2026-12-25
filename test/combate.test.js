@@ -585,3 +585,28 @@ test('combate: el tope de figuras con esqueleto es mas bajo en un telefono', (t)
   t.ok(desk > phone && phone > low && low > 0)
   t.is(combate.figureCap(), desk)
 })
+
+test('combate: el cartel de derrota dice lo que costo y donde desperto', (t) => {
+  const es = (_en, text) => text
+  const en = (text) => text
+  t.alike(combate.fallLines({ at: 'church', gold: 25, potions: 1 }, es), [
+    'Caiste en combate',
+    'Perdiste 25 de oro y gastaste 1 pocion.',
+    'Te despertas en la iglesia de tu ciudad.'
+  ])
+  t.alike(combate.fallLines({ at: 'waystone', gold: 3, potions: 2 }, en), [
+    'You fell in battle',
+    'You lost 3 gold and used 2 potions.',
+    'You wake up by the last waystone.'
+  ])
+  t.alike(combate.fallLines({ at: 'floor', gold: 0, potions: 0 }, es), [
+    'Caiste en combate',
+    'No perdiste oro.',
+    'Despertas al pie del piso.'
+  ])
+  t.is(
+    combate.fallLines(null, en)[2],
+    'You wake up in the church of your city.',
+    'sin datos, la iglesia'
+  )
+})

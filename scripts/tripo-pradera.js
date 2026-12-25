@@ -95,7 +95,8 @@ import {
   barLayout,
   clipRoles,
   figureAction,
-  figureCap
+  figureCap,
+  fallLines
 } from './combate.js'
 import { SWING } from './vecinos.js'
 import { hireHere } from './grupo-datos.js'
@@ -1899,11 +1900,16 @@ const CSS = `
   opacity: 1;
   transition: none;
 }
+/* Arriba, sin tapar al heroe que despierta. */
 #meadow-fell {
   position: fixed;
   left: 50%;
-  top: 38%;
-  transform: translate(-50%, -50%);
+  top: 96px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  zoom: var(--hud, 1);
   padding: 14px 22px;
   color: #ffd2c8;
   background: rgba(30, 6, 4, 0.88);
@@ -1920,6 +1926,14 @@ const CSS = `
   font-size: 13px;
   color: #d8b0a8;
   letter-spacing: 0;
+}
+/* Lo que costo, primero y mas claro que donde desperto. */
+#meadow-fell small:first-of-type {
+  color: #ffe2a8;
+}
+/* La ultima frase del monstruo quedaba encima y no dejaba leerlo. */
+body:has(#meadow-fell:not([hidden])) .voz-globo {
+  visibility: hidden;
 }
 @media (max-width: 640px) {
   #foebar {
@@ -1955,6 +1969,12 @@ const CSS = `
   body:has(#foebar:not([hidden])) #stats {
     top: calc(var(--sat) + var(--gut) + 44px);
   }
+  /* Debajo de la ficha y del minimapa. */
+  #meadow-fell {
+    top: calc(var(--sat) + var(--gut) + var(--mini, 104px) + var(--gap));
+    width: calc(100vw - var(--sal) - var(--sar) - 2 * var(--gut));
+    padding: 10px 14px;
+  }
   /* En la pelea la ayuda sube, debajo de la ficha y al lado del minimapa: abajo
      tapaba los pies del heroe y su barra de carga. */
   #meadow-hint.fight {
@@ -1977,6 +1997,16 @@ const CSS = `
     width: auto;
     transform: none;
     font-size: 12px;
+  }
+  /* Entre la ficha y el minimapa. */
+  #meadow-fell {
+    top: calc(var(--sat) + var(--gut));
+    left: calc(var(--sal) + var(--gut) + var(--stats-w) + var(--gap));
+    right: calc(var(--sar) + var(--gut) + var(--mini, 104px) + var(--gap));
+    width: auto;
+    transform: none;
+    padding: 8px 12px;
+    font-size: 15px;
   }
   #meadow-hint {
     top: auto;
@@ -2020,15 +2050,17 @@ function pageBits() {
   }
 }
 
-// El aviso de derrota: rojo, un par de segundos.
+// El aviso de derrota: rojo, unos segundos, con lo que costo y donde desperto.
 let fellTimer = 0
-function showFall(box, L) {
-  const note = document.createElement('small')
-  note.textContent = L(
-    'You wake up in the church of your city.',
-    'Te despertas en la iglesia de tu ciudad.'
-  )
-  box.replaceChildren(L('You fell in battle', 'Caiste en combate'), note)
+function showFall(box, fall, L) {
+  const [title, ...notes] = fallLines(fall, L)
+  box.replaceChildren(title)
+  for (const text of notes) {
+    const note = document.createElement('small')
+    note.textContent = text
+    box.append(note)
+  }
+  box.setAttribute('role', 'status')
   box.hidden = false
   globalThis.clearTimeout(fellTimer)
   // La pagina arma la ciudad enseguida y eso traba un momento: la cuenta
@@ -2036,7 +2068,7 @@ function showFall(box, L) {
   globalThis.requestAnimationFrame(() => {
     fellTimer = globalThis.setTimeout(() => {
       box.hidden = true
-    }, 2800)
+    }, 4200)
   })
 }
 
@@ -4527,6 +4559,7 @@ export function createMeadow(ctx) {
   }
 
   function update(time, dt, st, world) {
+    tellFall()
     const owner = whose(world)
     if (!owner) return
     if (!shown || shown.built !== world.built) {
@@ -4591,15 +4624,19 @@ export function createMeadow(ctx) {
 
   function leave(mapId) {
     if (!shown || shown.map !== mapId) return
-    // Si el juego saco al heroe del campo en medio de una pelea, cayo: ya lo
-    // puso en la iglesia. Se avisa un momento. (Cambiar de idioma o salir al
-    // titulo tambien deja el mapa, pero el juego sigue en el campo o termino.
-    // Cambiar de piso en la cripta deja otro Field, no ninguno.)
-    const game = session()
-    const fell = !!fx && fx.fighting() && !!game && !!game.runa && !game.runa.field
     if (shownPlace && shownPlace.leave) shownPlace.leave(mapId)
     tearDown()
-    if (fell && bits) showFall(bits.fell, L)
+  }
+
+  // La caida que anoto el juego (lib/game.js fell), una vez cada una: en la iglesia,
+  // cuando la ciudad ya se ve; en el Capitulo Cero, en el mismo mapa.
+  let fallSeen = null
+  function tellFall() {
+    const game = session()
+    const fall = game && game.runa ? game.runa.lastFall : null
+    if (fall === fallSeen) return
+    fallSeen = fall
+    if (fall) showFall((bits || (bits = pageBits())).fell, fall, L)
   }
 
   // Para medir y probar desde la consola: lo que tarda en armarse, lo que esta

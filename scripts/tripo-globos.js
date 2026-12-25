@@ -28,6 +28,7 @@ const STYLE = `
   box-sizing: border-box;
   width: max-content;
   max-width: min(64vw, 250px);
+  zoom: var(--hud, 1);
   padding: 4px 9px 5px;
   border-radius: 9px;
   background: rgba(250, 244, 228, 0.93);
@@ -94,7 +95,7 @@ export function createChatter({ win, project, lang, most = 2, panels = () => [] 
     box.hidden = true
     // Primero en el cuerpo: cualquier panel de la pagina queda arriba.
     doc.body.prepend(box)
-    const slot = { box, id: null, text: '', w: 0, h: 0, seen: 0 }
+    const slot = { box, id: null, text: '', w: 0, h: 0, z: 1, seen: 0 }
     pool.push(slot)
     return slot
   }
@@ -143,15 +144,18 @@ export function createChatter({ win, project, lang, most = 2, panels = () => [] 
           slot.seen = 0
           slot.box.textContent = text
           // Medirlo obliga a acomodar la pagina: una vez por frase.
-          slot.w = slot.box.offsetWidth
-          slot.h = slot.box.offsetHeight
+          // En una pantalla grande crece (--hud): z lleva sus medidas a la ventana.
+          slot.z = slot.box.currentCSSZoom || 1
+          slot.w = slot.box.offsetWidth * slot.z
+          slot.h = slot.box.offsetHeight * slot.z
         }
         slot.seen += dt
         const fade = Math.min(1, slot.seen / 0.18) * Math.min(1, (FAR - line.far) / (FAR - NEAR))
         let x = Math.max(GAP, Math.min(win.innerWidth - slot.w - GAP, spot.x - slot.w / 2))
         let y = Math.max(TOP, spot.y - slot.h - 8)
         if (line.whole) [x, y] = dodge(x, y, slot.w, slot.h, boxes, win.innerWidth)
-        slot.box.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`
+        const at = [x / slot.z, y / slot.z].map((px) => px.toFixed(1) + 'px')
+        slot.box.style.transform = `translate(${at.join(', ')})`
         slot.box.style.opacity = fade.toFixed(2)
       }
     },

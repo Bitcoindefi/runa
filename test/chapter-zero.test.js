@@ -348,6 +348,60 @@ test('chapter zero: defeat wakes the player at the last waystone, not in town', 
   t.is(game.field.player.x, WAYSTONES[0].x)
 })
 
+test('chapter zero: a real defeat tells what it cost and where the hero wakes', (t) => {
+  const { withLanguage, t: tr } = require('../lib/locale.js')
+  for (const [where, at] of [
+    ['hyperborea', 'waystone'],
+    ['babel', 'floor']
+  ]) {
+    const game = new Runa({ presence: false })
+    startGame(game)
+    if (where === 'hyperborea') {
+      chapterZero.enterHyperborea(game)
+      game.field.player.x = 2000
+      game.field.player.y = 1064
+    } else {
+      chapterZero.openBabel(game, 1, 'up')
+    }
+    const field = game.field
+    const from = { x: field.player.x, y: field.player.y }
+    field.foes = [
+      {
+        id: 'test-foe',
+        kind: where === 'hyperborea' ? 'lobo_boreal' : 'albanil_maldito',
+        zone: where,
+        x: from.x + 1,
+        y: from.y,
+        home: { x: from.x + 1, y: from.y },
+        dead: false,
+        respawnAt: Infinity,
+        nextStep: Infinity
+      }
+    ]
+    game.player.gold = 100
+    game.move(1, 0)
+    const world = field.combat.world
+    const carried = world.potions
+    for (let i = 0; i < 400 && field.combat; i++) {
+      world.hero.hp = Math.min(world.hero.hp, 1)
+      game.advanceCombat('guard')
+    }
+    t.is(world.over, 'moriste', `${where}: the hero fell`)
+    t.is(game.field, field, `${where}: still on the same field, not in church`)
+    // The script drinks by itself when life runs low: those count too.
+    const drunk = carried - world.potions
+    t.ok(drunk > 0, `${where}: the script drank in this fight`)
+    t.alike(game.lastFall, { at, gold: 25, potions: drunk })
+    t.is(game.player.gold, 75)
+    const line = game.log.map((l) => String(l.text || l)).find((l) => l.includes('te cuesta'))
+    t.is(line, 'la caida te cuesta 25 de oro')
+    t.is(
+      withLanguage('en', () => tr(line)),
+      'the fall costs you 25 gold'
+    )
+  }
+})
+
 test('chapter zero: retreat with b leaves the fight where it was, no respawn', (t) => {
   for (const where of ['hyperborea', 'babel']) {
     const game = new Runa({ presence: false })

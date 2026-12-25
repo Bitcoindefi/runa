@@ -801,7 +801,7 @@ function audit(origin, size, lang) {
       await sleep(200)
       await state('pausa-opciones')
       out.pick = await page.run(() => window.AUD.pick())
-      await click('^(Back|Volver)$')
+      await click('^(Back|Volver)(Esc)?$')
       await click('^(Controls|Controles)')
       await sleep(200)
       out.controls = await page.run(() => window.AUD.controls())
@@ -813,7 +813,7 @@ function audit(origin, size, lang) {
       const down = await scrolled()
       await page.key('ArrowUp')
       out.read = { top, down, up: await scrolled() }
-      await click('^(Back|Volver)$')
+      await click('^(Back|Volver)(Esc)?$')
       await click('^(Back to the game|Volver al juego)')
       await sleep(300)
     })

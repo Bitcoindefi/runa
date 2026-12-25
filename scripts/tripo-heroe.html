@@ -65,6 +65,28 @@
         --ui-gold-lo: #b8862e;
         --ui-gold-ink: #1a1409;
       }
+      /* En una pantalla grande la ficha, el registro, los avisos, la charla y la pausa
+         crecen todos juntos (zoom): a 12 px no se leian desde la silla. Un solo numero,
+         que usan tambien los modulos (var(--hud, 1)). La clase la pone el primer script,
+         solo donde las medidas de un panel con zoom son las de la ventana (Chrome 128,
+         Safari 26.4): en un navegador anterior todo queda en 1. */
+      @supports (zoom: 1.2) {
+        @media (pointer: fine) and (min-width: 1600px) and (min-height: 850px) {
+          :root.crece {
+            --hud: 1.2;
+          }
+        }
+        @media (pointer: fine) and (min-width: 2400px) and (min-height: 1250px) {
+          :root.crece {
+            --hud: 1.5;
+          }
+        }
+        @media (pointer: fine) and (min-width: 3600px) and (min-height: 1900px) {
+          :root.crece {
+            --hud: 2;
+          }
+        }
+      }
       html,
       body {
         margin: 0;
@@ -179,6 +201,7 @@
         transition: opacity 0.4s;
         pointer-events: none;
         z-index: 5;
+        zoom: var(--hud, 1);
       }
       #toast.show {
         opacity: 1;
@@ -564,6 +587,7 @@
         /* El gris de la ficha (lugar, oro, paso) sobre una escena clara: mas claro
            que el del titulo, que no cambia. Es el de las tiendas (tiendas.js). */
         --dim: #9a9a90;
+        zoom: var(--hud, 1);
       }
       #stats {
         position: absolute;
@@ -645,6 +669,32 @@
       #stats .worn b {
         font-weight: normal;
         color: var(--fg);
+      }
+      /* El oro y las pociones con dibujos: solo en las fichas cortas del celular. */
+      #stats .tally {
+        display: none;
+        gap: 10px;
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--fg);
+        white-space: nowrap;
+      }
+      #stats .tally span {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      #stats .tally svg {
+        width: 14px;
+        height: 14px;
+        fill: none;
+        stroke: var(--accent);
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #stats .tally .flask svg {
+        stroke: #ff9a8a;
       }
       #bossbar {
         position: absolute;
@@ -1133,8 +1183,9 @@
       }
       #pause .sheet {
         width: min(460px, calc(100vw - 32px));
-        max-height: calc(100vh - 32px);
-        max-height: calc(100dvh - var(--sat) - var(--sab) - 32px);
+        max-height: calc(100vh / var(--hud, 1) - 32px);
+        max-height: calc((100dvh - var(--sat) - var(--sab)) / var(--hud, 1) - 32px);
+        zoom: var(--hud, 1);
         overflow-y: auto;
         box-sizing: border-box;
         padding: 18px;
@@ -1339,6 +1390,30 @@
         #stats .purse {
           display: none;
         }
+        /* El oro y las pociones, en el renglon del nombre: no suman alto. */
+        #stats .tally {
+          display: flex;
+          position: absolute;
+          top: 10px;
+          right: 12px;
+        }
+        #stats .who {
+          padding-right: 108px;
+        }
+      }
+      /* En los mas angostos no entran con el nombre: cuelgan debajo, a la derecha. */
+      @media (max-height: 500px) and (max-width: 740px) {
+        #stats .tally {
+          top: 100%;
+          right: -1px;
+          padding: 1px 8px 2px;
+          background: var(--panel);
+          border: 1px solid var(--line);
+          border-top: 0;
+        }
+        #stats .who {
+          padding-right: 0;
+        }
       }
       /* Celular parado: arriba respeta la isla; abajo, todo se apila sobre los
          controles. */
@@ -1434,6 +1509,27 @@
           justify-content: center;
           font-size: 0;
         }
+        /* El oro y las pociones cuelgan debajo, en una lengueta: el renglon no tiene
+           lugar. En la pelea las pociones ya las dice su boton. */
+        #stats .tally {
+          display: flex;
+          position: absolute;
+          top: 100%;
+          left: -1px;
+          right: auto;
+          padding: 1px 8px 2px;
+          background: var(--panel);
+          border: 1px solid var(--line);
+          border-top: 0;
+        }
+        /* Con un companero, debajo de su linea (.grp-card, tripo-grupo.js). */
+        #stats:has(.grp-card) .tally {
+          top: calc(100% + 30px);
+        }
+        /* En un duelo ese lugar es del aviso de las habilidades (.hab-note). */
+        body:has(#rivalbar:not([hidden])) #stats .tally {
+          display: none;
+        }
         /* En una pelea, la ficha corta: nombre y vida, sin tapar al heroe. */
         #stats.fighting {
           width: auto;
@@ -1441,6 +1537,7 @@
         #stats.fighting .where,
         #stats.fighting .bar.xp,
         #stats.fighting .purse,
+        #stats.fighting .tally,
         #stats.fighting .worn,
         #stats.fighting .quest,
         #stats.fighting .online {
@@ -1643,7 +1740,7 @@
       /* El minimapa (atlas.js) va arriba a la derecha y encima: el chat baja
          hasta debajo del minimapa y del paso, como el paso baja del minimapa. */
       body:has(#minimap:not([hidden])) #chat {
-        top: calc(16px + var(--mini) + 44px);
+        top: calc(60px + var(--mini) / var(--hud, 1));
       }
       /* El inventario de la PC ocupa la misma esquina: mientras esta abierto,
          el chat no se ve. */
@@ -1725,9 +1822,12 @@
     <div id="peligro" aria-hidden="true"></div>
     <div id="failure" hidden></div>
     <script>
-      // Antes del modulo, para que tambien se vea si el modulo no carga (un
-      // navegador viejo): el primer error, abajo y en rojo. En el celular no hay
-      // consola donde leerlo.
+      // Los paneles crecen en una pantalla grande (--hud) solo si se pueden medir.
+      if ('currentCSSZoom' in Element.prototype)
+        document.documentElement.classList.add('crece')
+        // Antes del modulo, para que tambien se vea si el modulo no carga (un
+        // navegador viejo): el primer error, abajo y en rojo. En el celular no hay
+        // consola donde leerlo.
       ;(() => {
         const box = document.getElementById('failure')
         // Las extensiones del navegador (MetaMask y otras billeteras meten su
@@ -6520,8 +6620,7 @@
           else joinPrivate(room.code)
           return
         }
-        openPause()
-        roomPage()
+        openPage(roomPage)
       })
       const bossBox = document.getElementById('bossbar')
       const rivalBox = document.getElementById('rivalbar')
@@ -6656,12 +6755,15 @@
       // El Volver de la hoja abierta en la pausa: el atras del telefono lo usa.
       let pauseBack = null
       function sheet(box, title, back) {
-        if (box === pause.querySelector('.sheet')) pauseBack = back
+        const inPause = box === pause.querySelector('.sheet')
+        if (inPause) pauseBack = back
         box.replaceChildren()
         const h = document.createElement('h2')
         h.textContent = title
         box.append(h)
-        return () => box.append(button(L('Back', 'Volver'), null, back))
+        // En la pausa de la PC Esc hace lo mismo que Volver, y el boton lo dice.
+        const note = inPause && !touchPad ? 'Esc' : null
+        return () => box.append(button(L('Back', 'Volver'), note, back))
       }
 
       // Un grupo de botones que elige uno. En la pausa, despues de elegir (la hoja se
@@ -7481,7 +7583,7 @@
               'recargar tu estrategia de combate (fuera de un duelo)'
             )
           ],
-          ['?', L("the game's own help", 'la ayuda del juego')]
+          ['?', L('this list, while you play', 'esta lista, mientras jugas')]
         ])
         group(L('Fighting', 'Pelear'), [
           [
@@ -7513,8 +7615,8 @@
           [
             'Esc',
             L(
-              'menu: settings, controls, save and quit; in a screen, close it or go back',
-              'menu: opciones, controles, guardar y salir; en una pantalla, cerrarla o volver'
+              'menu: settings, controls, save and quit; in the menu, one page back; in a screen, close it',
+              'menu: opciones, controles, guardar y salir; en el menu, una hoja para atras; en una pantalla, cerrarla'
             )
           ],
           [
@@ -7914,6 +8016,19 @@
           (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]
         )
 
+      // El oro y las pociones con dibujos, para las fichas cortas del celular, que no
+      // muestran la linea .purse. Desde 10 mil el oro va en miles: entero en la mochila.
+      function tally(gold, potions) {
+        const icon = (name) =>
+          `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${ICONS[name]}"/></svg>`
+        const short = gold >= 10000 ? Math.floor(gold / 1000) + 'k' : gold
+        const said = `${L('Gold', 'Oro')} ${gold}, ${L('potions', 'pociones')} ${potions}`
+        return (
+          `<div class="tally" role="img" aria-label="${said}"><span>${icon('coin')}${short}</span>` +
+          `<span class="flask">${icon('flask')}${potions}</span></div>`
+        )
+      }
+
       function placeOf(st) {
         if (st.world && world && world.data && world.map === st.world.map)
           return tr(world.data.name)
@@ -8034,6 +8149,7 @@
           bar('xp', st.xp, st.xpneed, `${L('XP', 'Exp')} ${st.xp}/${st.xpneed || '-'}`) +
           mate +
           `<div class="purse">${L('Gold', 'Oro')} ${st.gold} &middot; ${L('Potions', 'Pociones')} ${st.potions}</div>` +
+          tally(st.gold, st.potions) +
           (wornText ? `<div class="worn">${wornText}</div>` : '') +
           questLine(st.story) +
           huntLine(st.quest) +
@@ -8534,8 +8650,16 @@
           !down && MOVES[event.key.length === 1 ? event.key.toLowerCase() : event.key]
         if (released) mover.held.delete(released)
         if (paused) {
-          if (down && event.key === 'Escape') closePause()
-          else if (down) pauseKey(event)
+          if (down && event.key === 'Escape') {
+            if (!event.repeat) pauseUp()
+          } else if (down && event.key === '?') {
+            // Otra vez "?" vuelve. En la estrategia no hace nada: perderia lo escrito.
+            if (event.repeat || pausePage === 'strategy') return
+            if (pausePage === 'controls') return pauseUp()
+            // En una hoja suelta (O) se pasa al menu: Volver ya no es el juego.
+            pauseDirect = false
+            helpPage()
+          } else if (down) pauseKey(event)
           return
         }
         const st = live || session.state()
@@ -8579,8 +8703,21 @@
           else session.press(key.length === 1 ? key : dir)
           return
         }
+        // ? abre los controles de la pagina. La ayuda del juego (lib/game.js) es la de
+        // la terminal: nombra teclas que aca no estan (Q, Ctrl+C) y no se abre nunca.
+        // Escribiendo un nombre o la direccion de la wallet es una letra mas.
+        if (key === '?' && !st.naming && !st.walletEditing) {
+          event.preventDefault()
+          if (roaming && !event.repeat) {
+            peek = false
+            openPage(helpPage)
+          }
+          return
+        }
         if (event.key === 'Escape') {
           event.preventDefault()
+          // Mantenida no cierra y abre el menu una y otra vez.
+          if (event.repeat) return
           if (st.overlay === 'talk') session.press('escape')
           else if (dialogue.open()) dialogue.hide()
           else if (peek) peek = false
@@ -8592,8 +8729,7 @@
         // O abre la hoja En linea: la sala, quien mas esta, invitar a un amigo.
         if (key === 'o' && roaming && !event.repeat) {
           event.preventDefault()
-          openPause()
-          roomPage()
+          openPage(roomPage)
           return
         }
         if (event.key === 'Tab') {
@@ -8928,7 +9064,7 @@
       function roomPage() {
         pausePage = 'room'
         clearInterval(roomTimer)
-        const done = sheet(pauseSheet, L('Online', 'En linea'), pauseMain)
+        const done = sheet(pauseSheet, L('Online', 'En linea'), pageBack)
         const how = touchPad
           ? L('Walk up to one and tap DUEL', 'Acercate a uno y toca DESAFIAR')
           : L('Walk up to one and press E', 'Acercate a uno y apreta E')
@@ -9409,6 +9545,18 @@
       const pauseSheet = pause.querySelector('.sheet')
       // La hoja abierta del menu: la de la sala se refresca sola mientras esta.
       let pausePage = ''
+      // Una hoja que se abrio derecho desde el juego (O, ? o la insignia de la ficha),
+      // sin pasar por el menu: Volver, Esc y el atras del telefono vuelven al juego.
+      let pauseDirect = false
+      function openPage(page) {
+        openPause()
+        pauseDirect = true
+        page()
+      }
+      // El Volver de esas hojas: al juego, o al menu si se abrieron desde ahi.
+      const pageBack = () => (pauseDirect ? closePause() : pauseMain())
+      // Una hoja para atras; desde el menu, al juego.
+      const pauseUp = () => (pauseBack || closePause)()
       function openPause() {
         // El panel del grupo se dibuja encima del menu y seguiria cobrando.
         if (session && session.runa && session.runa.partyOpen) session.runa.closeParty()
@@ -9446,7 +9594,7 @@
           showMenu()
           return false
         }
-        if (step === 'sheet') (pauseBack || closePause)()
+        if (step === 'sheet') pauseUp()
         else if (step === 'pause') {
           peek = false
           openPause()
@@ -9458,11 +9606,13 @@
         document.body.classList.remove('paused')
         pause.hidden = true
         pausePage = ''
+        pauseDirect = false
         // El pulgar que sigue apoyado vuelve a mover al heroe en el proximo cuadro.
         stickMode = null
       }
       function pauseMain() {
         pausePage = 'main'
+        pauseDirect = false
         const done = sheet(pauseSheet, L('Menu', 'Menu'), closePause)
         pauseSheet.append(
           // Con el dedo no hay teclas que nombrar.
@@ -9536,9 +9686,7 @@
         pauseSheet.append(
           button(L('Settings', 'Opciones'), null, () => settingsPage(pauseSheet, pauseMain))
         )
-        pauseSheet.append(
-          button(L('Controls', 'Controles'), null, () => controlsPage(pauseSheet, pauseMain))
-        )
+        pauseSheet.append(button(L('Controls', 'Controles'), touchPad ? null : '?', helpPage))
         pauseSheet.append(
           button(
             L('Save and quit to title', 'Guardar y salir al titulo'),
@@ -9551,8 +9699,14 @@
         void done
       }
 
-      // El armario (armario.js): lo gratis y lo propio se pone y se saca. Lo pago
-      // no se vende todavia, y sin tienda (Steam, patch.gg) ni se muestra.
+      // Los controles: desde el menu, o con ? desde el juego.
+      function helpPage() {
+        pausePage = 'controls'
+        controlsPage(pauseSheet, pageBack)
+      }
+
+      // El armario (armario.js): lo gratis y lo propio se pone y se saca. Lo pago se
+      // muestra recien cuando se pueda comprar.
       function wardrobePage() {
         pausePage = 'wardrobe'
         armarioPage({
@@ -9571,6 +9725,7 @@
       // La estrategia es script.txt, el mismo archivo que en la terminal: el juego
       // la relee sola cuando cambia, aun en medio de una pelea.
       function strategyPage() {
+        pausePage = 'strategy'
         const done = sheet(pauseSheet, L('Combat strategy', 'Estrategia de combate'), pauseMain)
         line(
           pauseSheet,
@@ -9632,6 +9787,7 @@
         flask: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3M7.5 15h9',
         shield: 'M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z',
         retreat: 'M10 6 4 12l6 6M4 12h11a5 5 0 0 1 5 5v1',
+        coin: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8l3 4-3 4-3-4z',
         rune: 'M12 2 7 9l5 13 5-13zM7 9h10M12 2v20',
         hammer: 'M5 3h12v5H5zM11 8v13M19 4l2-1M19 7l2 1',
         hire: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8v6M22 11h-6',
@@ -10992,7 +11148,10 @@
         // Tab en la pausa tambien desde un campo de texto: no se sale de la hoja.
         if (screen === 'play' && paused && event.key === 'Tab') return pauseKey(event)
         if (typing) {
-          if (event.key === 'Escape' && screen === 'play') closePause()
+          if (event.key === 'Escape' && screen === 'play' && !event.repeat) {
+            if (paused) pauseUp()
+            else closePause()
+          }
           return
         }
         if (screen === 'play') playKey(event, true)

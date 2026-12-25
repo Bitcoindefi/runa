@@ -1005,6 +1005,88 @@ function babelTower(TOWER, text) {
   return group
 }
 
+// --- The mountains at the end of the world ----------------------------------
+
+// Metres from the hero to the ranges: past the tower from the farthest corner of the
+// continent (1464 m) and inside the camera's far plane (2000 m, chapterZeroData in the
+// page).
+const RANGE_AT = 1850
+// Each range: peaks around the circle, lowest and highest in metres, and its colour.
+// Low on purpose, 2 to 5 degrees over the horizon: the landmark is the tower.
+const RANGES = [
+  { peaks: 34, low: 95, high: 178, color: 0xa4b8cc, seed: 11 },
+  { peaks: 27, low: 48, high: 112, color: 0x8ba2b8, seed: 29 }
+]
+// The colour of the haze at their feet: the fog of Hyperborea (MOODS in tripo-efectos.js).
+const RANGE_HAZE = 0xc9d4de
+// Up to this height the ranges are pure haze, and over the next RANGE_FADE metres they
+// turn to rock. The trees past the fog (120 m) are that same colour and reach 1.4
+// degrees, 46 m at this distance: against bare rock they would stand out as white
+// cut-outs.
+const RANGE_CLEAR = 50
+const RANGE_FADE = 40
+
+/**
+ * Two jagged ranges on the horizon, the far one pale and the near one a little darker,
+ * both sunk in the haze: one mesh, one draw call, 488 triangles. They turn with nobody
+ * and walk with the hero, so they never get closer.
+ */
+function mountains() {
+  const points = []
+  const shades = []
+  const haze = new THREE.Color(RANGE_HAZE)
+  const at = (angle, height, radius, color) => {
+    points.push(Math.sin(angle) * radius, height, Math.cos(angle) * radius)
+    shades.push(color.r, color.g, color.b)
+  }
+  RANGES.forEach(({ peaks, low, high, color, seed }, row) => {
+    const next = seeded(seed)
+    const rock = new THREE.Color(color)
+    const tint = (tall) =>
+      haze.clone().lerp(rock, Math.min(1, Math.max(0, (tall - RANGE_CLEAR) / RANGE_FADE)))
+    const radius = RANGE_AT - row * 40
+    // Peak, saddle, peak: uneven steps and heights, and the last point is the first.
+    const ridge = []
+    for (let i = 0; i < peaks * 2; i++) {
+      const tall = low + (high - low) * next()
+      ridge.push([
+        ((i + 0.3 + 0.4 * next()) / (peaks * 2)) * Math.PI * 2,
+        i % 2 ? low * 0.45 + tall * 0.2 : tall
+      ])
+    }
+    ridge.push([ridge[0][0] + Math.PI * 2, ridge[0][1]])
+    for (let i = 0; i < ridge.length - 1; i++) {
+      const [a, ha] = ridge[i]
+      const [b, hb] = ridge[i + 1]
+      // The foot, all haze, and over it the slope that clears.
+      const ma = Math.min(ha, RANGE_CLEAR)
+      const mb = Math.min(hb, RANGE_CLEAR)
+      at(a, -20, radius, haze)
+      at(a, ma, radius, haze)
+      at(b, mb, radius, haze)
+      at(a, -20, radius, haze)
+      at(b, mb, radius, haze)
+      at(b, -20, radius, haze)
+      at(a, ma, radius, haze)
+      at(a, ha, radius, tint(ha))
+      at(b, hb, radius, tint(hb))
+      at(a, ma, radius, haze)
+      at(b, hb, radius, tint(hb))
+      at(b, mb, radius, haze)
+    }
+  })
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3))
+  const mesh = new THREE.Mesh(
+    geometry,
+    // The haze is painted on them: the scene's own fog would hide them whole.
+    new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide })
+  )
+  mesh.frustumCulled = false
+  return mesh
+}
+
 // --- Hyperborea, streamed ---------------------------------------------------
 
 /**
@@ -1240,6 +1322,8 @@ export function buildHyperborea(juego, opts = {}) {
   )
   beyond.position.y = -0.05
   group.add(beyond)
+  const range = mountains()
+  group.add(range)
   const soilUnder = new THREE.Color(SNOW_LOOK.ground.s)
 
   // Falling snow around the camera target.
@@ -1394,6 +1478,7 @@ export function buildHyperborea(juego, opts = {}) {
       const dz = centre.z - h.z
       const far = Math.hypot(dx, dz)
       beyond.position.set(h.x, -0.05, h.z)
+      range.position.set(h.x, 0, h.z)
       beyond.material.color.lerp(soilUnder, Math.min(1, dt * 1.5))
       arrow.visible = far > 45 && !towerInView()
       if (arrow.visible) {
@@ -1420,6 +1505,7 @@ export function buildHyperborea(juego, opts = {}) {
       dispose(arrow)
       for (const m of frozen) m.dispose()
       dispose(beyond)
+      dispose(range)
       flakeGeo.dispose()
       snow.material.map.dispose()
       snow.material.dispose()
