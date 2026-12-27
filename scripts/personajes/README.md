@@ -38,15 +38,29 @@ volver a hornear.
 5. **Sumar su fila** en `MODELS` (`scripts/tripo-vecinos.mjs`) y en las tablas de
    `docs/vecinos.md` y `docs/chapter-zero/TRIPO_EVIDENCE.md`.
 
+### De OpenGame
+
+Los personajes de [OpenGame Game Character Database](https://opengame.io/gcd) traen el mismo
+esqueleto, pero unos 180.000 triángulos. Antes del horno, `adelgazar.py` los rehace en Blender
+con unos 14.000 y una sola textura:
+
+```sh
+blender -b --factory-startup -P scripts/personajes/adelgazar.py -- <bajado.glb> <originales>/og-<id>.glb 14000
+```
+
+Los que tienen muchas partes sueltas necesitan más: `rowan-ashford` y `tahnee-kahu` van con 26000. Su fila en `elenco.mjs` lleva `opengame` en vez de `tripo`, y el horno no les toca los
+pesos, que ya vienen bien. **La licencia no deja repartir los archivos**: no van a git.
+
 ## Los archivos
 
-| Archivo       | Qué hace                                                                 |
-| ------------- | ------------------------------------------------------------------------ |
-| `elenco.mjs`  | Quién sale de qué modelo y qué hay que arreglarle                        |
-| `hornear.mjs` | El comando: lee, arregla, pasa los clips y escribe                       |
-| `color.mjs`   | Cambia colores de la textura: la barba o la ropa, como en su retrato     |
-| `malla.mjs`   | La malla: piezas sueltas, manos que se cierran, pesos mal puestos        |
-| `pase.mjs`    | Los clips del héroe a otro cuerpo: el paso, la suela en el piso, el arma |
-| `forja.mjs`   | Hace una espada para el que pelea con espada y no trae ninguna           |
-| `gestos.mjs`  | De qué animación sale cada gesto al hablar                               |
-| `glb.mjs`     | Leer y escribir el GLB                                                   |
+| Archivo        | Qué hace                                                                 |
+| -------------- | ------------------------------------------------------------------------ |
+| `elenco.mjs`   | Quién sale de qué modelo y qué hay que arreglarle                        |
+| `hornear.mjs`  | El comando: lee, arregla, pasa los clips y escribe                       |
+| `adelgazar.py` | En Blender: rehace liviano un personaje de OpenGame                      |
+| `color.mjs`    | Cambia colores de la textura: la barba o la ropa, como en su retrato     |
+| `malla.mjs`    | La malla: piezas sueltas, manos que se cierran, pesos mal puestos        |
+| `pase.mjs`     | Los clips del héroe a otro cuerpo: el paso, la suela en el piso, el arma |
+| `forja.mjs`    | Hace una espada para el que pelea con espada y no trae ninguna           |
+| `gestos.mjs`   | De qué animación sale cada gesto al hablar                               |
+| `glb.mjs`      | Leer y escribir el GLB                                                   |

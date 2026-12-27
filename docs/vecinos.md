@@ -55,8 +55,10 @@ revisa que todo lo que lleva cada uno exista y que no haya dos iguales.
 
 ## Los que tienen modelo propio
 
-Personajes de cuerpo entero hechos en Tripo Studio, con su ropa y su arma. La tabla es
-`MODELS` (`scripts/tripo-vecinos.mjs`):
+Personajes de cuerpo entero, con su ropa y su arma. Teo, Mara, Gael, Nora, Vera y Elian
+salen de [OpenGame Game Character Database](https://opengame.io/gcd), cuya licencia deja
+usarlos y cambiarlos en el juego pero no repartir los archivos; los demás se hicieron en
+Tripo Studio. La tabla es `MODELS` (`scripts/tripo-vecinos.mjs`):
 
 | Quién                     | Archivo          |
 | ------------------------- | ---------------- |
@@ -79,6 +81,12 @@ Personajes de cuerpo entero hechos en Tripo Studio, con su ropa y su arma. La ta
 | Lina, vecina              | `pj-lina.glb`    |
 | Inés, herbolaria          | `pj-ines.glb`    |
 | Tadeo, farolero           | `pj-tadeo.glb`   |
+| Teo, jardinero            | `pj-teo.glb`     |
+| Mara, panadera            | `pj-mara.glb`    |
+| Gael, cartógrafo          | `pj-gael.glb`    |
+| Nora, viajera             | `pj-nora.glb`    |
+| Vera, armera              | `pj-vera.glb`    |
+| Elian, pregonero          | `pj-elian.glb`   |
 | Vaelis, aventurera        | `pj-vaelis.glb`  |
 | Yara, aventurera          | `pj-yara.glb`    |
 | Odo, aventurero           | `pj-odo.glb`     |

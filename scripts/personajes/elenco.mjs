@@ -4,6 +4,8 @@
 //
 //  - original: el archivo exportado de Studio, sin .glb.
 //  - tripo: el id del modelo en Studio. El archivo lo trae adentro y se compara.
+//  - opengame: en vez de `tripo`, el id en OpenGame Game Character Database; el original sale
+//    de adelgazar.py.
 //  - oficio: el de lib/aventureros.js; suma los clips de pelea de esa arma.
 //  - tunica: lleva falda larga y mangas anchas; 'ancha', o 'angosta' si va pegada a las
 //    piernas.
@@ -593,5 +595,78 @@ export const ELENCO = {
         a: '#5d8a4c'
       }
     ]
+  },
+  teo: {
+    original: 'og-kofi-mensah',
+    opengame: 'kofi-mensah',
+    // La camisa, verde como su ropa de siempre.
+    tinte: [
+      {
+        tono: [22, 60],
+        satura: 0.38,
+        brillo: 0.2,
+        dentro: [
+          [-0.45, 0.4, -0.2],
+          [0.45, 0.84, 0.2]
+        ],
+        a: '#66774a'
+      }
+    ]
+  },
+  mara: {
+    original: 'og-rowan-ashford',
+    opengame: 'rowan-ashford',
+    // El delantal, claro, de panadera.
+    tinte: [
+      {
+        tono: [335, 8],
+        satura: 0.45,
+        brillo: 0.15,
+        dentro: [
+          [-0.2, 0.4, -0.2],
+          [0.2, 0.83, 0.25]
+        ],
+        a: '#c9bda6'
+      }
+    ]
+  },
+  gael: {
+    original: 'og-thibaut-mercier',
+    opengame: 'thibaut-mercier'
+  },
+  nora: {
+    original: 'og-tahnee-kahu',
+    opengame: 'tahnee-kahu'
+  },
+  vera: {
+    original: 'og-hedwig-falkenrath',
+    opengame: 'hedwig-falkenrath',
+    // El pelo, rojo como en su retrato: arriba, y a los costados sin tocar el cuello.
+    tinte: [
+      {
+        tono: [0, 360],
+        satura: [0, 0.13],
+        brillo: [0.12, 1],
+        dentro: [
+          [-0.12, 0.932, -0.2],
+          [0.12, 1.01, 0.12]
+        ],
+        a: '#74331f'
+      },
+      {
+        tono: [0, 360],
+        satura: [0, 0.2],
+        brillo: [0.12, 1],
+        dentro: [
+          [-0.058, 0.9, -0.2],
+          [0.058, 0.94, 0.045]
+        ],
+        a: '#74331f'
+      }
+    ]
+  },
+  elian: {
+    original: 'og-toby-engstrom',
+    opengame: 'toby-engstrom'
   }
 }

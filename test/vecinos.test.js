@@ -371,7 +371,23 @@ test('vecinos: who has a model of their own, and who does not', (t) => {
   }
   const nox = ['priestess', 'smith', 'alchemist', 'merchant', 'sentinel', 'mycologist', 'armorer']
   const court = ['aldren', 'cedric', 'roan']
-  const town = ['brom', 'bruno', 'sira', 'alma', 'olmo', 'iris', 'lina', 'ines', 'tadeo']
+  const town = [
+    'brom',
+    'bruno',
+    'sira',
+    'alma',
+    'olmo',
+    'iris',
+    'lina',
+    'ines',
+    'tadeo',
+    'teo',
+    'mara',
+    'gael',
+    'nora',
+    'vera',
+    'elian'
+  ]
   const field = ['vaelis', 'yara', 'odo', 'bastian', 'dara']
   for (const id of [...nox.map((one) => 'nox-' + one), ...court, ...town, ...field]) {
     t.ok(vecinos.modelOf({ id }), `${id} has one`)
