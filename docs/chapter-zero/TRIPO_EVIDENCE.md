@@ -102,6 +102,10 @@ renamed to the hero's, the weapon bound to the hand, the game's clips baked in).
 | `pj-zynrae.glb`  | Zynrae, armorer of NOX    | `runa-p006`   |
 | `pj-dara.glb`    | Dara, adventurer          | `runa-p059`   |
 
+Teo, Mara, Gael, Nora, Vera and Elian (`pj-teo.glb`, `pj-mara.glb`, `pj-gael.glb`,
+`pj-nora.glb`, `pj-vera.glb`, `pj-elian.glb`) are not Tripo models: they are adapted from
+OpenGame Game Character Database.
+
 ## What we use
 
 - **Tripo API v3, text to model**, model `P1-20260311`, with texture and PBR, through `scripts/tripo-generate.js` (existing, unchanged).

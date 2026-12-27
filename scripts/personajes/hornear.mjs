@@ -71,7 +71,8 @@ async function hornear({ io, sharp }, { heroe, fuente }, nombre, fila) {
   const file = path.join(ORIGINALES, fila.original + '.glb')
   const doc = await io.read(file)
   const mesh = doc.getRoot().listMeshes()[0].getName()
-  if (!mesh.includes(fila.tripo)) throw new Error(`${file} es ${mesh}, no el modelo ${fila.tripo}`)
+  const id = fila.tripo || 'opengame_' + fila.opengame
+  if (!mesh.includes(id)) throw new Error(`${file} es ${mesh}, no el modelo ${id}`)
   const modelo = leer(doc)
   const { malla, huesos } = modelo
   if (!malla) throw new Error(file + ' no trae esqueleto: hay que exportarlo con rig')
@@ -120,14 +121,17 @@ async function hornear({ io, sharp }, { heroe, fuente }, nombre, fila) {
     medida = mallas.medirArma(malla, held, huesos, arma.mano)
   }
   piezas = mallas.separar(malla)
-  mallas.fijarCabeza(malla, huesos)
-  mallas.soltarBrazos(malla, piezas, huesos, fila.gordo)
-  const listos = new Set([
-    ...(fila.pies ? mallas.asentarPies(malla, huesos) : []),
-    ...(fila.capa ? mallas.colgarCapa(malla, piezas, huesos, fila.capa) : [])
-  ])
-  mallas.igualarCapas(malla, piezas, huesos, fila.tunica, listos)
-  mallas.endurecer(malla, piezas, 0.12)
+  // Los de OpenGame ya vienen con los pesos bien puestos.
+  if (!fila.opengame) {
+    mallas.fijarCabeza(malla, huesos)
+    mallas.soltarBrazos(malla, piezas, huesos, fila.gordo)
+    const listos = new Set([
+      ...(fila.pies ? mallas.asentarPies(malla, huesos) : []),
+      ...(fila.capa ? mallas.colgarCapa(malla, piezas, huesos, fila.capa) : [])
+    ])
+    mallas.igualarCapas(malla, piezas, huesos, fila.tunica, listos)
+    mallas.endurecer(malla, piezas, 0.12)
+  }
 
   const cuerpo = preparar(heroe, modelo, { arma: medida, tunica: fila.tunica })
   const clips = clipsDe(fila.oficio).map((name) => pasar(heroe, cuerpo, name))
