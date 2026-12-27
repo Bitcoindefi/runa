@@ -107,11 +107,28 @@ Lo que tiene que traer cada `pj-<nombre>.glb`:
 Para sumar a alguien: su GLB en `assets/tripo/` y su fila en `MODELS`. No se toca
 `lookOf()`: es lo que se ve cuando el modelo no está.
 
+## Los gestos al hablar
+
+Al recibir al héroe y en cada renglón de una charla, el que habla hace un gesto: saluda,
+se inclina, asiente, abre las manos, descarta, agradece, señala o se ríe. Cuál va con cada
+frase está en `scripts/tripo-gestos.mjs`: la tabla nombra las que piden uno propio; de las
+demás, una pregunta abre las manos y el resto asiente. Va encima de `Idle`, de la cintura
+para arriba, y al que lleva un báculo, un arma o un escudo no se le mueve ese brazo.
+
+- Los modelos propios traen sus gestos adentro. Los demás usan `pj-gestos.glb`, y si falta
+  solo asienten, como antes.
+- Los arma `scripts/personajes` con animaciones de
+  [OpenGame Game Character Database](https://opengame.io/gcd). Su licencia deja usarlas en
+  el juego, también en el navegador y sin dar crédito, pero no repartir los archivos:
+  **no van a git**, ni el original ni los horneados.
+- `runaNpcs()`, en la consola, dice en `gesture` cuál está haciendo cada uno.
+
 ## Sumar una charla
 
 En `lib/charlas.js`. Cada renglón es `[quién habla, inglés, castellano]`: hasta 60
 caracteres, de 2 a 4 renglones y por turnos. Si cuenta algo del juego, tiene que
-ser cierto. `test/paseos.test.js` revisa los textos, que los lugares sean
+ser cierto. Si pide un gesto propio, va en la tabla de `scripts/tripo-gestos.mjs`.
+`test/paseos.test.js` revisa los textos, que los lugares sean
 caminables, que los caminos entren en el tiempo y que nadie atraviese una pared.
 
 Una charla puede dejar de ser cierta: la que espera al Coloso cuando ya cayó, o la

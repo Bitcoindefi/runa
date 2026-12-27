@@ -23,7 +23,7 @@ const NOMBRES = {
   HeadTop_End: 'head_end'
 }
 const MIXAMO = /^mixamorig\d*[:_]?/i
-const nombreDe = (name) =>
+export const nombreDe = (name) =>
   MIXAMO.test(name) ? NOMBRES[name.replace(MIXAMO, '')] || name.replace(MIXAMO, '') : name
 
 // Lo que queda en el archivo final, de padres a hijos.
@@ -190,7 +190,7 @@ export function escribir({ doc, huesos, malla, clips, extras }) {
       const channel = doc.createAnimationChannel().setTargetNode(nodes.get(name))
       clip.addSampler(sampler).addChannel(channel.setTargetPath(target).setSampler(sampler))
     }
-    track('Hips', 'translation', accessor('VEC3', cadera))
+    if (cadera) track('Hips', 'translation', accessor('VEC3', cadera))
     for (const [name, turns] of giros) {
       // Enteros de 16 bits: la mitad de peso y un error de 3e-5.
       const short = Int16Array.from(turns, (v) => Math.round(v * 32767))

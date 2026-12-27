@@ -99,6 +99,8 @@ const MODULES = {
   'golpes.js': path.join(__dirname, 'tripo-golpes.mjs'),
   'golpes-player.js': path.join(__dirname, 'tripo-golpes-player.js'),
   'vecinos.js': path.join(__dirname, 'tripo-vecinos.mjs'),
+  // Los gestos al hablar: cual va con cada frase, sin three.js.
+  'gestos.js': path.join(__dirname, 'tripo-gestos.mjs'),
   'gente.js': path.join(__dirname, 'tripo-gente.js'),
   // El companero contratado: por donde camina (escolta.js, sin three.js) y su figura.
   'escolta.js': path.join(__dirname, 'tripo-escolta.mjs'),

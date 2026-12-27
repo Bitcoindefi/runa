@@ -238,12 +238,13 @@ async function main() {
   // La gente con modelo propio: sin su GLB sale con el cuerpo del heroe. No es un error,
   // assets/tripo no esta en git y otra copia del repo puede no tenerlos.
   const { MODELS } = await import('./tripo-vecinos.mjs')
-  const absent = Object.values(MODELS)
-    .map(({ file }) => file)
-    .filter((file) => !models.some((model) => model.name === file))
+  const { FILE: gestures } = await import('./tripo-gestos.mjs')
+  const absent = [...Object.values(MODELS).map(({ file }) => file), gestures].filter(
+    (file) => !models.some((model) => model.name === file)
+  )
   if (absent.length) {
     console.warn(
-      `AVISO: faltan ${absent.join(', ')} en assets/tripo. El sitio sale igual, con esa gente en el cuerpo del heroe.`
+      `AVISO: faltan ${absent.join(', ')} en assets/tripo. El sitio sale igual, con esa gente en el cuerpo del heroe (o sin gestos al hablar).`
     )
   }
   // Sin Jekyll, GitHub Pages sirve cada archivo tal cual.
