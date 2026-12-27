@@ -35,9 +35,9 @@ pradera, el teléfono bloqueado), nadie quedó esperando: cada uno está donde l
 
 ## Cómo se ven
 
-Todos comparten el cuerpo y el esqueleto del héroe (`heroe-anim.glb`), y ninguno se
-le parece. La tabla está en `lookOf()` (`scripts/tripo-vecinos.mjs`) y los moldes en
-`scripts/tripo-ropa.js`:
+Algunos tienen un modelo propio (más abajo). Los demás comparten el cuerpo y el
+esqueleto del héroe (`heroe-anim.glb`), y ninguno se le parece. La tabla está en
+`lookOf()` (`scripts/tripo-vecinos.mjs`) y los moldes en `scripts/tripo-ropa.js`:
 
 - **Pintado por zonas:** piel, túnica, mangas, hombreras, cinto, pantalón y botas,
   cada una de su color, sobre las sombras de la textura original.
@@ -52,6 +52,49 @@ le parece. La tabla está en `lookOf()` (`scripts/tripo-vecinos.mjs`) y los mold
 Para sumar una prenda: un molde nuevo en `HAIR`, `BEARD`, `HAT` o `WEAR`, con las
 medidas del héroe parado (2,1 m), y su nombre en la tabla. `test/vecinos.test.js`
 revisa que todo lo que lleva cada uno exista y que no haya dos iguales.
+
+## Los que tienen modelo propio
+
+Personajes de cuerpo entero hechos en Tripo Studio, con su ropa y su arma. La tabla es
+`MODELS` (`scripts/tripo-vecinos.mjs`):
+
+| Quién                     | Archivo         |
+| ------------------------- | --------------- |
+| Ilyra, sacerdotisa de NOX | `pj-ilyra.glb`  |
+| Theryn, herrero de NOX    | `pj-theryn.glb` |
+| Mirael, alquimista de NOX | `pj-mirael.glb` |
+| Nym, mercader de NOX      | `pj-nym.glb`    |
+| Vaelis, aventurera        | `pj-vaelis.glb` |
+| Yara, aventurera          | `pj-yara.glb`   |
+
+Van tal cual: ni pintura, ni ropa cosida, ni un arma puesta aparte. Los mismos en la
+calle, atendiendo su tienda y de compañeros.
+
+- **Si el archivo falta o no carga**, esa persona va con el cuerpo del héroe y la consola
+  lo avisa. `assets/tripo/` no está en git, así que en otra copia del repo es lo normal;
+  `scripts/build-web.js` dice cuáles faltan al armar el sitio.
+- **Se bajan de a tres**, el más cercano al héroe primero. Mientras tanto queda el dibujo
+  o la figura simple. El compañero no tiene dibujo: si su modelo tarda, va la figura.
+- `runaNpcs()`, en la consola, dice `own` del que va con su modelo y `3d` del que va con el
+  cuerpo del héroe.
+
+Lo que tiene que traer cada `pj-<nombre>.glb`:
+
+- Un GLB simple, sin meshopt ni draco, con el nombre en letras, números, `_` o `-`.
+- El cuerpo parado en y = 0, centrado en la cadera, mirando a +z y de **un metro** justo de
+  la suela a la coronilla o al casco, sin contar el arma. La página lo agranda a la altura de
+  esa persona: la de `lookOf()` o la que diga `height` en su fila.
+- Los huesos con los nombres del héroe (`Hips`, `Spine02`, `Spine01`, `Spine`, `neck`,
+  `Head`, `LeftArm`...). El arma va en la malla, atada a la mano que la lleva.
+- Sus clips: `Idle`, `Walk` y `Run`; un aventurero, también los de pelea de su oficio
+  ([animaciones.md](animaciones.md)). Si le falta uno, no se usa el modelo: el daño saldría
+  a destiempo del golpe.
+- En los `extras` de la escena, `runa`: `{ version, paso, carrera, arma }`. `paso` y
+  `carrera` son los m/s de `Walk` y `Run` con un metro de alto, para que el pie no patine, y
+  `arma` es la mano que la lleva (`left`, `right` o `null`).
+
+Para sumar a alguien: su GLB en `assets/tripo/` y su fila en `MODELS`. No se toca
+`lookOf()`: es lo que se ve cuando el modelo no está.
 
 ## Sumar una charla
 

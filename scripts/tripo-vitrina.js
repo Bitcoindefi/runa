@@ -26,6 +26,7 @@
 // sola vez: volver a mostrarla no duplica nada.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { PERSON } from './vecinos.js'
 
 // Este modulo corre en el navegador; el lint del repo lo revisa como codigo de Node.
 const { document, window, performance } = globalThis
@@ -794,7 +795,8 @@ export function createShowcase(ctx) {
     ).filter((piece) => have.has(piece.file))
     const listed = new Set(PIECES.flatMap((piece) => [piece.file, piece.fallback]))
     const extra = [...have.keys()]
-      .filter((file) => /\.glb$/i.test(file) && !listed.has(file))
+      // La gente con modelo propio (vecinos.js) no va en un pedestal: se la ve en su mapa.
+      .filter((file) => /\.glb$/i.test(file) && !listed.has(file) && !PERSON.test(file))
       .sort()
       .map((file) => ({
         key: file.replace(/\.glb$/i, ''),

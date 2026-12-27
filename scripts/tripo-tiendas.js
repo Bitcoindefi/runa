@@ -1306,6 +1306,8 @@ export function createShops(ctx) {
                 if (!rig) throw new Error('sin modelo')
                 return rig
               }),
+            // El que tiene modelo propio atiende con el, como en la calle.
+            has: ctx.has,
             prop: typeof ctx.prop === 'function' ? ctx.prop : null,
             budget: phone ? 'phone' : 'desktop'
           }

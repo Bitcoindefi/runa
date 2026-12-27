@@ -6284,6 +6284,8 @@
         if (!npc3d || !models.has('heroe-anim.glb')) return null
         return {
           rig: loadRig,
+          // Si el sitio tiene ese GLB: los modelos propios (vecinos.js modelOf) pueden faltar.
+          has: (file) => models.has(file),
           prop: (id, slot) =>
             models.has((SKINS[id] && SKINS[id].file) || id + '.glb')
               ? handPiece(id, slot, NPC_SET)
@@ -6389,6 +6391,7 @@
         // pueblo; en el pedestal, de cerca, las de este equipo.
         piece: (id, slot, far) => piece(id, slot, far ? NPC_SET : undefined),
         rig: (file) => (npc3d && models.has(file) ? loadRig(file) : Promise.resolve(null)),
+        has: (file) => models.has(file),
         prop: (id, slot) =>
           models.has((SKINS[id] && SKINS[id].file) || id + '.glb')
             ? handPiece(id, slot, NPC_SET)

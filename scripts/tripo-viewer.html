@@ -183,7 +183,9 @@
       // script en vivo aparece solo, sin recargar.
       async function refresh() {
         try {
-          const models = await (await fetch('models.json', { cache: 'no-store' })).json()
+          const listed = await (await fetch('models.json', { cache: 'no-store' })).json()
+          // La gente con modelo propio (vecinos.js PERSON) se ve en el juego, no aca.
+          const models = listed.filter((model) => !/^pj-/.test(model.name))
           for (const model of models) show(model, baseline)
           const names = new Set(models.map((model) => model.name))
           for (const [name, entry] of shown) {

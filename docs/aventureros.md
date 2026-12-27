@@ -41,7 +41,8 @@ y Hiperbórea no tienen: ahí los monstruos están contados.
   pega de lejos y cuántos golpes van). `scripts/tripo-gente.js` les pone los mismos
   clips que al héroe ([animaciones.md](animaciones.md)) y `scripts/tripo-pradera.js`
   hace la reacción del monstruo, la flecha y el rayo. Sus golpes se oyen más bajo
-  cuanto más lejos están. El nombre va en verde.
+  cuanto más lejos están. El nombre va en verde. Vaelis y Yara tienen modelo propio, con
+  sus clips y su arma ([vecinos.md](vecinos.md#los-que-tienen-modelo-propio)).
 - **Terminal:** un dibujo con el arma de cada oficio, amarillo cuando pelea.
 
 ## Sumar uno
