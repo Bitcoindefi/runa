@@ -877,8 +877,20 @@ export const MODELS = {
   'nox-smith': { file: 'pj-theryn.glb' },
   'nox-alchemist': { file: 'pj-mirael.glb' },
   'nox-merchant': { file: 'pj-nym.glb' },
+  'nox-sentinel': { file: 'pj-veyra.glb' },
+  'nox-mycologist': { file: 'pj-sael.glb' },
+  aldren: { file: 'pj-aldren.glb' },
+  cedric: { file: 'pj-cedric.glb' },
+  roan: { file: 'pj-roan.glb' },
+  brom: { file: 'pj-brom.glb' },
+  bruno: { file: 'pj-bruno.glb' },
+  sira: { file: 'pj-sira.glb' },
+  alma: { file: 'pj-alma.glb' },
+  olmo: { file: 'pj-olmo.glb' },
   vaelis: { file: 'pj-vaelis.glb' },
-  yara: { file: 'pj-yara.glb' }
+  yara: { file: 'pj-yara.glb' },
+  // Un enano: mas bajo que lo que dice lookOf.
+  odo: { file: 'pj-odo.glb', height: 1.62 }
 }
 // Como se llaman esos GLB: la vitrina no los pone en un pedestal.
 export const PERSON = /^pj-[\w-]+\.glb$/

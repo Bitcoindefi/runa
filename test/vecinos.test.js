@@ -369,10 +369,13 @@ test('vecinos: who has a model of their own, and who does not', (t) => {
     const { height } = model
     t.ok(height === undefined || (height > 0.9 && height < 2.6), `${id} fits through a door`)
   }
-  for (const id of ['nox-priestess', 'nox-smith', 'nox-alchemist', 'nox-merchant']) {
+  const nox = ['priestess', 'smith', 'alchemist', 'merchant', 'sentinel', 'mycologist']
+  const court = ['aldren', 'cedric', 'roan']
+  const town = ['brom', 'bruno', 'sira', 'alma', 'olmo']
+  const field = ['vaelis', 'yara', 'odo']
+  for (const id of [...nox.map((one) => 'nox-' + one), ...court, ...town, ...field]) {
     t.ok(vecinos.modelOf({ id }), `${id} has one`)
   }
-  for (const id of ['vaelis', 'yara']) t.ok(vecinos.modelOf({ id }), `${id} has one`)
   // Los demas van con el cuerpo del heroe.
   for (const id of ['nobody', 'constructor', undefined]) t.is(vecinos.modelOf({ id }), null)
   t.absent(vecinos.PERSON.test('npc-ilse.glb') || vecinos.PERSON.test('heroe-anim.glb'))

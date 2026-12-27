@@ -13,6 +13,7 @@ import path from 'node:path'
 import * as THREE from '../../vendor/three/three.core.js'
 import { CRAFTS, STYLES } from '../tripo-golpes.mjs'
 import { ELENCO } from './elenco.mjs'
+import { pintar } from './color.mjs'
 import { abrirGltf, CUERPO, escribir, leer, RAIZ } from './glb.mjs'
 import * as mallas from './malla.mjs'
 import { leerHeroe, pasar, preparar } from './pase.mjs'
@@ -55,7 +56,7 @@ function clipsDe(oficio) {
   return [...pasos, guard, ...blows, 'Block', 'Hit', 'Fall', 'Cheer']
 }
 
-async function hornear(io, heroe, nombre, fila) {
+async function hornear({ io, sharp }, heroe, nombre, fila) {
   const file = path.join(ORIGINALES, fila.original + '.glb')
   const doc = await io.read(file)
   const mesh = doc.getRoot().listMeshes()[0].getName()
@@ -66,6 +67,7 @@ async function hornear(io, heroe, nombre, fila) {
   normalizar(modelo, fila.cresta)
   let piezas = mallas.separar(malla)
   if (listar) return mostrar(piezas)
+  if (fila.tinte) await pintar({ doc, malla, sharp }, fila.tinte)
 
   const arma = fila.arma
   for (const side of ['Left', 'Right']) {
@@ -78,6 +80,10 @@ async function hornear(io, heroe, nombre, fila) {
   for (const [hueso, cajas] of Object.entries(fila.fijas || {})) {
     mallas.atar(malla, mallas.elegir(piezas, cajas), hueso)
   }
+  for (const [side, cajas] of Object.entries(fila.escudo || {})) {
+    mallas.colgarEscudo(malla, mallas.elegir(piezas, cajas), huesos, side)
+  }
+  piezas = mallas.separar(malla)
   let medida = null
   if (arma) {
     if (arma.suelta) mallas.ponerEnMano(malla, mallas.elegir(piezas, arma.suelta), huesos, arma)
@@ -90,8 +96,9 @@ async function hornear(io, heroe, nombre, fila) {
   }
   piezas = mallas.separar(malla)
   mallas.fijarCabeza(malla, huesos)
-  mallas.soltarBrazos(malla, piezas, huesos)
-  mallas.igualarCapas(malla, piezas, huesos, fila.tunica)
+  mallas.soltarBrazos(malla, piezas, huesos, fila.gordo)
+  const pies = fila.pies ? mallas.asentarPies(malla, huesos) : undefined
+  mallas.igualarCapas(malla, piezas, huesos, fila.tunica, pies)
   mallas.endurecer(malla, piezas, 0.12)
 
   const cuerpo = preparar(heroe, modelo, { arma: medida, tunica: fila.tunica })
@@ -134,14 +141,15 @@ function mostrar(piezas) {
 }
 
 try {
-  const { io } = abrirGltf()
+  const tools = abrirGltf()
+  const { io } = tools
   const abrir = async (file) => leer(await io.read(path.join(RAIZ, 'assets', file)))
   const heroe = listar
     ? null
     : leerHeroe(await abrir('tripo/heroe-anim.glb'), await abrir('animaciones/heroe-pelea.glb'))
   for (const nombre of argv.length ? argv : Object.keys(ELENCO)) {
     if (!ELENCO[nombre]) throw new Error(`${nombre} no esta en elenco.mjs`)
-    await hornear(io, heroe, nombre, ELENCO[nombre])
+    await hornear(tools, heroe, nombre, ELENCO[nombre])
   }
 } catch (error) {
   console.error(error.message)

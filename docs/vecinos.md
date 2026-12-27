@@ -64,8 +64,19 @@ Personajes de cuerpo entero hechos en Tripo Studio, con su ropa y su arma. La ta
 | Theryn, herrero de NOX    | `pj-theryn.glb` |
 | Mirael, alquimista de NOX | `pj-mirael.glb` |
 | Nym, mercader de NOX      | `pj-nym.glb`    |
+| Veyra, centinela de NOX   | `pj-veyra.glb`  |
+| Sael, micólogo de NOX     | `pj-sael.glb`   |
+| Aldren, el rey            | `pj-aldren.glb` |
+| Cedric, caballero         | `pj-cedric.glb` |
+| Roan, guardia             | `pj-roan.glb`   |
+| Brom, armero              | `pj-brom.glb`   |
+| Bruno, tabernero          | `pj-bruno.glb`  |
+| Sira, aprendiz de herrera | `pj-sira.glb`   |
+| Alma, sacerdotisa         | `pj-alma.glb`   |
+| Olmo, escribano           | `pj-olmo.glb`   |
 | Vaelis, aventurera        | `pj-vaelis.glb` |
 | Yara, aventurera          | `pj-yara.glb`   |
+| Odo, aventurero           | `pj-odo.glb`    |
 
 Van tal cual: ni pintura, ni ropa cosida, ni un arma puesta aparte. Los mismos en la
 calle, atendiendo su tienda y de compañeros.
