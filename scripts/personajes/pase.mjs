@@ -13,7 +13,7 @@
 //  4. El arma modelada en la mano sigue al arma del heroe (el hueso Arma). El baculo va
 //     apoyado en Idle, camina con el pie contrario en Walk y se lleva en diagonal en Run.
 import * as THREE from '../../vendor/three/three.core.js'
-import { CUERPO, valores } from './glb.mjs'
+import { CUERPO, nombreDe, valores } from './glb.mjs'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const Q = () => new THREE.Quaternion()
@@ -45,6 +45,21 @@ export function leerHeroe(anim, pelea) {
   return { p: (name) => anim.huesos.get(name).p, clips, suelas: medirSuelas(anim) }
 }
 
+/**
+ * Una coleccion de animaciones sobre otro esqueleto, para los gestos: solo las de `names`.
+ * Va donde va el heroe en preparar(); de las piernas no se usa nada.
+ */
+export function leerFuente({ doc, huesos }, names) {
+  const clips = new Map()
+  for (const clip of doc.getRoot().listAnimations()) {
+    if (names.includes(clip.getName())) clips.set(clip.getName(), muestrear(clip, huesos))
+  }
+  const missing = names.filter((name) => !clips.has(name))
+  if (missing.length) throw new Error('faltan animaciones: ' + missing.join(', '))
+  const suela = { puntos: [], punta: V(0, 0, 0.1) }
+  return { p: (name) => huesos.get(name).p, clips, suelas: { Left: suela, Right: suela } }
+}
+
 // Por cuadro: el giro de cada hueso en la escena desde el reposo, donde queda, y hacia
 // donde apunta el arma.
 function muestrear(clip, huesos, soporte) {
@@ -57,7 +72,7 @@ function muestrear(clip, huesos, soporte) {
     const times = valores(sampler.getInput())
     const Track = target === 'rotation' ? THREE.QuaternionKeyframeTrack : THREE.VectorKeyframeTrack
     const track = new Track('x', times, valores(sampler.getOutput())).createInterpolant()
-    pistas.set(channel.getTargetNode().getName() + ' ' + target, track)
+    pistas.set(nombreDe(channel.getTargetNode().getName()) + ' ' + target, track)
     dura = Math.max(dura, times.at(-1))
   }
   const cuadros = Math.round(dura * FPS) + 1
@@ -92,7 +107,9 @@ function muestrear(clip, huesos, soporte) {
     }
     // Idle, Walk y Run no traen el soporte: queda en la mano como en reposo.
     if (mundo.has('Arma')) arma[i].copy(filo).applyQuaternion(mundo.get('Arma').q)
-    else arma[i].copy(filo).applyQuaternion(soporte.q).applyQuaternion(giros.LeftHand[i])
+    else if (soporte) {
+      arma[i].copy(filo).applyQuaternion(soporte.q).applyQuaternion(giros.LeftHand[i])
+    }
   })
   return { dura, tiempos, giros, lugares, arma, planos: aplanar(giros, lugares) }
 }
@@ -441,6 +458,69 @@ export function pasar(heroe, modelo, nombre) {
     hips.p.toArray(cadera, i * 3)
   }
   return { nombre, tiempos: clip.tiempos, cadera, giros, velocidad: marcha(plantas) }
+}
+
+const ARRIBA_DE_LA_CADERA = /^(Spine|neck$|Head$|(Left|Right)(Shoulder|Arm|ForeArm|Hand)$)/
+
+/**
+ * Un gesto para ese cuerpo, de la cintura para arriba: { nombre, tiempos, giros }. Los
+ * giros son contra una cadera derecha: las piernas siguen en lo suyo. `ocupados` son los
+ * lados cuyo brazo no se mueve. `reposo` da el giro en reposo de los huesos del cuerpo; sin
+ * el, van derechos, como en los archivos horneados.
+ */
+export function gesto(fuente, modelo, nombre, forma, resto = {}) {
+  const { de, desde = 0, hasta = Infinity, tronco = 1 } = forma
+  const { ocupados = [], reposo = () => Q() } = resto
+  const clip = fuente.clips.get(de)
+  const { cuerpo, espejo } = modelo
+  // Al inclinarse con un baculo apoyado, el baculo se levantaria del piso.
+  const inclina = tronco * (modelo.arma && modelo.arma.larga ? 0.25 : 1)
+  const usados = [...clip.tiempos.keys()].filter(
+    (i) => clip.tiempos[i] >= desde && clip.tiempos[i] <= hasta
+  )
+  const n = usados.length
+  const bones = Object.values(cuerpo)
+  const quieto = (name) => ocupados.some((side) => name.startsWith(side))
+  const giros = new Map(
+    bones
+      .filter(({ name }) => ARRIBA_DE_LA_CADERA.test(name) && !quieto(name))
+      .map(({ name }) => [name, new Float32Array(n * 4)])
+  )
+  const llevar = porte(nombre, clip, { ...modelo, arma: null }, 1)
+  const [D, T, P, frente] = [Q(), Q(), Q(), Q()]
+  // La segunda vuelta no hace falta: un gesto no se repite.
+  usados.forEach((i, j) => {
+    // Hacia donde mira la cadera de la original no cuenta; si se inclina, si.
+    const { y, w } = clip.giros.Hips[i]
+    frente.set(0, -y, 0, w).normalize()
+    for (const bone of bones) {
+      if (!ARRIBA_DE_LA_CADERA.test(bone.name)) {
+        bone.q.identity()
+        if (bone.padre) ubicar(bone)
+        else bone.p.copy(modelo.cadera)
+        continue
+      }
+      bone.q.multiplyQuaternions(frente, clip.giros[bone.de][i])
+      if (espejo) bone.q.set(bone.q.x, -bone.q.y, -bone.q.z, bone.q.w)
+      bone.q.multiply(bone.base)
+      if (bone.name.startsWith('Spine')) bone.q.slerp(P.identity(), 1 - inclina)
+      if (/^(neck|Head)$/.test(bone.name)) bone.q.slerp(P.identity(), (1 - inclina) * 0.4)
+      ubicar(bone)
+    }
+    llevar(i)
+    for (const [name, out] of giros) {
+      const { q, padre } = cuerpo[name]
+      P.multiplyQuaternions(padre.q, reposo(padre.name)).invert()
+      const local = D.multiplyQuaternions(q, reposo(name)).premultiply(P)
+      if (j && local.dot(T.fromArray(out, j * 4 - 4)) < 0) {
+        local.set(-local.x, -local.y, -local.z, -local.w)
+      }
+      local.normalize().toArray(out, j * 4)
+    }
+  })
+  const start = clip.tiempos[usados[0]]
+  const tiempos = Float32Array.from(usados, (i) => clip.tiempos[i] - start)
+  return { nombre, tiempos, cadera: null, giros }
 }
 
 // A cuanto se va para atras el pie apoyado: lo que hay que avanzar para que no patine.

@@ -33,6 +33,7 @@ import {
   wanderSpots,
   yawTo
 } from './vecinos.js'
+import { FILE as GESTURE_FILE, GESTURES, Talker, gestureOf, greetingOf } from './gestos.js'
 import { CRAFTS, STYLES, landsOf } from './golpes.js'
 import { seeThrough } from './murallas.js'
 import { BODY, paint, sew } from './ropa.js'
@@ -207,6 +208,28 @@ function skinOf(base) {
     skins.set(base.uuid, material)
   }
   return skins.get(base.uuid)
+}
+
+// Los gestos de unos clips, listos para posar: nombre -> { lasts, tracks: [[hueso, fn]] },
+// con fn(t) el giro del hueso en ese momento. No se mueven los brazos de `busy` (los que
+// llevan algo). Un gesto sin su clip no esta: ese NPC solo asiente.
+function gesturesOf(clips, object, busy = []) {
+  const all = new Map()
+  for (const name of GESTURES) {
+    const clip = clips.find((one) => one.name === name)
+    if (!clip) continue
+    const tracks = []
+    for (const track of clip.tracks) {
+      const bone = track.name.slice(0, track.name.lastIndexOf('.'))
+      if (busy.some((side) => bone.startsWith(side))) continue
+      const target = object.getObjectByName(bone)
+      if (!target) continue
+      const at = track.createInterpolant()
+      tracks.push([target, (t) => at.evaluate(t)])
+    }
+    all.set(name, { lasts: clip.duration, tracks })
+  }
+  return all
 }
 
 // Los clips que la pelea le puede pedir a un aventurero de ese oficio (clash).
@@ -395,6 +418,15 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     if (staff) stand(staffOf(look, palm.y))
     // En el telefono el cuerpo no da sombra: lo que lleva en la mano tampoco.
     if (phone) root.traverse((child) => (child.castShadow = false))
+    // Los gestos: los suyos, o los del cuerpo del heroe con el brazo del arma quieto.
+    let moves = null
+    if (own) moves = gesturesOf(clips, object)
+    else if (extras.has && extras.has(GESTURE_FILE)) {
+      const shared = await extras.rig(GESTURE_FILE).catch(() => null)
+      if (!alive) return
+      const busy = [(weapon || staff) && 'Left', shield && 'Right'].filter(Boolean)
+      if (shared) moves = gesturesOf(shared.clips, object, busy)
+    }
     const spots = wanderSpots({ x: npc.x, y: npc.y }, walkable, rand, {
       cx,
       cz,
@@ -424,6 +456,8 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
       clothes,
       mixer,
       gestures: new Gestures(),
+      moves,
+      talker: new Talker(),
       actions,
       idleRate,
       gait: 'Idle',
@@ -589,6 +623,31 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     lean(rig, rig.spine, forward, g.sway * share)
   }
 
+  // Empieza un gesto, si lo tiene.
+  function start(rig, name) {
+    const move = rig.moves && rig.moves.get(name)
+    if (move) rig.talker.start(name, move.lasts)
+  }
+
+  const turned = new THREE.Quaternion()
+  // El gesto de este cuadro, encima de lo que dejaron los clips. El que camina o pelea
+  // (`free` en false) lo termina enseguida. Devuelve cuanto pesa.
+  function act(rig, dt, say, free) {
+    const { talker } = rig
+    // La frase viene en los dos idiomas; el gesto va por la inglesa.
+    const line = say ? say.text[0] : null
+    if (talker.says(line) && free) start(rig, gestureOf(line))
+    // Al que le hablan mientras camina se le da un momento para frenar.
+    if (!free && talker.t > 0.25) talker.stop()
+    const now = talker.step(dt)
+    if (!now) return 0
+    for (const [bone, at] of rig.moves.get(now.name).tracks) {
+      rig.gestures.hold(bone)
+      bone.quaternion.slerp(turned.fromArray(at(now.t)), now.weight)
+    }
+    return now.weight
+  }
+
   // La pelea de un aventurero: la guardia, y encima el golpe que lanza o el que
   // recibe. `fight` cuenta los dos desde que empezo (lib/patrullas.js). Devuelve
   // la pose del arma, o null si no hay nada que mostrar.
@@ -688,6 +747,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     }
     if (rig.fighter) clash(rig, dt, now)
     rig.mixer.update(dt)
+    const shown = act(rig, dt, now.say, free)
     if (rig.fighter) carry(rig, rig.fighter.share)
     else {
       const pose = rig.craft ? spar(rig, dt, now.fight || null) : null
@@ -702,8 +762,9 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     }
     // Mientras dice su frase va asintiendo, mas suave que al saludar.
     rig.said = now.say ? (rig.said || 0) + dt : 0
-    if (wander.talk > 0 && !walking) nod(rig, wander.talk)
-    else if (now.say) nod(rig, TALK - (rig.said % TALK), 0.6)
+    // Con un gesto, menos: ya mueve la cabeza.
+    if (wander.talk > 0 && !walking) nod(rig, wander.talk, 1 - shown * 0.7)
+    else if (now.say) nod(rig, TALK - (rig.said % TALK), 0.6 - shown * 0.4)
   }
 
   // Con que se ve a uno: su modelo propio, el cuerpo del heroe o lo de mientras tanto.
@@ -779,6 +840,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
         rig.gestures.release()
         play(rig, w.gait, walkScale(w.speed, rig.height, rig.pace))
         rig.mixer.update(dt)
+        const shown = act(rig, dt, now && now.say, w.gait === 'Idle')
         holdUp(rig)
         // El nombre y la sombra lo siguen, solo si se movio.
         const tag = entries[rig.index].tag
@@ -789,8 +851,8 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
         }
         // El gesto de hablar.
         rig.said = now && now.say ? (rig.said || 0) + dt : 0
-        if (w.talk > 0) nod(rig, w.talk)
-        else if (rig.said > 0) nod(rig, TALK - (rig.said % TALK), 0.6)
+        if (w.talk > 0) nod(rig, w.talk, 1 - shown * 0.7)
+        else if (rig.said > 0) nod(rig, TALK - (rig.said % TALK), 0.6 - shown * 0.4)
       }
     },
     // Al hablarle: a su celda y el gesto. El que pasea se queda donde esta. Sin
@@ -800,6 +862,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
       if (!entry) return false
       entry.talk = 0.5
       if (!entry.rig) return true
+      start(entry.rig, greetingOf(id))
       if (entry.rig.placed) {
         entry.rig.wander.talk = TALK
         return true
@@ -842,6 +905,8 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
             active: !!(rig && rig.active),
             away: !!entry.away,
             gait: rig ? rig.gait : null,
+            // El gesto que hace, o null.
+            gesture: rig ? rig.talker.name : null,
             talking: !!(rig && rig.wander.talk > 0),
             home: Number(Math.hypot(at.x - entry.home.x, at.z - entry.home.z).toFixed(2)),
             at: at.toArray().map((n) => Number(n.toFixed(2))),

@@ -11,6 +11,12 @@ node scripts/personajes/hornear.mjs yara nym        # solo esos
 node scripts/personajes/hornear.mjs --piezas yara   # lista sus piezas y no escribe nada
 ```
 
+Al hornear a todos sale también `pj-gestos.glb`, los gestos al hablar para la gente que va
+con el cuerpo del héroe; solo, con `--heroe`.
+
+- `--gestos <archivo>`: la colección de animaciones de donde salen los gestos. También vale
+  `RUNA_GESTOS`; por defecto, `../modelos-tripo/animaciones/opengame-mixamo.glb`, que es el
+  `all_in_one` de `https://characters.opengame.io/v1/animations`.
 - `--originales <carpeta>`: donde están los exportados. También vale la variable
   `RUNA_PERSONAJES`; por defecto, `../modelos-tripo/originales`.
 - `--salida <carpeta>`: por defecto, `assets/tripo`.
@@ -41,4 +47,5 @@ volver a hornear.
 | `color.mjs`   | Cambia colores de la textura: la barba o la ropa, como en su retrato     |
 | `malla.mjs`   | La malla: piezas sueltas, manos que se cierran, pesos mal puestos        |
 | `pase.mjs`    | Los clips del héroe a otro cuerpo: el paso, la suela en el piso, el arma |
+| `gestos.mjs`  | De qué animación sale cada gesto al hablar                               |
 | `glb.mjs`     | Leer y escribir el GLB                                                   |
