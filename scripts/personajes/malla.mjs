@@ -95,6 +95,25 @@ export function sacar(malla, piezas) {
 }
 
 /**
+ * Saca una vara soldada al cuerpo: los triangulos de esa caja con un lado de mas de `largo`.
+ * La ropa de al lado, de triangulos chicos, queda.
+ */
+export function sacarVara(malla, { dentro, largo = 0.2 }) {
+  const zone = new THREE.Box3(...dentro.map((at) => V(...at)))
+  const { p, tri } = malla
+  const next = []
+  for (let t = 0; t < tri.length; t += 3) {
+    const at = [tri[t], tri[t + 1], tri[t + 2]]
+    const far = Math.max(...at.map((i, k) => p[i].distanceTo(p[at[(k + 1) % 3]])))
+    if (far < largo || !at.every((i) => zone.containsPoint(p[i]))) next.push(...at)
+  }
+  if (next.length === tri.length) {
+    throw new Error('no hay ninguna vara en ' + JSON.stringify(dentro))
+  }
+  malla.tri = next
+}
+
+/**
  * Las piezas chicas (remaches, pinches, hebillas) van con lo que tienen al lado, todas
  * de un mismo giro: con sus pesos propios se estiran al mover el brazo.
  */
@@ -360,6 +379,45 @@ export function soltarBrazos(malla, piezas, huesos, gordo = false) {
       }
     }
   }
+}
+
+/**
+ * Cuelga una capa de la espalda: las largas vienen atadas a los brazos y se arrugan al
+ * bajarlos. `capa` es { piezas: [caja] } o { z }: todo lo que queda atras de esa
+ * profundidad. Devuelve los puntos que ya quedaron, que igualarCapas no vuelve a tocar.
+ */
+export function colgarCapa(malla, piezas, huesos, capa) {
+  const y = (name) => huesos.get(name).p.y
+  const done = new Set()
+  const near = V()
+  // Un pie que en reposo quedo atras no es capa: va pegado a los huesos de su pierna.
+  const canillas = LADOS.flatMap((side) => {
+    const [a, b, c] = ['Leg', 'Foot', 'ToeBase'].map((part) => huesos.get(side + part).p)
+    return [new THREE.Line3(a, b), new THREE.Line3(b, c)]
+  })
+  const pierna = (i) =>
+    parte(malla.pesos[i], (name) => PIERNA.test(name)) > 0.6 &&
+    canillas.some(
+      (l) => l.closestPointToPoint(malla.p[i], true, near).distanceTo(malla.p[i]) < 0.075
+    )
+  const list = capa.piezas
+    ? elegir(piezas, capa.piezas).flatMap((one) => one.list)
+    : piezas.filter((one) => !dura(one)).flatMap((one) => one.list)
+  for (const i of list) {
+    const p = malla.p[i]
+    // La capucha sigue siendo de la cabeza.
+    if (p.y > y('neck') || (capa.z !== undefined && (p.z > capa.z || pierna(i)))) continue
+    const top = paso(p.y, y('Hips'), y('Spine'))
+    malla.pesos[i] = new Map(
+      [
+        ['Hips', 1 - top],
+        ['Spine', top]
+      ].filter(([, w]) => w > 0)
+    )
+    done.add(i)
+  }
+  if (!done.size) throw new Error('la capa no tiene ningun punto')
+  return done
 }
 
 /**
