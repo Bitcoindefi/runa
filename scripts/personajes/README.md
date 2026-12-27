@@ -47,5 +47,6 @@ volver a hornear.
 | `color.mjs`   | Cambia colores de la textura: la barba o la ropa, como en su retrato     |
 | `malla.mjs`   | La malla: piezas sueltas, manos que se cierran, pesos mal puestos        |
 | `pase.mjs`    | Los clips del héroe a otro cuerpo: el paso, la suela en el piso, el arma |
+| `forja.mjs`   | Hace una espada para el que pelea con espada y no trae ninguna           |
 | `gestos.mjs`  | De qué animación sale cada gesto al hablar                               |
 | `glb.mjs`     | Leer y escribir el GLB                                                   |

@@ -19,6 +19,7 @@ import { ELENCO } from './elenco.mjs'
 import { pintar } from './color.mjs'
 import { abrirGltf, CUERPO, escribir, leer, RAIZ } from './glb.mjs'
 import * as mallas from './malla.mjs'
+import { AGARRE, forjar } from './forja.mjs'
 import { DEL_HEROE, GESTOS } from './gestos.mjs'
 import { gesto, leerFuente, leerHeroe, pasar, preparar } from './pase.mjs'
 
@@ -79,10 +80,24 @@ async function hornear({ io, sharp }, { heroe, fuente }, nombre, fila) {
   if (listar) return mostrar(piezas)
   if (fila.tinte) await pintar({ doc, malla, sharp }, fila.tinte)
 
-  const arma = fila.arma
+  if (fila.vara) {
+    mallas.sacarVara(malla, fila.vara)
+    piezas = mallas.separar(malla)
+  }
+  let arma = fila.arma
+  if (arma && arma.espada) {
+    const caja = await forjar({ doc, malla, sharp }, arma.espada)
+    arma = { ...arma, agarre: AGARRE, suelta: [{ dentro: caja }] }
+    piezas = mallas.separar(malla)
+  }
   for (const side of ['Left', 'Right']) {
     const agarra = arma && arma.mano === side
-    mallas.cerrarMano(malla, huesos, side, !agarra ? 'suelta' : arma.suelta && 'cerrada')
+    mallas.cerrarMano(
+      malla,
+      huesos,
+      side,
+      !agarra ? 'suelta' : arma.suelta && !arma.puno && 'cerrada'
+    )
   }
   // Los dedos ya se movieron, pero ninguna de estas piezas es una mano.
   if (fila.fuera) mallas.sacar(malla, mallas.elegir(piezas, fila.fuera))
@@ -107,8 +122,11 @@ async function hornear({ io, sharp }, { heroe, fuente }, nombre, fila) {
   piezas = mallas.separar(malla)
   mallas.fijarCabeza(malla, huesos)
   mallas.soltarBrazos(malla, piezas, huesos, fila.gordo)
-  const pies = fila.pies ? mallas.asentarPies(malla, huesos) : undefined
-  mallas.igualarCapas(malla, piezas, huesos, fila.tunica, pies)
+  const listos = new Set([
+    ...(fila.pies ? mallas.asentarPies(malla, huesos) : []),
+    ...(fila.capa ? mallas.colgarCapa(malla, piezas, huesos, fila.capa) : [])
+  ])
+  mallas.igualarCapas(malla, piezas, huesos, fila.tunica, listos)
   mallas.endurecer(malla, piezas, 0.12)
 
   const cuerpo = preparar(heroe, modelo, { arma: medida, tunica: fila.tunica })

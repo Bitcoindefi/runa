@@ -879,6 +879,7 @@ export const MODELS = {
   'nox-merchant': { file: 'pj-nym.glb' },
   'nox-sentinel': { file: 'pj-veyra.glb' },
   'nox-mycologist': { file: 'pj-sael.glb' },
+  'nox-armorer': { file: 'pj-zynrae.glb' },
   aldren: { file: 'pj-aldren.glb' },
   cedric: { file: 'pj-cedric.glb' },
   roan: { file: 'pj-roan.glb' },
@@ -887,8 +888,14 @@ export const MODELS = {
   sira: { file: 'pj-sira.glb' },
   alma: { file: 'pj-alma.glb' },
   olmo: { file: 'pj-olmo.glb' },
+  iris: { file: 'pj-iris.glb' },
+  lina: { file: 'pj-lina.glb' },
+  ines: { file: 'pj-ines.glb' },
+  tadeo: { file: 'pj-tadeo.glb' },
   vaelis: { file: 'pj-vaelis.glb' },
   yara: { file: 'pj-yara.glb' },
+  bastian: { file: 'pj-bastian.glb' },
+  dara: { file: 'pj-dara.glb' },
   // Un enano: mas bajo que lo que dice lookOf.
   odo: { file: 'pj-odo.glb', height: 1.62 }
 }

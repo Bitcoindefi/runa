@@ -75,25 +75,32 @@ exported in Tripo Studio, separately from the batch above: they are not in
 yet. Each file in `assets/tripo` is prepared from one Studio export (its bones
 renamed to the hero's, the weapon bound to the hand, the game's clips baked in).
 
-| File            | Who                       | Studio export |
-| --------------- | ------------------------- | ------------- |
-| `pj-ilyra.glb`  | Ilyra, moon priestess     | `runa-p025`   |
-| `pj-theryn.glb` | Theryn, smith             | `runa-p021`   |
-| `pj-mirael.glb` | Mirael, alchemist         | `runa-p011`   |
-| `pj-nym.glb`    | Nym, merchant             | `runa-p023`   |
-| `pj-vaelis.glb` | Vaelis, adventurer        | `runa-p022`   |
-| `pj-yara.glb`   | Yara, adventurer (archer) | `runa-p026`   |
-| `pj-veyra.glb`  | Veyra, sentinel of NOX    | `runa-p060`   |
-| `pj-sael.glb`   | Sael, mycologist of NOX   | `runa-p084`   |
-| `pj-aldren.glb` | Aldren, the king          | `runa-p020`   |
-| `pj-cedric.glb` | Cedric, knight            | `runa-p018`   |
-| `pj-roan.glb`   | Roan, guard               | `runa-p017`   |
-| `pj-brom.glb`   | Brom, weaponsmith         | `runa-p043`   |
-| `pj-bruno.glb`  | Bruno, innkeeper          | `runa-p013`   |
-| `pj-sira.glb`   | Sira, apprentice smith    | `runa-p015`   |
-| `pj-alma.glb`   | Alma, priestess           | `runa-p046`   |
-| `pj-olmo.glb`   | Olmo, scribe              | `runa-p014`   |
-| `pj-odo.glb`    | Odo, adventurer           | `runa-p076`   |
+| File             | Who                       | Studio export |
+| ---------------- | ------------------------- | ------------- |
+| `pj-ilyra.glb`   | Ilyra, moon priestess     | `runa-p025`   |
+| `pj-theryn.glb`  | Theryn, smith             | `runa-p021`   |
+| `pj-mirael.glb`  | Mirael, alchemist         | `runa-p011`   |
+| `pj-nym.glb`     | Nym, merchant             | `runa-p023`   |
+| `pj-vaelis.glb`  | Vaelis, adventurer        | `runa-p022`   |
+| `pj-yara.glb`    | Yara, adventurer (archer) | `runa-p026`   |
+| `pj-veyra.glb`   | Veyra, sentinel of NOX    | `runa-p060`   |
+| `pj-sael.glb`    | Sael, mycologist of NOX   | `runa-p084`   |
+| `pj-aldren.glb`  | Aldren, the king          | `runa-p020`   |
+| `pj-cedric.glb`  | Cedric, knight            | `runa-p018`   |
+| `pj-roan.glb`    | Roan, guard               | `runa-p017`   |
+| `pj-brom.glb`    | Brom, weaponsmith         | `runa-p043`   |
+| `pj-bruno.glb`   | Bruno, innkeeper          | `runa-p013`   |
+| `pj-sira.glb`    | Sira, apprentice smith    | `runa-p015`   |
+| `pj-alma.glb`    | Alma, priestess           | `runa-p046`   |
+| `pj-olmo.glb`    | Olmo, scribe              | `runa-p014`   |
+| `pj-odo.glb`     | Odo, adventurer           | `runa-p076`   |
+| `pj-iris.glb`    | Iris, alchemist of RUNA   | `runa-p048`   |
+| `pj-lina.glb`    | Lina, neighbor            | `runa-p047`   |
+| `pj-ines.glb`    | Ines, herbalist           | `runa-p045`   |
+| `pj-tadeo.glb`   | Tadeo, lamplighter        | `runa-p005`   |
+| `pj-bastian.glb` | Bastian, adventurer       | `runa-p008`   |
+| `pj-zynrae.glb`  | Zynrae, armorer of NOX    | `runa-p006`   |
+| `pj-dara.glb`    | Dara, adventurer          | `runa-p059`   |
 
 ## What we use
 

@@ -46,9 +46,10 @@ function zonaDe({ p, uv, tri }, caja, width, height) {
 
 /**
  * Pinta la textura del documento. Cada tinte es { tono: [desde, hasta], satura, brillo, a,
- * dentro }: los pixeles de ese tono, con al menos esa saturacion y ese brillo, pasan al
- * color `a` ('#rrggbb'), que es el de su brillo medio. Con `dentro`, solo los de esa caja
- * del cuerpo. Avisa si un tinte no encuentra que pintar.
+ * dentro }: los pixeles de ese tono, con al menos esa saturacion y ese brillo (o entre dos,
+ * si es una lista), pasan al color `a` ('#rrggbb'), que es el de su brillo medio. Con
+ * `dentro`, solo los de esa caja del cuerpo. Van en orden: uno ve lo que pinto el anterior.
+ * Avisa si un tinte no encuentra que pintar.
  */
 export async function pintar({ doc, malla, sharp }, tintes) {
   const [texture] = doc.getRoot().listTextures()
@@ -59,6 +60,8 @@ export async function pintar({ doc, malla, sharp }, tintes) {
   const { width, height } = info
   for (const { tono, satura = 0.3, brillo = 0, a, dentro } of tintes) {
     const zone = dentro && zonaDe(malla, dentro, width, height)
+    const [dark, clear = 1] = [brillo].flat()
+    const [pale, vivid = 1] = [satura].flat()
     const found = []
     let light = 0
     for (let i = 0; i < width * height; i++) {
@@ -66,7 +69,7 @@ export async function pintar({ doc, malla, sharp }, tintes) {
       const [h, s, v] = tonoDe(data[i * 3], data[i * 3 + 1], data[i * 3 + 2])
       const inside =
         tono[0] <= tono[1] ? h >= tono[0] && h <= tono[1] : h >= tono[0] || h <= tono[1]
-      if (!inside || s < satura || v < brillo) continue
+      if (!inside || s < pale || s > vivid || v < dark || v > clear) continue
       found.push([i, v])
       light += v
     }

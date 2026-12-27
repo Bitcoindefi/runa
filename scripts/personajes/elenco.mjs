@@ -12,9 +12,15 @@
 //  - arma: { mano, suelta }. La que ya viene en el puno necesita solo la mano. Las piezas
 //    de `suelta` se llevan a esa mano: `agarre` es a que altura se toma (0 a 1), `escala`
 //    su tamano y `arco` las pone como un arco.
+//    `puno: true` si la mano ya vino cerrada.
+//    Con `espada: { acero, bronce, cuero }` se le hace una (forja.mjs), de esos colores.
 //  - fijas: { hueso: [caja] }, piezas duras que van enteras con un hueso.
 //  - escudo: { lado: [caja] }, un escudo que va colgado de ese antebrazo.
+//  - capa: { piezas: [caja] } o { z }, una capa larga que cuelga de la espalda y no de los
+//    brazos; con `z`, todo lo que queda atras de esa profundidad.
 //  - fuera: [caja], piezas que no van.
+//  - vara: { dentro: caja, largo }, un palo soldado al cuerpo que no va: los triangulos de esa
+//    caja con un lado de mas de `largo`.
 //  - pies: true si la suela vino atada a medias con la pantorrilla (el paso sale en 0).
 //  - gordo: true si los brazos son cortos y anchos: la manga entera va con el brazo.
 //  - tinte: colores de la textura que se cambian (color.mjs), para que coincida con su
@@ -306,5 +312,286 @@ export const ELENCO = {
     oficio: 'hammer',
     pies: true,
     arma: { mano: 'Right' }
+  },
+  iris: {
+    original: 'runa-p048',
+    tripo: 'a78d912d-e691-4a0e-8bf7-fbbe80e5157a',
+    tunica: 'ancha',
+    capa: {
+      piezas: [
+        [
+          [-0.26, 0.06, -0.48],
+          [0.25, 0.8, 0.1]
+        ]
+      ]
+    },
+    // El baculo: vende pociones y no lleva nada.
+    fuera: [
+      {
+        dentro: [
+          [-0.48, -0.03, 0.145],
+          [-0.24, 1.07, 0.2]
+        ]
+      }
+    ],
+    // La capa y la tunica, verdes como en su retrato.
+    tinte: [
+      { tono: [200, 219], satura: 0.45, a: '#3f7a4a' },
+      { tono: [219, 245], satura: 0.4, a: '#1f4a2f' }
+    ]
+  },
+  lina: {
+    original: 'runa-p047',
+    tripo: '28dd82ca-32e0-417d-940b-badfa3ad2ce8',
+    tunica: 'ancha',
+    capa: { z: -0.02 },
+    arma: { mano: 'Right' },
+    // Los adornos del baculo: sin ellos es el baston de su rodilla.
+    fuera: [
+      {
+        dentro: [
+          [-0.51, 0.77, 0.15],
+          [-0.32, 1.03, 0.25]
+        ]
+      }
+    ],
+    tinte: [{ tono: [215, 250], satura: 0.35, a: '#4d7a48' }]
+  },
+  ines: {
+    original: 'runa-p045',
+    tripo: 'be760933-11b0-4025-8a95-323c7cf9c0ed',
+    tunica: 'angosta',
+    capa: {
+      piezas: [
+        [
+          [-0.33, 0.11, -0.13],
+          [0.28, 1, 0.09]
+        ]
+      ]
+    },
+    fuera: [
+      {
+        dentro: [
+          [0.33, -0.01, 0.045],
+          [0.52, 1.07, 0.17]
+        ]
+      }
+    ],
+    tinte: [
+      { tono: [215, 250], satura: 0.4, a: '#8a76b4' },
+      // La piel: la cara y las manos.
+      { tono: [8, 32], satura: 0.28, brillo: [0.55, 1], a: '#7d4f35' }
+    ]
+  },
+  tadeo: {
+    original: 'runa-p005',
+    tripo: '3a79469c-03b6-4960-a39f-88a331724126',
+    // La lanza dorada, que es la vara con la que enciende los faroles.
+    arma: {
+      mano: 'Right',
+      agarre: 0.62,
+      suelta: [
+        [
+          [-0.22, 0.23, 0.17],
+          [-0.1, 0.87, 0.2]
+        ],
+        [
+          [-0.25, 0.86, 0.16],
+          [-0.19, 1.07, 0.2]
+        ],
+        [
+          [-0.13, 0.18, 0.17],
+          [-0.09, 0.24, 0.2]
+        ]
+      ]
+    },
+    capa: {
+      piezas: [
+        [
+          [-0.25, 0.14, -0.36],
+          [0.36, 0.84, 0.06]
+        ]
+      ]
+    },
+    // Los dos cuervos y una tercera mano, la que sostenia la lanza.
+    fuera: [
+      [
+        [-0.28, 0.82, -0.13],
+        [-0.1, 0.98, 0.07]
+      ],
+      [
+        [0.09, 0.82, -0.14],
+        [0.25, 1, 0.06]
+      ],
+      [
+        [0.15, 0.85, -0.13],
+        [0.27, 0.96, 0.1]
+      ],
+      [
+        [-0.28, 0.87, -0.12],
+        [-0.15, 0.95, 0.1]
+      ],
+      [
+        [-0.25, 0.64, -0.01],
+        [-0.14, 0.71, 0.23]
+      ]
+    ],
+    tinte: [{ tono: [222, 252], satura: 0.4, a: '#4d475c' }]
+  },
+  bastian: {
+    original: 'runa-p008',
+    tripo: 'ed51c66f-e08d-4451-8559-e102a85f3f06',
+    oficio: 'sword',
+    arma: { mano: 'Right', espada: { acero: '#b4bec8', bronce: '#8a6a3c', cuero: '#4a2c1c' } },
+    escudo: {
+      Left: [
+        {
+          dentro: [
+            [-0.04, 0.24, 0.085],
+            [0.37, 0.69, 0.35]
+          ]
+        }
+      ]
+    },
+    // La lanza de la espalda.
+    vara: {
+      dentro: [
+        [-0.35, 0.25, -0.2],
+        [0.25, 1.1, -0.06]
+      ]
+    },
+    fuera: [
+      {
+        dentro: [
+          [-0.32, 0.87, -0.14],
+          [-0.18, 1.08, -0.08]
+        ]
+      }
+    ],
+    // La barba, castana.
+    tinte: [
+      {
+        tono: [6, 30],
+        satura: 0.68,
+        brillo: 0.4,
+        dentro: [
+          [-0.14, 0.66, -0.02],
+          [0.13, 0.9, 0.15]
+        ],
+        a: '#6e4629'
+      }
+    ]
+  },
+  zynrae: {
+    original: 'runa-p006',
+    tripo: '2eb799eb-2483-4209-bd08-71a2c7d05042',
+    cresta: 0.045,
+    pies: true,
+    arma: { mano: 'Right' },
+    escudo: {
+      Left: [
+        {
+          dentro: [
+            [0.12, 0.46, -0.07],
+            [0.31, 0.78, 0.2]
+          ]
+        }
+      ]
+    },
+    capa: { z: -0.085 },
+    // Las alas y la aureola.
+    fuera: [
+      {
+        dentro: [
+          [-0.57, 0.3, -0.6],
+          [0.55, 1.08, -0.06]
+        ]
+      },
+      {
+        dentro: [
+          [-0.09, 0.97, -0.08],
+          [0.09, 1.06, 0.04]
+        ]
+      }
+    ],
+    // Como en su retrato: la piel de elfa oscura, el pelo y los bordes de plata y la
+    // armadura violeta.
+    tinte: [
+      { tono: [0, 360], satura: [0, 0.16], brillo: [0.62, 1], a: '#7347ab' },
+      {
+        tono: [4, 32],
+        satura: 0.25,
+        brillo: 0.3,
+        dentro: [
+          [-0.09, 0.8, -0.03],
+          [0.09, 0.96, 0.14]
+        ],
+        a: '#7c84a2'
+      },
+      { tono: [215, 245], satura: 0.5, a: '#c8c8d6' },
+      { tono: [33, 58], satura: 0.35, brillo: 0.3, a: '#c4c8d4' }
+    ]
+  },
+  dara: {
+    original: 'runa-p059',
+    tripo: '2c0e5847-6911-40ea-84e7-4e315a09ad57',
+    oficio: 'spear',
+    // La lanza vino corta y tomada de la cola.
+    arma: {
+      mano: 'Right',
+      puno: true,
+      agarre: 0.5,
+      escala: 1.45,
+      suelta: [
+        [
+          [-0.29, 0.55, 0.23],
+          [-0.23, 0.93, 0.5]
+        ],
+        [
+          [-0.3, 0.93, 0.48],
+          [-0.24, 1.1, 0.59]
+        ]
+      ]
+    },
+    escudo: {
+      Left: [
+        {
+          dentro: [
+            [0.105, 0.37, -0.105],
+            [0.26, 0.66, 0.17]
+          ]
+        }
+      ]
+    },
+    // Las alas.
+    fuera: [
+      [
+        [-0.65, 0, -0.25],
+        [-0.06, 1.03, -0.06]
+      ],
+      [
+        [0.04, 0.63, -0.25],
+        [0.63, 1.04, -0.06]
+      ],
+      {
+        dentro: [
+          [-0.66, 0.6, -0.26],
+          [0.64, 0.88, -0.07]
+        ]
+      }
+    ],
+    // El peto y la falda, verdes como su ropa de siempre.
+    tinte: [
+      {
+        tono: [0, 360],
+        satura: [0, 0.3],
+        brillo: [0.4, 1],
+        dentro: [
+          [-0.15, 0.28, -0.1],
+          [0.15, 0.76, 0.12]
+        ],
+        a: '#5d8a4c'
+      }
+    ]
   }
 }
