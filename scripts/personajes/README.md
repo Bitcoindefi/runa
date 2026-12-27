@@ -38,6 +38,7 @@ volver a hornear.
 | ------------- | ------------------------------------------------------------------------ |
 | `elenco.mjs`  | Quién sale de qué modelo y qué hay que arreglarle                        |
 | `hornear.mjs` | El comando: lee, arregla, pasa los clips y escribe                       |
+| `color.mjs`   | Cambia colores de la textura: la barba o la ropa, como en su retrato     |
 | `malla.mjs`   | La malla: piezas sueltas, manos que se cierran, pesos mal puestos        |
 | `pase.mjs`    | Los clips del héroe a otro cuerpo: el paso, la suela en el piso, el arma |
 | `glb.mjs`     | Leer y escribir el GLB                                                   |

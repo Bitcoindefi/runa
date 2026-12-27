@@ -53,10 +53,18 @@ export function separar({ p, tri, pesos }) {
 
 /**
  * Las piezas de la tabla, cada una por su caja tal como la muestra --piezas. No alcanza
- * con que entre en la caja: adentro de la de un baculo hay hebillas y aros.
+ * con que entre en la caja: adentro de la de un baculo hay hebillas y aros. Para algo de
+ * muchas partes (las alas, un escudo) va { dentro: caja }: todo lo que entra entero.
  */
 export function elegir(piezas, cajas) {
-  return cajas.map(([min, max]) => {
+  return cajas.flatMap((one) => {
+    if (one.dentro) {
+      const zone = new THREE.Box3(...one.dentro.map((at) => V(...at)))
+      const all = piezas.filter(({ caja }) => zone.containsBox(caja))
+      if (!all.length) throw new Error('ninguna pieza entra en ' + JSON.stringify(one.dentro))
+      return all
+    }
+    const [min, max] = one
     const found = piezas.find(
       ({ caja }) => caja.min.distanceTo(V(...min)) < 0.012 && caja.max.distanceTo(V(...max)) < 0.012
     )
@@ -307,7 +315,7 @@ export function fijarCabeza(malla, huesos) {
 }
 
 /** El pelo y la falda atados a los brazos se estiran al bajarlos: pasan al tronco. */
-export function soltarBrazos(malla, piezas, huesos) {
+export function soltarBrazos(malla, piezas, huesos, gordo = false) {
   const at = (name) => huesos.get(name).p
   const line = new THREE.Line3()
   const near = V()
@@ -327,7 +335,8 @@ export function soltarBrazos(malla, piezas, huesos) {
     )
     // Pasando el hombro, una manga ancha cuelga del brazo; mas adentro, solo la axila.
     // Una capa cuelga detras: esa es de la espalda.
-    const beyond = Math.abs(p.x) > Math.abs(a.x) && Math.abs(p.z - a.z) < reach * 0.4
+    const wide = reach * (gordo ? 0.75 : 0.4)
+    const beyond = Math.abs(p.x) > Math.abs(a.x) && Math.abs(p.z - a.z) < wide
     // Una manga acampanada llega mas abajo de la cadera: ahi afuera no hay falda.
     const out = Math.abs(p.x) - Math.abs(a.x) - a.distanceTo(b) * 0.3
     const hem = at('Hips').y - (at('Hips').y - at('LeftLeg').y) * 0.4
@@ -353,6 +362,92 @@ export function soltarBrazos(malla, piezas, huesos) {
   }
 }
 
+/**
+ * Ata los pies enteros a sus huesos: en algunos modelos la suela viene a medias con la
+ * pantorrilla. Devuelve los puntos que ya quedaron, que igualarCapas no vuelve a tocar.
+ */
+export function asentarPies(malla, huesos) {
+  const done = new Set()
+  for (const side of LADOS) {
+    const [foot, toe] = [side + 'Foot', side + 'ToeBase']
+    const [a, b] = [foot, toe].map((name) => huesos.get(name).p)
+    const rumbo = V().subVectors(b, a).setY(0)
+    const largo = rumbo.length()
+    rumbo.normalize()
+    malla.p.forEach((p, i) => {
+      const pesos = malla.pesos[i]
+      const mine = parte(pesos, (name) => name === foot || name === toe)
+      if (p.y > a.y || mine < 0.25) return
+      const tip = paso(V().subVectors(p, a).dot(rumbo), largo * 0.8, largo * 1.2)
+      malla.pesos[i] = new Map(
+        [
+          [foot, 1 - tip],
+          [toe, tip]
+        ].filter(([, w]) => w > 0)
+      )
+      done.add(i)
+    })
+  }
+  return done
+}
+
+/**
+ * Cuelga un escudo del antebrazo: la cara hacia afuera y lo largo a lo largo del brazo,
+ * con la punta para el lado de la mano. En la pose T, afuera es arriba.
+ */
+export function colgarEscudo(malla, piezas, huesos, side) {
+  const list = piezas.flatMap((one) => one.list)
+  const [elbow, hand] = ['ForeArm', 'Hand'].map((part) => huesos.get(side + part).p)
+  const medio = list.reduce((sum, i) => sum.add(malla.p[i]), V()).divideScalar(list.length)
+  // La cara: la direccion en que menos se extiende. Lo largo: en la que mas.
+  const spread = (axis) => {
+    const all = list.map((i) => V().subVectors(malla.p[i], medio).dot(axis))
+    return Math.max(...all) - Math.min(...all)
+  }
+  let [cara, thin] = [null, Infinity]
+  for (let u = 0; u < 180; u += 3) {
+    for (let v = -87; v < 90; v += 3) {
+      const axis = V().setFromSphericalCoords(1, ((90 - v) * Math.PI) / 180, (u * Math.PI) / 180)
+      const size = spread(axis)
+      if (size < thin) [cara, thin] = [axis, size]
+    }
+  }
+  // Hacia afuera del cuerpo.
+  if (cara.dot(V().subVectors(medio, huesos.get('Spine01').p).setY(0)) < 0) cara.negate()
+  const base = V()
+    .crossVectors(cara, Math.abs(cara.y) < 0.9 ? V(0, 1, 0) : V(1, 0, 0))
+    .normalize()
+  let [largo, long] = [null, 0]
+  for (let u = 0; u < 180; u += 3) {
+    const axis = base.clone().applyAxisAngle(cara, (u * Math.PI) / 180)
+    const size = spread(axis)
+    if (size > long) [largo, long] = [axis, size]
+  }
+  // La punta es el lado mas angosto.
+  const cruz = V().crossVectors(cara, largo)
+  const ancho = (sign) =>
+    Math.max(
+      ...list.map((i) => {
+        const d = V().subVectors(malla.p[i], medio)
+        return d.dot(largo) * sign > long * 0.3 ? Math.abs(d.dot(cruz)) : 0
+      })
+    )
+  if (ancho(1) > ancho(-1)) largo.negate()
+  const brazo = V().subVectors(hand, elbow).normalize()
+  const arriba = V(0, 1, 0).addScaledVector(brazo, -brazo.y).normalize()
+  const marco = (x, y) => new THREE.Matrix4().makeBasis(x, y, V().crossVectors(x, y))
+  const turn = marco(brazo, arriba).multiply(marco(largo, cara).transpose())
+  // Apoyado en el brazo, con el medio cerca de la muneca.
+  const sitio = V()
+    .lerpVectors(elbow, hand, 0.75)
+    .addScaledVector(arriba, thin * 0.5 + 0.035)
+  for (const i of list) {
+    malla.p[i].sub(medio).applyMatrix4(turn).add(sitio)
+    malla.n[i].transformDirection(turn)
+    malla.pesos[i] = new Map([[side + 'ForeArm', 1]])
+  }
+}
+
 // Cuanto sigue una falda ancha al muslo y a la canilla, de 0 a 1: el resto cuelga de la
 // cadera. Igual en todas sus capas, o la de adentro sale por la de afuera.
 const SIGUE = { muslo: 0.55, canilla: 0.5 }
@@ -361,7 +456,7 @@ const SIGUE = { muslo: 0.55, canilla: 0.5 }
  * Los mismos pesos para lo que esta en el mismo lugar del brazo o de la falda: la manga
  * y el brazo de adentro, o las dos capas de una tunica, vienen distintos y se atraviesan.
  */
-export function igualarCapas(malla, piezas, huesos, tunica) {
+export function igualarCapas(malla, piezas, huesos, tunica, listos = new Set()) {
   const at = (name) => huesos.get(name).p
   const [hips, knee, foot] = [at('Hips').y, at('LeftLeg').y, at('LeftFoot').y]
   const wide = Math.abs(at('LeftUpLeg').x - at('RightUpLeg').x) * 0.9
@@ -381,6 +476,7 @@ export function igualarCapas(malla, piezas, huesos, tunica) {
     const { list, pesos } = one
     const boot = parte(pesos, (name) => PIERNA.test(name)) > 0.8
     for (const i of list) {
+      if (listos.has(i)) continue
       const p = malla.p[i]
       for (const side of LADOS) {
         const mine = (name) => name.startsWith(side) && BRAZO.test(name)
