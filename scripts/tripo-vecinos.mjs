@@ -5,6 +5,8 @@
 //    propia cara, pelo, ropa y medida (lookOf): en NOX elfos de luna y elfos
 //    oscuros en violeta y plata; el rey en oro, mas alto y con corona. Llevan un
 //    arma o un baculo cuando tiene sentido.
+//  - Algunos tienen ademas un modelo propio (modelOf): si el sitio lo tiene va ese,
+//    y si no, el de lookOf.
 //  - El juego (lib/) deja a cada NPC en su celda: ahi se le habla. El paseo es
 //    solo de la pagina y nunca se aleja mas de su radio (roam, como mucho
 //    RADIUS): ida y vuelta entre su celda y 2 o 3 puntos caminables cercanos,
@@ -863,6 +865,29 @@ export function lookOf(mapId, npc) {
   return look
 }
 
+// --- Los que tienen modelo propio ---------------------------------------------------
+
+/**
+ * Quien tiene un cuerpo hecho para el, por su id: el GLB de assets/tripo, preparado a
+ * partir de un personaje de Tripo Studio (docs/vecinos.md). Sumar a alguien es sumar
+ * su fila. `height`, en metros, va solo si no mide lo que dice lookOf.
+ */
+export const MODELS = {
+  'nox-priestess': { file: 'pj-ilyra.glb' },
+  'nox-smith': { file: 'pj-theryn.glb' },
+  'nox-alchemist': { file: 'pj-mirael.glb' },
+  'nox-merchant': { file: 'pj-nym.glb' },
+  vaelis: { file: 'pj-vaelis.glb' },
+  yara: { file: 'pj-yara.glb' }
+}
+// Como se llaman esos GLB: la vitrina no los pone en un pedestal.
+export const PERSON = /^pj-[\w-]+\.glb$/
+
+/** El modelo propio de un NPC ({ file, height }), o null. No mira si el sitio lo tiene. */
+export function modelOf(npc) {
+  return Object.hasOwn(MODELS, npc.id) ? MODELS[npc.id] : null
+}
+
 // --- Por donde camina --------------------------------------------------------------
 
 // Se puede ir en linea recta del centro de la celda `home` a (dx, dy) celdas de
@@ -1058,20 +1083,30 @@ export function greet(w) {
   return w
 }
 
+// Lo que avanzan Walk y Run del heroe por cada metro de alto, en m/s.
+const HERO_PACE = { walk: WALK_PACE / WALK_HEIGHT, run: RUN_PACE / WALK_HEIGHT }
+
+/**
+ * Lo mismo para un modelo propio, que lo trae en su GLB (scene.userData.runa: `paso` y
+ * `carrera`): tiene otras piernas. Lo que no diga va como en el heroe.
+ */
+export function paceOf(runa) {
+  const { paso, carrera } = runa || {}
+  return { walk: paso > 0 ? paso : HERO_PACE.walk, run: carrera > 0 ? carrera : HERO_PACE.run }
+}
+
 /**
  * La velocidad del clip Walk para un NPC de `height` metros que camina a
- * `speed` m/s sin que el pie patine (como mucho WALK_MOST).
+ * `speed` m/s sin que el pie patine (como mucho WALK_MOST). `pace` es el de paceOf.
  */
-export function walkScale(speed, height) {
-  const pace = (WALK_PACE * height) / WALK_HEIGHT
-  return Math.min(WALK_MOST, Math.max(0.5, speed / pace))
+export function walkScale(speed, height, pace = HERO_PACE) {
+  return Math.min(WALK_MOST, Math.max(0.5, speed / (pace.walk * height)))
 }
 
 /** Con que clip se mueve a `speed` m/s y a que velocidad: { clip, scale }. */
-export function strideOf(speed, height) {
-  if (speed < RUN_FROM) return { clip: 'Walk', scale: walkScale(speed, height) }
-  const pace = (RUN_PACE * height) / WALK_HEIGHT
-  return { clip: 'Run', scale: Math.min(RUN_MOST, Math.max(0.6, speed / pace)) }
+export function strideOf(speed, height, pace = HERO_PACE) {
+  if (speed < RUN_FROM) return { clip: 'Walk', scale: walkScale(speed, height, pace) }
+  return { clip: 'Run', scale: Math.min(RUN_MOST, Math.max(0.6, speed / (pace.run * height))) }
 }
 
 /** Lo que dura un golpe de un aventurero, en segundos, y cuando da en el blanco. */
@@ -1137,6 +1172,32 @@ export function gesture(left) {
   return {
     nod: Math.max(0, Math.sin(t * Math.PI * 2.5)) * 0.32 * fade,
     sway: Math.sin(t * Math.PI * 1.25) * 0.08 * fade
+  }
+}
+
+/**
+ * Los giros que la pagina suma a un hueso encima del clip (asentir, agacharse). three.js
+ * no vuelve a escribir un hueso si el clip le da lo mismo que en el cuadro anterior: sin
+ * devolverlo, el giro se sumaria sobre si mismo. hold(bone) va antes de girarlo y guarda
+ * como lo dejo el clip; release() lo devuelve, al empezar el cuadro siguiente.
+ */
+export class Gestures {
+  constructor() {
+    this.kept = new Map()
+    this.turned = new Set()
+  }
+
+  hold(bone) {
+    if (this.turned.has(bone)) return
+    this.turned.add(bone)
+    const kept = this.kept.get(bone)
+    if (kept) kept.copy(bone.quaternion)
+    else this.kept.set(bone, bone.quaternion.clone())
+  }
+
+  release() {
+    for (const bone of this.turned) bone.quaternion.copy(this.kept.get(bone))
+    this.turned.clear()
   }
 }
 

@@ -1,0 +1,43 @@
+# El horno de personajes
+
+Toma un personaje exportado de Tripo Studio y escribe `assets/tripo/pj-<nombre>.glb`, listo
+para el juego: los huesos con los nombres del héroe, el arma atada a la mano y los clips del
+juego ya pasados a su cuerpo. Qué tiene que traer ese archivo y quién lo usa está en
+[docs/vecinos.md](../../docs/vecinos.md#los-que-tienen-modelo-propio).
+
+```sh
+node scripts/personajes/hornear.mjs                 # todos los de elenco.mjs
+node scripts/personajes/hornear.mjs yara nym        # solo esos
+node scripts/personajes/hornear.mjs --piezas yara   # lista sus piezas y no escribe nada
+```
+
+- `--originales <carpeta>`: donde están los exportados. También vale la variable
+  `RUNA_PERSONAJES`; por defecto, `../modelos-tripo/originales`.
+- `--salida <carpeta>`: por defecto, `assets/tripo`.
+
+Ni los originales ni los archivos horneados están en git. Los clips salen de
+`assets/tripo/heroe-anim.glb` y `assets/animaciones/heroe-pelea.glb`: si cambian, hay que
+volver a hornear.
+
+## Sumar a alguien
+
+1. **Exportarlo de Tripo Studio** en GLB, textura de 1k y con "Exportar esqueleto" prendido.
+   Esa opción aparece recién cuando el modelo se ve en pantalla: si se exporta antes, el
+   archivo viene sin huesos y el horno lo rechaza.
+2. **Guardarlo** en la carpeta de los originales y sumar su fila en `elenco.mjs`, que explica
+   cada campo.
+3. **Mirar las piezas** con `--piezas`. En muchos modelos el arma o la vaina vienen sueltas y
+   atadas a un muslo: van en `arma.suelta` (a la mano) o en `fijas` (a un hueso).
+4. **Hornear** y mirarlo quieto, caminando, corriendo y, si pelea, en cada golpe.
+5. **Sumar su fila** en `MODELS` (`scripts/tripo-vecinos.mjs`) y en las tablas de
+   `docs/vecinos.md` y `docs/chapter-zero/TRIPO_EVIDENCE.md`.
+
+## Los archivos
+
+| Archivo       | Qué hace                                                                 |
+| ------------- | ------------------------------------------------------------------------ |
+| `elenco.mjs`  | Quién sale de qué modelo y qué hay que arreglarle                        |
+| `hornear.mjs` | El comando: lee, arregla, pasa los clips y escribe                       |
+| `malla.mjs`   | La malla: piezas sueltas, manos que se cierran, pesos mal puestos        |
+| `pase.mjs`    | Los clips del héroe a otro cuerpo: el paso, la suela en el piso, el arma |
+| `glb.mjs`     | Leer y escribir el GLB                                                   |

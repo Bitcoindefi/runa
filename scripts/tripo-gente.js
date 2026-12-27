@@ -5,18 +5,24 @@
 // heroe que se acerca y asiente al hablarle. Lo que decide como se ve y por donde
 // camina esta en vecinos.js (tripo-vecinos.mjs), sin three.js.
 //
+// El que tiene modelo propio (vecinos.js modelOf) va con su GLB tal cual: su ropa, su
+// arma en la mano y sus clips. Si el sitio no lo tiene o no carga, va como los demas.
+//
 // tripo-mundo.js arma primero el dibujo de cada NPC (assets/npcs) y esto lo
 // cambia por el modelo cuando llega. Si el modelo no llega, queda el dibujo.
 import * as THREE from 'three'
 import {
   BUDGET,
   FACE,
+  Gestures,
   SWING,
   TALK,
   createWander,
   gesture,
   greet as greetWander,
   lookOf,
+  modelOf,
+  paceOf,
   pickActive,
   seeded,
   stepWander,
@@ -28,9 +34,12 @@ import {
   yawTo
 } from './vecinos.js'
 import { CRAFTS, STYLES, landsOf } from './golpes.js'
+import { seeThrough } from './murallas.js'
 import { BODY, paint, sew } from './ropa.js'
 
 const RIG = 'heroe-anim.glb'
+// Cuantos modelos propios se bajan a la vez.
+const OWN_AT_ONCE = 3
 // Fuera del presupuesto el que camina igual se mueve, pero de a saltos: cada
 // cuantos cuadros, hasta WALKERS metros del heroe y mas lejos.
 const WALKERS = 70
@@ -183,6 +192,29 @@ function gripOf(object, slot, hold) {
   return grip
 }
 
+// --- Los modelos propios -----------------------------------------------------------
+
+// El material de un modelo propio: su textura tal cual, sin nada de metal, como la del
+// heroe, y calado si queda entre la camara y el (igual que ropa.js paint). Uno por GLB,
+// compartido, y un solo shader para todos.
+const skins = new Map()
+function skinOf(base) {
+  if (!skins.has(base.uuid)) {
+    const material = base.clone()
+    material.metalness = 0
+    material.onBeforeCompile = (shader) => seeThrough(shader, { from: '0.45', to: '0.8' })
+    material.customProgramCacheKey = () => 'runa-npc-own'
+    skins.set(base.uuid, material)
+  }
+  return skins.get(base.uuid)
+}
+
+// Los clips que la pelea le puede pedir a un aventurero de ese oficio (clash).
+function fightClips(craft) {
+  const { guard, blows } = STYLES[CRAFTS[craft]]
+  return [guard, ...blows, 'Hit', 'Fall', 'Cheer']
+}
+
 // --- Los NPC ---------------------------------------------------------------------
 
 // El grupo de un NPC. Quieto (`still`), three.js no vuelve a recorrer sus huesos
@@ -204,9 +236,10 @@ class StillGroup extends THREE.Group {
  * Los NPC de un mapa en 3D. `entries` son los de tripo-mundo.js: { npc, home
  * (Vector3 del centro de su celda), tag (el cartel del nombre), sprite, body,
  * rig }. `walkable(x, y)` dice que celdas se pisan. `extras` trae de la pagina
- * rig(file) (el GLB con esqueleto, clonado), prop(id) (el GLB de un arma o
- * escudo ya parado y medido, o null), budget ('phone' o 'desktop') y fights (los
- * clips de pelea, golpes-player.js; sin ellos los aventureros pelean con poses).
+ * rig(file) (el GLB con esqueleto, clonado), has(file) (si el sitio tiene ese GLB),
+ * prop(id) (el GLB de un arma o escudo ya parado y medido, o null), budget ('phone' o
+ * 'desktop') y fights (los clips de pelea, golpes-player.js; sin ellos los aventureros
+ * pelean con poses).
  * Devuelve { update(time, hero, folk), greet(id), fighter(id), info(), dispose() }.
  * Una entrada con `away` no se ve (el aventurero que va con el heroe). `folk` es
  * un Map de id a donde anda ese vecino en la partida (tripo-mundo.js), o null en
@@ -220,6 +253,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
   let alive = true
   let loading = entries.length
   let failed = 0
+  let ownFailed = 0
   const props = new Map()
 
   // Un arma de Tripo, medida una vez por mapa y copiada para cada NPC.
@@ -235,24 +269,42 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     return props.get(key).then((piece) => (piece ? piece.clone(true) : null))
   }
 
-  async function dress(entry, index) {
+  // Arma a uno: con su modelo propio (`model`, de modelOf) o con el cuerpo del heroe.
+  // No toca la entrada hasta el final: si falla se puede volver a intentar.
+  async function dress(entry, index, model) {
     const { npc } = entry
     const look = lookOf(mapId, npc)
     const rand = seeded(look.seed)
-    const { object, clips } = await extras.rig(RIG)
+    const file = model ? model.file : RIG
+    const { object, clips } = await extras.rig(file)
     if (!alive) return
-    // A su medida, con los pies en el suelo y centrado en la celda.
-    object.updateMatrixWorld(true)
-    const box = new THREE.Box3().setFromObject(object)
-    object.scale.multiplyScalar(look.height / box.getSize(new THREE.Vector3()).y)
-    object.scale.x *= look.slim
-    object.scale.z *= look.slim
-    object.updateMatrixWorld(true)
-    const placed = new THREE.Box3().setFromObject(object)
-    const mid = placed.getCenter(new THREE.Vector3())
-    object.position.x -= mid.x
-    object.position.z -= mid.z
-    object.position.y -= placed.min.y
+    const craft = npc.kind === 'adventurer' ? npc.craft || 'sword' : null
+    const height = (model && model.height) || look.height
+    let own = null
+    if (model) {
+      // Ya viene parado en y = 0, centrado en la cadera y de 1 m de los pies a la cabeza.
+      object.scale.multiplyScalar(height)
+      const { arma = null } = object.userData.runa || {}
+      own = { clips, rest: object.getObjectByName('Hips').quaternion.clone(), arma }
+      // Sin alguno de sus golpes, el dano saldria a destiempo (pradera.js spar).
+      const missing = craft
+        ? fightClips(craft).filter((name) => !clips.some((clip) => clip.name === name))
+        : []
+      if (missing.length) throw new Error(file + ' no trae ' + missing.join(', '))
+    } else {
+      // A su medida, con los pies en el suelo y centrado en la celda.
+      object.updateMatrixWorld(true)
+      const box = new THREE.Box3().setFromObject(object)
+      object.scale.multiplyScalar(height / box.getSize(new THREE.Vector3()).y)
+      object.scale.x *= look.slim
+      object.scale.z *= look.slim
+      object.updateMatrixWorld(true)
+      const placed = new THREE.Box3().setFromObject(object)
+      const mid = placed.getCenter(new THREE.Vector3())
+      object.position.x -= mid.x
+      object.position.z -= mid.z
+      object.position.y -= placed.min.y
+    }
     const root = new StillGroup()
     // Para encontrarlo desde la consola: scene.getObjectByName('npc:alma').
     root.name = 'npc:' + npc.id
@@ -261,24 +313,26 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     // Comparte geometria y materiales con el heroe: el mapa no los libera.
     root.userData.shared = true
     let skinned = null
+    root.updateMatrixWorld(true)
     object.traverse((child) => {
       if (!child.isMesh) return
       child.castShadow = !phone
-      if (child.isSkinnedMesh) skinned = child
+      if (own) child.material = skinOf(child.material)
+      if (!child.isSkinnedMesh) return
+      skinned = child
+      // El cuadro de la pose de reposo, agrandado para los brazos al caminar:
+      // asi el recorte deja afuera a los que no se ven.
+      child.computeBoundingSphere()
+      child.boundingSphere.radius *= 1.3
+      child.frustumCulled = true
     })
-    root.updateMatrixWorld(true)
     let clothes = null
-    let top = BODY
-    if (skinned) {
+    let tall = height
+    if (skinned && !own) {
       const body = paint(skinned, look, object)
       const sewn = sew(look, body, skinned)
       clothes = sewn.mesh
-      top = sewn.top
-      // El cuadro de la pose de reposo, agrandado para los brazos al caminar:
-      // asi el recorte deja afuera a los que no se ven.
-      skinned.computeBoundingSphere()
-      skinned.boundingSphere.radius *= 1.3
-      skinned.frustumCulled = true
+      tall = (height * sewn.top) / BODY
       if (clothes) {
         clothes.castShadow = !phone
         clothes.boundingSphere = skinned.boundingSphere
@@ -295,11 +349,11 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     // encima a un monstruo.
     const mixer = new THREE.AnimationMixer(object)
     const actions = {}
-    for (const name of npc.kind === 'adventurer' ? ['Idle', 'Walk', 'Run'] : ['Idle', 'Walk']) {
+    for (const name of craft ? ['Idle', 'Walk', 'Run'] : ['Idle', 'Walk']) {
       const clip = THREE.AnimationClip.findByName(clips, name)
       if (clip) actions[name] = mixer.clipAction(clip)
     }
-    if (!actions.Idle) throw new Error('el heroe de Tripo no trae Idle')
+    if (!actions.Idle) throw new Error(file + ' no trae Idle')
     const idleRate = 0.85 + rand() * 0.3
     actions.Idle.timeScale = idleRate
     actions.Idle.play()
@@ -320,9 +374,11 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
       stands.push(holder)
     }
     const scale = look.height / 2.1
+    // El modelo propio ya trae lo suyo.
+    const { weapon, shield, staff } = own ? {} : look
     const pieces = []
-    if (look.weapon) pieces.push(['left_hand', look.weapon, look.hold])
-    if (look.shield) pieces.push(['right_hand', 'shield', 'rest'])
+    if (weapon) pieces.push(['left_hand', weapon, look.hold])
+    if (shield) pieces.push(['right_hand', 'shield', 'rest'])
     for (const [slot, id, hold] of pieces) {
       let piece = await propOf(id, slot)
       if (!alive) return
@@ -336,7 +392,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
         stand(grip)
       } else holders[slot].add(grip)
     }
-    if (look.staff) stand(staffOf(look, palm.y))
+    if (staff) stand(staffOf(look, palm.y))
     // En el telefono el cuerpo no da sombra: lo que lleva en la mano tampoco.
     if (phone) root.traverse((child) => (child.castShadow = false))
     const spots = wanderSpots({ x: npc.x, y: npc.y }, walkable, rand, {
@@ -355,15 +411,19 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     if (entry.body) group.remove(entry.body)
     // El modelo esta parado de verdad (el dibujo se inclinaba hacia la camara):
     // el nombre va justo sobre la cabeza o el gorro, como el de los otros jugadores.
-    entry.tag.position.y = (look.height * top) / BODY + 0.32
+    entry.tag.position.y = tall + 0.32
     entry.rig = {
       index,
-      look,
+      // El modelo propio: { clips, rest (la cadera derecha), arma (la mano que la lleva) },
+      // o null si va con el cuerpo del heroe.
+      own,
+      height,
+      pace: paceOf(object.userData.runa),
       root,
       object,
-      skinned,
       clothes,
       mixer,
+      gestures: new Gestures(),
       actions,
       idleRate,
       gait: 'Idle',
@@ -372,8 +432,8 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
       stands,
       head: object.getObjectByName('Head'),
       // El brazo del arma y el soporte de la mano, para la pelea.
-      arm: object.getObjectByName('LeftArm'),
-      craft: npc.kind === 'adventurer' ? npc.craft || 'sword' : null,
+      arm: object.getObjectByName(own && own.arma === 'right' ? 'RightArm' : 'LeftArm'),
+      craft,
       // La pelea con los clips de Blender (golpes.js), cuando llegan.
       fighter: null,
       blow: null,
@@ -441,8 +501,15 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     rig.root.still = still
   }
 
-  entries.forEach((entry, index) => {
-    dress(entry, index)
+  // Trae a uno. Si su modelo propio falla, va con el cuerpo del heroe.
+  function bring(entry, index, model) {
+    return dress(entry, index, model)
+      .catch((error) => {
+        if (!model) throw error
+        ownFailed++
+        console.warn('sin su modelo propio', entry.npc.name, error)
+        return dress(entry, index, null)
+      })
       .catch((error) => {
         failed++
         console.warn('NPC sin modelo 3D', entry.npc.name, error)
@@ -450,6 +517,32 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
       .finally(() => {
         loading--
       })
+  }
+
+  // Los de modelo propio esperan al primer cuadro, que dice donde esta el heroe: cada
+  // uno baja su archivo, y van de a pocos, el mas cercano primero y el ausente al final.
+  const waiting = []
+  let busy = 0
+  function feed(hero) {
+    const far = ({ tag, away }) => {
+      if (away) return 1e6
+      return hero ? Math.hypot(tag.position.x - hero.x, tag.position.z - hero.z) : 0
+    }
+    while (waiting.length && busy < OWN_AT_ONCE) {
+      waiting.sort((a, b) => far(a.entry) - far(b.entry))
+      const { entry, index, model } = waiting.shift()
+      busy++
+      bring(entry, index, model).finally(() => busy--)
+    }
+  }
+  entries.forEach((entry, index) => {
+    const model = modelOf(entry.npc)
+    if (model && extras.has && extras.has(model.file)) {
+      waiting.push({ entry, index, model })
+      return
+    }
+    if (model) console.warn(`falta ${model.file}: ${entry.npc.name} va con el cuerpo del heroe`)
+    bring(entry, index, null)
   })
 
   // Cambia de clip con un fundido corto.
@@ -471,8 +564,9 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
   const parentTurn = new THREE.Quaternion()
   const bend = new THREE.Quaternion()
   // Gira un hueso sobre un eje del mundo, sumado a lo que puso la animacion.
-  function lean(bone, worldAxis, angle) {
+  function lean(rig, bone, worldAxis, angle) {
     if (!bone || !angle) return
+    rig.gestures.hold(bone)
     bone.parent.getWorldQuaternion(parentTurn).invert()
     axis.copy(worldAxis).applyQuaternion(parentTurn).normalize()
     bone.quaternion.premultiply(bend.setFromAxisAngle(axis, angle))
@@ -491,8 +585,8 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     const yaw = rig.root.rotation.y
     right.set(Math.cos(yaw), 0, -Math.sin(yaw))
     forward.set(Math.sin(yaw), 0, Math.cos(yaw))
-    lean(rig.head, right, g.nod * share)
-    lean(rig.spine, forward, g.sway * share)
+    lean(rig, rig.head, right, g.nod * share)
+    lean(rig, rig.spine, forward, g.sway * share)
   }
 
   // La pelea de un aventurero: la guardia, y encima el golpe que lanza o el que
@@ -525,9 +619,9 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     const yaw = rig.root.rotation.y
     right.set(Math.cos(yaw), 0, -Math.sin(yaw))
     const back = blow.hurt < 0.3 ? Math.sin((blow.hurt / 0.3) * Math.PI) * 0.28 : 0
-    lean(rig.spine, right, (pose.lean - back) * blow.on)
-    lean(rig.spine, up, pose.twist * blow.on)
-    lean(rig.arm, right, -pose.arm * blow.on)
+    lean(rig, rig.spine, right, (pose.lean - back) * blow.on)
+    lean(rig, rig.spine, up, pose.twist * blow.on)
+    lean(rig, rig.arm, right, -pose.arm * blow.on)
     if (!rig.stands.length && hold) {
       rig.palm.quaternion.copy(hold).multiply(twist.setFromAxisAngle(pitch, pose.tip * blow.on))
       rig.palm.userData.turned = true
@@ -570,6 +664,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     const { root, wander } = rig
     const fresh = !rig.placed
     rig.placed = true
+    rig.gestures.release()
     root.position.x = now.at.x
     root.position.z = now.at.z
     wander.talk = Math.max(0, wander.talk - dt)
@@ -581,13 +676,14 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     const greets = now.held || (free && (wander.talk > 0 || (!now.with && far < FACE)))
     const yaw = greets && hero ? yawTo(now.at.x, now.at.z, hero.x, hero.z) : now.yaw
     root.rotation.y = fresh ? yaw : turnToward(root.rotation.y, yaw, TURN * dt)
-    const stride = walking ? strideOf(now.speed, rig.look.height) : null
+    const stride = walking ? strideOf(now.speed, rig.height, rig.pace) : null
     play(rig, stride ? stride.clip : 'Idle', stride ? stride.scale : 1)
     if (rig.craft && !rig.fighter && extras.fights) {
       rig.fighter = extras.fights.fighter({
         object: rig.object,
         mixer: rig.mixer,
-        socket: rig.palm
+        socket: rig.palm,
+        own: rig.own
       })
     }
     if (rig.fighter) clash(rig, dt, now)
@@ -601,8 +697,8 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     // El que quedo fuera de combate anda agachado hasta que se cura.
     if (now.weary) {
       right.set(Math.cos(root.rotation.y), 0, -Math.sin(root.rotation.y))
-      lean(rig.spine, right, 0.34)
-      lean(rig.head, right, 0.3)
+      lean(rig, rig.spine, right, 0.34)
+      lean(rig, rig.head, right, 0.3)
     }
     // Mientras dice su frase va asintiendo, mas suave que al saludar.
     rig.said = now.say ? (rig.said || 0) + dt : 0
@@ -610,11 +706,18 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     else if (now.say) nod(rig, TALK - (rig.said % TALK), 0.6)
   }
 
+  // Con que se ve a uno: su modelo propio, el cuerpo del heroe o lo de mientras tanto.
+  function shownAs({ rig, sprite, body }) {
+    if (rig) return rig.own ? 'own' : '3d'
+    return sprite ? 'sprite' : body ? 'figure' : 'none'
+  }
+
   return {
     update(time, hero, folk = null) {
       frame++
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, time - last))
       last = time
+      feed(hero)
       if (!rigs.length) return
       const list = rigs.map((rig) => ({
         i: rig.index,
@@ -648,6 +751,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
           // Fuera del presupuesto: quieto en Idle, sin gastar en el esqueleto.
           if (rig.active) {
             rig.active = false
+            rig.gestures.release()
             play(rig, 'Idle', 1)
             for (const action of Object.values(rig.actions)) {
               if (action !== rig.actions.Idle) action.stop()
@@ -672,7 +776,8 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
         )
         rig.root.position.set(home.x + w.x, home.y, home.z + w.z)
         rig.root.rotation.y = w.yaw
-        play(rig, w.gait, walkScale(w.speed, rig.look.height))
+        rig.gestures.release()
+        play(rig, w.gait, walkScale(w.speed, rig.height, rig.pace))
         rig.mixer.update(dt)
         holdUp(rig)
         // El nombre y la sombra lo siguen, solo si se movio.
@@ -723,6 +828,8 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
       return {
         loading,
         failed,
+        // Los de modelo propio que fueron con el cuerpo del heroe porque el suyo no cargo.
+        ownFailed,
         rigs: rigs.length,
         animated: rigs.filter((rig) => rig.active).length,
         budget,
@@ -731,7 +838,7 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
           const at = (rig ? rig.root : entry.sprite || entry.body || entry.tag).position
           return {
             id: entry.npc.id,
-            look: rig ? '3d' : entry.sprite ? 'sprite' : entry.body ? 'figure' : 'none',
+            look: shownAs(entry),
             active: !!(rig && rig.active),
             away: !!entry.away,
             gait: rig ? rig.gait : null,
@@ -745,11 +852,14 @@ export function townsfolk({ mapId, entries, group, walkable, cx, cz, extras, mov
     },
     dispose() {
       alive = false
+      waiting.length = 0
       for (const rig of rigs) {
         rig.mixer.stopAllAction()
         rig.mixer.uncacheRoot(rig.object)
-        if (rig.skinned) rig.skinned.skeleton.dispose()
-        // La tela es de cada uno; el cuerpo es el del heroe y queda.
+        rig.object.traverse((child) => {
+          if (child.isSkinnedMesh) child.skeleton.dispose()
+        })
+        // La tela es de cada uno; el cuerpo es el del GLB, compartido, y queda.
         if (rig.clothes) rig.clothes.geometry.dispose()
       }
       rigs.length = 0

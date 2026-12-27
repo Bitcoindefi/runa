@@ -4,6 +4,7 @@ const path = require('bare-path')
 const vecinos = require('../scripts/tripo-vecinos.mjs')
 const { MAPS, NPC_SPRITES, tileAt } = require('../lib/map.js')
 const { FIELD_GUIDES } = require('../lib/field.js')
+const { ADVENTURERS } = require('../lib/aventureros.js')
 const { GUIDES } = require('../lib/chapter-zero/continent.js')
 const { DWELLERS } = require('../lib/chapter-zero/babel.js')
 
@@ -346,5 +347,88 @@ test('vecinos: the walk clip follows the ground speed without skating', (t) => {
   t.ok(
     vecinos.walkScale(vecinos.STROLL, 2.3) < vecinos.walkScale(vecinos.STROLL, 1.8),
     'tall legs step slower'
+  )
+})
+
+test('vecinos: who has a model of their own, and who does not', (t) => {
+  const people = new Map()
+  for (const mapId of ['city', 'nox', 'castle']) {
+    for (const npc of npcsOf(mapId)) people.set(npc.id, npc.name)
+  }
+  for (const who of [...FIELD_GUIDES, ...ADVENTURERS]) people.set(who.id, who.name)
+  const files = new Set()
+  for (const [id, model] of Object.entries(vecinos.MODELS)) {
+    t.ok(people.has(id), `${id} lives in the game`)
+    t.alike(vecinos.modelOf({ id }), model)
+    // El visor y las copias livianas saltean cualquier otro nombre.
+    t.ok(/^[\w-]+\.glb$/.test(model.file) && vecinos.PERSON.test(model.file), model.file)
+    const [name] = model.file.slice(3, -4).split('-')
+    t.ok((people.get(id) || '').toLowerCase().includes(name), `${model.file} is ${people.get(id)}`)
+    t.absent(files.has(model.file), `${model.file} is nobody else's`)
+    files.add(model.file)
+    const { height } = model
+    t.ok(height === undefined || (height > 0.9 && height < 2.6), `${id} fits through a door`)
+  }
+  for (const id of ['nox-priestess', 'nox-smith', 'nox-alchemist', 'nox-merchant']) {
+    t.ok(vecinos.modelOf({ id }), `${id} has one`)
+  }
+  for (const id of ['vaelis', 'yara']) t.ok(vecinos.modelOf({ id }), `${id} has one`)
+  // Los demas van con el cuerpo del heroe.
+  for (const id of ['nobody', 'constructor', undefined]) t.is(vecinos.modelOf({ id }), null)
+  t.absent(vecinos.PERSON.test('npc-ilse.glb') || vecinos.PERSON.test('heroe-anim.glb'))
+})
+
+test('vecinos: a model of their own walks at the pace its file says', (t) => {
+  const near = (a, b) => Math.abs(a - b) < 1e-9
+  const mine = vecinos.paceOf({ version: 1, paso: 0.5, carrera: 1.4, arma: 'right' })
+  t.alike(mine, { walk: 0.5, run: 1.4 })
+  // A su paso, el clip va como es, mida lo que mida.
+  for (const height of [1.2, 1.9]) {
+    t.ok(near(vecinos.walkScale(0.5 * height, height, mine), 1), `walks at ${height} m`)
+    const run = vecinos.strideOf(1.4 * height, height, mine)
+    if (1.4 * height >= vecinos.RUN_FROM) t.ok(run.clip === 'Run' && near(run.scale, 1), 'runs')
+  }
+  t.is(vecinos.strideOf(100, 1.9, mine).scale, vecinos.RUN_MOST, 'with the same caps')
+  // Un archivo que no lo dice, o lo dice mal, camina como el heroe.
+  for (const runa of [undefined, null, {}, { paso: 0, carrera: -1 }, { paso: 'x' }]) {
+    const pace = vecinos.paceOf(runa)
+    t.is(vecinos.walkScale(0.7, 1.9, pace), vecinos.walkScale(0.7, 1.9))
+    t.alike(vecinos.strideOf(2.6, 1.9, pace), vecinos.strideOf(2.6, 1.9))
+  }
+})
+
+test('vecinos: a nod does not pile up on a bone its clip leaves still', (t) => {
+  // Un giro de un solo numero, y un mezclador que como el de three.js escribe el hueso
+  // solo cuando el clip cambio.
+  const turn = (angle) => ({
+    angle,
+    clone() {
+      return turn(this.angle)
+    },
+    copy(other) {
+      this.angle = other.angle
+    }
+  })
+  const clip = (at) => (at < 5 ? 0.5 : 0.5 + at / 100)
+  const nodding = (gestures) => {
+    const bone = { quaternion: turn(0) }
+    let written = null
+    const seen = []
+    for (let frame = 0; frame < 10; frame++) {
+      if (gestures) gestures.release()
+      if (clip(frame) !== written) bone.quaternion.angle = written = clip(frame)
+      // Dos giros en el mismo cuadro, como el que asiente agachado.
+      for (const by of [0.1, 0.2]) {
+        if (gestures) gestures.hold(bone)
+        bone.quaternion.angle += by
+      }
+      seen.push(bone.quaternion.angle - clip(frame))
+    }
+    return seen
+  }
+  t.ok(Math.max(...nodding(null)) > 1, 'without giving the bone back the head comes off')
+  t.ok(
+    nodding(new vecinos.Gestures()).every((by) => Math.abs(by - 0.3) < 1e-9),
+    'every frame leans the same'
   )
 })

@@ -66,6 +66,24 @@ Terms page could not be read from the development session (it answers 403 to
 automated clients), so the plan and the clause above should be checked against
 it before the jam submission.
 
+## Characters of the main game
+
+Residents of NOX and adventurers of the meadow who have a body of their own
+(`docs/vecinos.md`). They are the project owner's characters, made, rigged and
+exported in Tripo Studio, separately from the batch above: they are not in
+`tripo-manifest.json`, and their task ids, plan and source images are not recorded
+yet. Each file in `assets/tripo` is prepared from one Studio export (its bones
+renamed to the hero's, the weapon bound to the hand, the game's clips baked in).
+
+| File            | Who                       | Studio export |
+| --------------- | ------------------------- | ------------- |
+| `pj-ilyra.glb`  | Ilyra, moon priestess     | `runa-p025`   |
+| `pj-theryn.glb` | Theryn, smith             | `runa-p021`   |
+| `pj-mirael.glb` | Mirael, alchemist         | `runa-p011`   |
+| `pj-nym.glb`    | Nym, merchant             | `runa-p023`   |
+| `pj-vaelis.glb` | Vaelis, adventurer        | `runa-p022`   |
+| `pj-yara.glb`   | Yara, adventurer (archer) | `runa-p026`   |
+
 ## What we use
 
 - **Tripo API v3, text to model**, model `P1-20260311`, with texture and PBR, through `scripts/tripo-generate.js` (existing, unchanged).

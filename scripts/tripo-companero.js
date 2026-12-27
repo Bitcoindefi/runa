@@ -23,6 +23,8 @@ import { Escort } from './escolta.js'
 // Lo que se ve al que se va, y lo que dura su globo, en segundos.
 const GOODBYE = 3.4
 const SAYS = 4.5
+// Si su modelo tarda mas que esto en bajar, en segundos, mientras va la figura simple.
+const PATIENCE = 0.4
 // Con la camara mas cerca que esto no se dibuja: taparia todo.
 const TOO_CLOSE = 1.1
 // Donde se lo contrato en la pradera, si esta a menos de esto del heroe.
@@ -89,10 +91,6 @@ export function createCompanion(ctx) {
           extras
         })
       : null
-    if (!folk) {
-      entry.body = ctx.figure(npc.color)
-      group.add(entry.body)
-    }
     ctx.scene.add(group)
     const style = CRAFTS[who.craft] || 'sword'
     return {
@@ -106,6 +104,7 @@ export function createCompanion(ctx) {
       craft: who.craft,
       style,
       ranged: !!who.ranged,
+      since: clock,
       escort: new Escort(),
       // La pelea: contra quien, si entro a pelear, si cayo y cuantos golpes van.
       duel: null,
@@ -309,8 +308,13 @@ export function createCompanion(ctx) {
       say: talks ? line : null,
       fight: fighting ? { foe: duel.foe, swings: duel.swings, hurts: duel.hurts } : null
     }
-    if (body.folk) body.folk.update(clock, null, new Map([[body.id, now]]))
-    else body.entry.body.rotation.y = yaw
+    const { entry, folk } = body
+    if (folk) folk.update(clock, null, new Map([[body.id, now]]))
+    if (!entry.rig && !entry.body && (!folk || clock - body.since > PATIENCE)) {
+      entry.body = ctx.figure(entry.npc.color)
+      body.group.add(entry.body)
+    }
+    if (!entry.rig && entry.body) entry.body.rotation.y = yaw
   }
 
   return {

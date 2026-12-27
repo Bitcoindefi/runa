@@ -1,6 +1,7 @@
 // Los clips de pelea en la pagina: baja assets/animaciones/heroe-pelea.glb una vez y
 // arma un Fighter (golpes.js) para cada cuerpo con el esqueleto del heroe. El GLB no
-// trae malla: sus clips se atan por el nombre de los huesos.
+// trae malla: sus clips se atan por el nombre de los huesos. Un modelo propio (gente.js)
+// trae los suyos, con los mismos nombres y tiempos, hechos para sus proporciones.
 import * as THREE from 'three'
 import { FILE, Fighter, MOVES, SOCKET, VERSION } from './golpes.js'
 
@@ -62,15 +63,41 @@ function arrowMesh() {
   return mesh
 }
 
+// El arco de un modelo propio va cosido a su mano y no hay soporte que diga para donde
+// apunta: la flecha sale de la mano que tensa hacia donde mira el cuerpo, que es a quien
+// le tira, y pasa a media distancia de las dos manos.
+const FRONT = new THREE.Vector3(0, 0, 1)
+const ahead = new THREE.Vector3()
+const across = new THREE.Vector3()
+const turned = new THREE.Quaternion()
+function aim(arrow, { socket, object, bow, tail }) {
+  object.getWorldDirection(ahead).applyQuaternion(socket.getWorldQuaternion(turned).invert())
+  socket.worldToLocal(bow.getWorldPosition(across)).sub(tail)
+  across.addScaledVector(ahead, -across.dot(ahead)).multiplyScalar(0.5)
+  arrow.quaternion.setFromUnitVectors(FRONT, ahead)
+  arrow.position.addVectors(tail, across).addScaledVector(ahead, ARROW.length / 2)
+}
+
 /**
  * `load(url)` baja el GLB. Devuelve { load(), ready(), fighter({ object, mixer,
- * socket }) }: fighter arma la pelea de un cuerpo, con `mixer` el que ya mueve sus
+ * socket, own }) }: fighter arma la pelea de un cuerpo, con `mixer` el que ya mueve sus
  * pasos y `socket` el soporte de su mano izquierda (gente.js hangHands), o null si
- * los clips todavia no estan.
+ * los clips todavia no estan. `own` es lo de un modelo propio: sus `clips`, la cadera
+ * derecha (`rest`) y en que mano lleva el arma (`arma`: 'left', 'right' o null).
  */
 export function createFights({ load }) {
   let clips = null
   let asked = null
+  // Los de cada modelo propio, ya en partes: una vez por GLB.
+  const ownClips = new WeakMap()
+  function partsIn(own) {
+    if (!ownClips.has(own.clips)) {
+      const fights = own.clips.filter((clip) => Object.hasOwn(MOVES, clip.name))
+      const parts = fights.map((clip) => [clip.name, partsOf(clip, own.rest)])
+      ownClips.set(own.clips, new Map(parts))
+    }
+    return ownClips.get(own.clips)
+  }
 
   function ask() {
     if (!asked) {
@@ -88,11 +115,15 @@ export function createFights({ load }) {
     return asked
   }
 
-  function fighter({ object, mixer, socket }) {
+  function fighter({ object, mixer, socket, own = null }) {
+    // El modelo propio tambien espera: sin los del heroe nadie pelea con clips (ready), y
+    // pradera.js reparte los golpes con otros tiempos.
     if (!clips || !socket) return null
+    const parts = own ? partsIn(own) : clips
     socket.name = SOCKET
     const { base } = socket.userData
-    if (base) {
+    // El arma del modelo propio va en la piel: sus clips no giran el soporte.
+    if (base && !own) {
       // El giro de reposo del arma, siempre puesto: los pasos no traen el suyo y la
       // mezcla necesita de donde salir y adonde volver.
       const still = new THREE.AnimationClip('Arma_quieta', 1, [
@@ -104,21 +135,24 @@ export function createFights({ load }) {
     const body = new Fighter((name, part) => {
       const key = name + ' ' + part
       if (!actions.has(key)) {
-        const action = mixer.clipAction(clips.get(name)[part], object)
+        const action = mixer.clipAction(parts.get(name)[part], object)
         // El reloj lo lleva el Fighter.
         action.timeScale = 0
         actions.set(key, action)
       }
       return actions.get(key)
     })
-    const fingers = object.getObjectByName('RightHand')
+    // Con que mano tensa el arco: la otra lo sostiene. Sin arco en la mano no hay flecha.
+    const hands = ['LeftHand', 'RightHand'].map((name) => object.getObjectByName(name))
+    const [bow, fingers] = own && own.arma === 'right' ? hands.reverse() : hands
+    const strung = !!bow && !!fingers && (!own || !!own.arma)
     const tail = new THREE.Vector3()
     let arrow = null
     const update = body.update
     body.update = function (...time) {
       update.apply(this, time)
       const shot = this.layers.find((layer) => layer.name === 'Shoot')
-      const drawing = !!shot && shot.t > ARROW.from && shot.t < MOVES.Shoot.lands
+      const drawing = strung && !!shot && shot.t > ARROW.from && shot.t < MOVES.Shoot.lands
       if (drawing && !arrow) arrow = arrowMesh()
       if (!arrow) return
       // Cambiar de arma vacia el soporte: la flecha vuelve con el proximo tiro.
@@ -127,6 +161,7 @@ export function createFights({ load }) {
       if (!drawing) return
       // Con los huesos del cuadro anterior: la mano que tensa casi no se mueve en uno.
       socket.worldToLocal(fingers.getWorldPosition(tail))
+      if (own) return aim(arrow, { socket, object, bow, tail })
       arrow.position.set(0, 0, Math.min(0, tail.z) + ARROW.length / 2)
     }
     return body
