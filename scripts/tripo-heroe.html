@@ -4616,7 +4616,9 @@
       // Transparente se dibuja con otros shaders, y la placa los prepara recien al
       // usarlos: la primera vez trababa la imagen mas de medio segundo. Se le piden
       // aparte y, hasta que estan, esa malla sigue opaca. true: ya se puede usar.
-      const fadeAsked = new WeakMap()
+      // Lo pedido vale para un mapa: con otras luces los shaders son otros.
+      let fadeAsked = new WeakMap()
+      let fadeWorld = null
       function fadeReady(child) {
         if (!child.isMesh || !renderer.compileAsync) return true
         const own = child.material
@@ -4680,6 +4682,11 @@
         const show = fadeNow < 1
         if (!show && !fadeShown) {
           // Cada tanto, por si cambio de arma o de ropa: casi siempre no hay nada que pedir.
+          if (fadeWorld !== world) {
+            fadeWorld = world
+            fadeAsked = new WeakMap()
+            fadeWait = 0
+          }
           fadeWait -= dt
           if (applies && fadeWait <= 0) {
             fadeWait = 1
