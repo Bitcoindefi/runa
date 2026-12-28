@@ -4588,6 +4588,7 @@
       let fadeCopies = new WeakMap()
       let fadeNow = 1
       let fadeShown = false
+      let fadeWait = 0
       // La copia sigue a la suya en cada cuadro: opacidad, color y brillo (el
       // destello al recibir un golpe).
       function fadeSync(copy, own) {
@@ -4612,6 +4613,33 @@
         fadeSync(copy, material)
         return copy
       }
+      // Transparente se dibuja con otros shaders, y la placa los prepara recien al
+      // usarlos: la primera vez trababa la imagen mas de medio segundo. Se le piden
+      // aparte y, hasta que estan, esa malla sigue opaca. true: ya se puede usar.
+      const fadeAsked = new WeakMap()
+      function fadeReady(child) {
+        if (!child.isMesh || !renderer.compileAsync) return true
+        const own = child.material
+        const list = [own].flat()
+        if (list.some((material) => !material || material.transparent)) return true
+        const copies = list.map(fadeCopy)
+        const asked = fadeAsked.get(child)
+        if (asked && copies.every((copy, i) => copy === asked.copies[i])) return asked.ready
+        const now = { copies, ready: false }
+        const ready = () => {
+          now.ready = true
+        }
+        fadeAsked.set(child, now)
+        child.material = Array.isArray(own) ? copies : copies[0]
+        try {
+          renderer.compileAsync(child, camera, scene).then(ready, ready)
+        } catch (error) {
+          console.warn('sin preparar el fundido del heroe', error)
+          ready()
+        }
+        child.material = own
+        return now.ready
+      }
       function fadeMesh(child) {
         if (!child.isMesh) return
         const data = child.userData
@@ -4629,6 +4657,7 @@
         if (!fadeShown) return
         const own = child.material
         if (Array.isArray(own) ? own.some((m) => m.transparent) : own.transparent) return
+        if (!fadeReady(child)) return
         data.fadeOwn = own
         data.fadeCopy = Array.isArray(own) ? own.map(fadeCopy) : fadeCopy(own)
         child.material = data.fadeCopy
@@ -4649,7 +4678,15 @@
             : fadeNow + (want - fadeNow) * ease(dt, FADE.speed)
         if (fadeNow > 0.995 && want === 1) fadeNow = 1
         const show = fadeNow < 1
-        if (!show && !fadeShown) return
+        if (!show && !fadeShown) {
+          // Cada tanto, por si cambio de arma o de ropa: casi siempre no hay nada que pedir.
+          fadeWait -= dt
+          if (applies && fadeWait <= 0) {
+            fadeWait = 1
+            hero.root.traverse(fadeReady)
+          }
+          return
+        }
         fadeShown = show
         hero.root.traverse(fadeMesh)
       }
