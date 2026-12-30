@@ -367,7 +367,8 @@ export function sampleRate(kind, strength = 0, rand = Math.random()) {
 /** El paso segun el piso del mapa: tierra en la pradera y los campamentos. */
 export function stepKind(mapId) {
   const id = String(mapId || '').toLowerCase()
-  if (id === 'field' || id === 'meadow' || id === 'pradera' || id.startsWith('camp')) {
+  const open = ['field', 'meadow', 'pradera', 'sur', 'norte-monte', 'norte-valle']
+  if (open.includes(id) || id.startsWith('camp')) {
     return 'step_earth'
   }
   return 'step_stone'

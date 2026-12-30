@@ -57,7 +57,7 @@ function hash(x, y) {
 }
 
 // Un punto blando para el humo y las chispas.
-function softDot() {
+export function softDot() {
   const canvas = document.createElement('canvas')
   canvas.width = 64
   canvas.height = 64
@@ -76,7 +76,7 @@ function softDot() {
 // Particulas que suben de (x, z) y se apagan arriba: la altura la lleva el
 // reloj en la GPU (como las chispas del portal de la pradera). `spec` dice
 // cuantas, el ancho, el alto, la velocidad, el tamano, el color y la mezcla.
-function rising(x, z, clock, dot, spec) {
+export function rising(x, z, clock, dot, spec) {
   const { count, spread, top, speed, size, color, opacity, additive, drift } = spec
   const position = new Float32Array(count * 3)
   const seed = new Float32Array(count)

@@ -535,6 +535,102 @@ const MOODS = {
     env: 0.45,
     post: { bloom: null, vignette: 0.2, saturation: 0.96, tint: [0.99, 1, 1.02] }
   },
+  // Una costa fria: cielo cubierto y claro, sol bajo del norte y el agua al fondo.
+  costa: {
+    sun: [24, 20],
+    air: [3, 1.4, 0.005, 0.8],
+    sky: [0.52, [0.95, 1, 1.05]],
+    paint: [0xe4e0d4, 0xc2ccd2, 0x93aabd, 0x5d7f9e, [0.2, 0.75, 3, 0.6]],
+    clouds: [0.9, 0.55, 0.3, 0xf0f1ee, 0x9aa6b0],
+    fog: [0xbcc7cc, 60, 215],
+    hemi: [0xdfe8ee, 0x4c4a3c, 1.3],
+    light: [0xffeed2, 2.3],
+    env: 0.45,
+    post: { bloom: null, vignette: 0.2, saturation: 1.0, tint: [0.99, 1, 1.01] }
+  },
+  // Un monte bajo y caluroso: tarde con polvo, y despues el sol que se pone. El
+  // modulo del lugar dice cuanto falta (air: [de, a, k]).
+  monte: {
+    sun: [34, 285],
+    disc: [0xffe2a8, 2, 0.6, 0.06],
+    air: [6, 1.3, 0.007, 0.82],
+    sky: [0.5, [1.03, 0.99, 0.9]],
+    paint: [0xf2dcae, 0xdccfae, 0xa9c0c8, 0x5f8fbc, [0.22, 0.8, 2.6, 0.58]],
+    clouds: [0.45, 0.45, 0.28, 0xfff2da, 0xc4b69c],
+    fog: [0xd6c8a0, 48, 150],
+    hemi: [0xefe6cc, 0x5a4426, 1.2],
+    light: [0xffe6b8, 2.45],
+    env: 0.42,
+    post: {
+      bloom: [0.35, 0.5, 0.97, 0.2],
+      vignette: 0.22,
+      saturation: 1.04,
+      contrast: 1.02,
+      tint: [1.02, 1, 0.96]
+    }
+  },
+  'monte-tarde': {
+    sun: [4, 285],
+    disc: [0xff8a3a, 2.2, 0.55, 0.12],
+    air: [8, 2.4, 0.008, 0.84],
+    sky: [0.34, [1, 0.8, 0.66]],
+    paint: [0xf08a44, 0x9a6a66, 0x6a6a92, 0x232a52, [0.22, 0.8, 2, 0.78]],
+    clouds: [0.7, 0.45, 0.28, 0xffa468, 0x5a4252],
+    fog: [0x94664e, 42, 135],
+    hemi: [0xd0a490, 0x33211a, 0.95],
+    light: [0xffa868, 1.7],
+    env: 0.3,
+    post: {
+      bloom: [0.55, 0.5, 0.9, 0.22],
+      vignette: 0.3,
+      saturation: 1.05,
+      contrast: 1.04,
+      tint: [1.03, 0.98, 0.96]
+    }
+  },
+  // Un valle de altura, de la noche a la manana.
+  'valle-noche': {
+    sun: [-8, 95],
+    disc: [0xffc58a, 0, 0, 0],
+    air: [2, 3, 0.004, 0.76],
+    sky: [0.9, [1, 1, 1]],
+    paint: [0x2c3a66, 0x1f2a52, 0x101a3a, 0x040814, [0.22, 0.8, 2, 1]],
+    clouds: [0.3, 0.55, 0.2, 0x56659a, 0x141c36],
+    stars: 2,
+    moon: [38, 200, 1],
+    fog: [0x1b2744, 46, 150],
+    hemi: [0x5f78c8, 0x1a1c30, 0.8],
+    light: [0x93acff, 0.95],
+    env: 0.16,
+    post: {
+      bloom: [0.7, 0.5, 0.74, 0.26],
+      vignette: 0.32,
+      saturation: 0.95,
+      contrast: 1.05,
+      tint: [0.86, 0.95, 1.18]
+    }
+  },
+  'valle-dia': {
+    sun: [11, 95],
+    disc: [0xffd199, 2.2, 0.6, 0.07],
+    air: [3, 1.4, 0.005, 0.8],
+    sky: [0.5, [1, 1, 1]],
+    paint: [0xf6cf9a, 0xd3cdd2, 0x93b4dc, 0x3f74bc, [0.2, 0.75, 3, 0.58]],
+    clouds: [0.4, 0.55, 0.22, 0xffe8cc, 0xb2b4c8],
+    stars: 0,
+    moon: [38, 200, 0],
+    fog: [0xd0c2b2, 60, 210],
+    hemi: [0xe6e6ea, 0x55402c, 1.28],
+    light: [0xffe2b8, 2.6],
+    env: 0.45,
+    post: {
+      bloom: [0.3, 0.5, 1, 0.2],
+      vignette: 0.2,
+      saturation: 1.05,
+      contrast: 1.02,
+      tint: [1.01, 1, 0.98]
+    }
+  },
   // Los pisos de babel: tarde de Mesopotamia, polvo dorado en el aire.
   babel: {
     sun: [38, 140],
@@ -956,6 +1052,18 @@ function gradeFor(u, look) {
   u.seed.value = (u.seed.value + 17.13) % 1000
 }
 
+// Un clima entre dos, que tienen que decir las mismas cosas. Los numeros grandes son
+// colores y se mezclan por canal.
+const [MIX_A, MIX_B] = [new THREE.Color(), new THREE.Color()]
+export function mixMood(a, b, k) {
+  if (typeof a === 'number') {
+    if (Math.max(a, b) < 1000) return a + (b - a) * k
+    return MIX_A.setHex(a).lerp(MIX_B.setHex(b), k).getHex()
+  }
+  if (Array.isArray(a)) return a.map((one, i) => mixMood(one, b[i], k))
+  return Object.fromEntries(Object.keys(a).map((name) => [name, mixMood(a[name], b[name], k)]))
+}
+
 export function createEffects({ renderer, scene, camera, settings = {}, lights = {} }) {
   const sky = createSky()
   sky.visible = false
@@ -1113,7 +1221,18 @@ export function createEffects({ renderer, scene, camera, settings = {}, lights =
 
   // El cielo, la niebla y las luces de un mapa, o los de la vitrina.
   function atmosphere(data) {
-    mood = moodOf(data)
+    wear(moodOf(data))
+  }
+
+  // Un lugar donde pasan las horas: de un clima de MOODS a otro, `k` de 0 a 1.
+  function blend(from, to, k) {
+    if (Object.hasOwn(MOODS, from) && Object.hasOwn(MOODS, to)) {
+      wear(mixMood(MOODS[from], MOODS[to], k))
+    }
+  }
+
+  function wear(next) {
+    mood = next
     const look = mood || SHOWCASE
     const indoor = !!mood && !!mood.indoor
     sky.visible = !!mood && !indoor
@@ -1155,6 +1274,7 @@ export function createEffects({ renderer, scene, camera, settings = {}, lights =
     setSize,
     setQuality,
     atmosphere,
+    blend,
     fogFromHero,
     // El clima del mapa que se ve (con indoor si es cerrado), o null en la vitrina.
     mood: () => mood,
@@ -1207,6 +1327,6 @@ export function dressSky(u, mood) {
   u.sunSize.value = 0.012
   u.sunGlow.value.set(boost * up, halo * up, halo * up, wide * up)
   u.starAmount.value = mood.stars || 0
-  u.moonAmount.value = mood.moon ? 1 : 0
+  u.moonAmount.value = mood.moon ? (mood.moon[2] ?? 1) : 0
   if (mood.moon) skyDirection(mood.moon[0], mood.moon[1], u.moonDirection.value)
 }

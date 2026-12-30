@@ -1858,6 +1858,8 @@ function natureMeshes(data, kinds, clock, fungi = []) {
   // En la arena del Coliseo casi no hay piedritas: es arena rastrillada.
   const gravelStones = data.id === 'coliseum' ? 0.025 : 0.2
   const leaves = leavesOf(data)
+  // Hasta donde llegan los pinos y los robles; el resto son alamos.
+  const share = data.species || [0.42, 0.8]
   const blooms = bloomsOf(data)
   // En el betun y en el hielo no crecen juncos.
   const reeds = !data.liquid
@@ -1924,7 +1926,7 @@ function natureMeshes(data, kinds, clock, fungi = []) {
           ])
           continue
         }
-        const species = r(x, y, 1) < 0.42 ? 0 : r(x, y, 1) < 0.8 ? 1 : 2
+        const species = r(x, y, 1) < share[0] ? 0 : r(x, y, 1) < share[1] ? 1 : 2
         const [tx, tz] = [cx + (r(x, y, 2) - 0.5) * 0.08, cz + (r(x, y, 3) - 0.5) * 0.14]
         const [tall, leaf] = [0.9 + r(x, y, 6) * 0.25, pick(leaves[species], x, y, 7)]
         trees[species].push([tx, tz, spin, size, tall, leaf, vary, 0.05])

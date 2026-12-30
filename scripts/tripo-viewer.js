@@ -109,6 +109,19 @@ const MODULES = {
   'armario.js': path.join(__dirname, 'tripo-armario.js'),
   'vitrina.js': path.join(__dirname, 'tripo-vitrina.js')
 }
+// El capitulo del sur en 3D (docs/sur.md): con RUNA_SUR=0 no va, igual que su texto
+// (build-juego.js).
+if (process.env.RUNA_SUR !== '0') {
+  MODULES['costa-sur.js'] = path.join(__dirname, 'sur', 'costa-3d.js')
+  MODULES['costa-piedra.js'] = path.join(__dirname, 'sur', 'piedra.js')
+}
+// El del norte, igual con RUNA_NORTE=0 (docs/norte.md).
+if (process.env.RUNA_NORTE !== '0') {
+  MODULES['norte-comun.js'] = path.join(__dirname, 'norte', 'comun.js')
+  MODULES['norte-seres.js'] = path.join(__dirname, 'norte', 'seres.js')
+  MODULES['norte-monte.js'] = path.join(__dirname, 'norte', 'monte-3d.js')
+  MODULES['norte-valle.js'] = path.join(__dirname, 'norte', 'valle-3d.js')
+}
 // Cada archivo de terceros con su origen y su sha256: si el CDN devuelve otra
 // cosa, no se guarda. three.module.min.js importa ./three.core.js, por eso el
 // core minificado se guarda con ese nombre.
@@ -492,6 +505,8 @@ function terminalSaves() {
 const GAME_DIRS = [
   path.join(root, 'lib'),
   path.join(root, 'lib', 'locales'),
+  path.join(root, 'lib', 'sur'),
+  path.join(root, 'lib', 'norte'),
   path.join(root, 'assets', 'ascii'),
   path.join(__dirname, 'navegador'),
   path.join(root, 'vendor', 'trystero')

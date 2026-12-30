@@ -709,6 +709,25 @@
       #bossbar .bar i {
         background: #ff6a20;
       }
+      /* Un capitulo aparte: que toca hacer y, si hay algo que contar, cuanto falta. */
+      #bossbar .task {
+        font-size: 15px;
+        line-height: 1.3;
+        color: #f0ead8;
+        text-wrap: balance;
+      }
+      #bossbar:has(.task) {
+        padding: 5px 12px 7px;
+        border-radius: 4px;
+        background: rgba(10, 10, 12, 0.62);
+      }
+      #bossbar .bar.count {
+        width: 160px;
+        margin: 4px auto 0;
+      }
+      #bossbar .bar.count i {
+        background: #c9a245;
+      }
       /* El rival del duelo en linea, donde va la barra del Coloso. */
       #rivalbar {
         position: absolute;
@@ -1467,6 +1486,13 @@
         body:has(#rivalbar:not([hidden])) #stats {
           top: calc(var(--sat) + var(--gut) + 44px);
         }
+        /* El cartel de un capitulo aparte lleva hasta dos renglones y su cuenta. */
+        #bossbar .task {
+          font-size: 13px;
+        }
+        body:has(#bossbar:not([hidden]) .task) :is(#stats, #minimap) {
+          top: calc(var(--sat) + var(--gut) + 90px);
+        }
         /* La ficha en un renglon: nombre, vida y la insignia en linea (solo el
            punto), al lado del minimapa. Lo demas esta en el inventario y el mapa. */
         #stats {
@@ -1558,6 +1584,29 @@
           width: auto;
           transform: none;
           font-size: 12px;
+        }
+        /* El cartel de un capitulo aparte, bajito: titulo y cuenta en un renglon y la
+           tarea abajo. Si no, tapa la cabeza de quien hay que mirar. */
+        #bossbar:has(.task) {
+          display: grid;
+          grid-template-columns: 1fr auto;
+          align-items: center;
+          column-gap: 10px;
+          padding: 3px 10px 4px;
+          text-align: left;
+        }
+        #bossbar[hidden] {
+          display: none;
+        }
+        #bossbar .task {
+          grid-area: 2 / 1 / 3 / 3;
+          font-size: 12px;
+          line-height: 1.25;
+        }
+        #bossbar .bar.count {
+          grid-area: 1 / 2;
+          width: 84px;
+          margin: 0;
         }
         #log,
         #talk,
@@ -3448,6 +3497,10 @@
         if (juego && juego.chapterZero && (id === 'hyperborea' || /^babel-\d+$/.test(id))) {
           return Promise.resolve(chapterZeroData(id))
         }
+        // Un capitulo aparte, si este paquete lo trae (docs/sur.md): su modulo se
+        // pide recien al entrar.
+        if (juego && juego.sur && id === 'sur') return southData()
+        if (juego && juego.norte && /^norte-/.test(id)) return northData(id)
         // Un piso de la cripta o un campamento que el juego ya cerro (cambio de
         // piso a medio armar): no esta en el visor, se espera la proxima celda.
         if (/^crypt-\d+$|^camp:/.test(id)) {
@@ -3501,6 +3554,30 @@
               : buildBabel(juego, floor, { extras: own })
           }
         }
+      }
+
+      let south = null
+      function southData() {
+        if (!south) {
+          const url = new URL('costa-sur.js', document.baseURI)
+          south = import(url.href).then((module) => module.coastData(juego.sur, { few: touchPad }))
+          south.catch(() => (south = null))
+        }
+        return south
+      }
+
+      // El capitulo del norte (docs/norte.md): un modulo por lugar.
+      const north = new Map()
+      function northData(id) {
+        if (!north.has(id)) {
+          const url = new URL(id + '.js', document.baseURI)
+          const data = import(url.href).then((module) =>
+            module.placeData(juego.norte, { few: touchPad })
+          )
+          north.set(id, data)
+          data.catch(() => north.delete(id))
+        }
+        return north.get(id)
       }
 
       // Los carteles, las puertas y los NPC en el idioma elegido, con la tabla
@@ -4101,6 +4178,8 @@
       let bossAim = null
       // Cuanto sube lo que mira la camara en la pelea con el Coloso.
       let bossLift = 0
+      // Cuantos metros se aleja la camara para que entre alguien enorme (springArm).
+      let armBack = 0
       controls.addEventListener('start', () => {
         dragging = true
         dragFrom = controls.getAzimuthalAngle()
@@ -4223,10 +4302,11 @@
         armLift = 0
         armTurned = false
         // Hasta 0,3 m antes de la casa, solo si hay una en el medio.
-        const hit = armHit(controls.target, armDir, want)
-        const free = hit < want ? Math.min(want, Math.max(1.4, hit - 0.3)) : want
+        const reach = want + armBack
+        const hit = armHit(controls.target, armDir, reach)
+        const free = hit < reach ? Math.min(reach, Math.max(1.4, hit - 0.3)) : reach
         armLen = armLen < 0 || free < armLen ? free : armLen + (free - armLen) * ease(dt, 2.2)
-        armLen = Math.min(armLen, want)
+        armLen = Math.min(armLen, reach)
         armOff.copy(armDir).multiplyScalar(armLen - want)
         const ground = world.built.terrainHeight
           ? world.built.terrainHeight(camera.position.x + armOff.x, camera.position.z + armOff.z)
@@ -5282,6 +5362,46 @@
           talk.farewell = -1
           say('defeated')
         }
+      }
+
+      // Un capitulo aparte (st.sur): su modulo mueve a los suyos y dice que se oye,
+      // cuanto tiembla el suelo y a quien conviene mirar.
+      const chapter = { hp: null, lift: 0, hour: '', mood: null }
+      const lowScreen = window.matchMedia('(pointer: coarse) and (max-height: 520px)')
+      function chapterFrame(dt, time, st) {
+        if (!st.sur || !world || !world.built.play) {
+          chapter.hp = null
+          chapter.lift = 0
+          armBack = 0
+          return
+        }
+        const { cues, focus, air } = world.built.play(st.sur, time)
+        // Si en el lugar pasan las horas, el cielo las sigue.
+        const hour = air ? air[2].toFixed(2) : ''
+        if (air && (hour !== chapter.hour || effects.mood() !== chapter.mood)) {
+          effects.blend(...air)
+          Object.assign(chapter, { hour, mood: effects.mood() })
+        }
+        for (const one of cues) {
+          if (one.sound) cue(one.sound, one.share)
+          if (one.shake && !calm.matches) fight.shake = Math.max(fight.shake, one.shake)
+        }
+        const at = hero.root.position
+        const looking = focus && settings.camera === 'third'
+        if (looking) bossAim = Math.atan2(focus.x - at.x, focus.z - at.z)
+        // Acostado, el telefono es bajo: hay que mirar mas arriba para que entre la cabeza.
+        const lift = looking ? focus.lift + (lowScreen.matches ? 1.1 : 0) : 0
+        chapter.lift += (lift - chapter.lift) * Math.min(1, dt * 2)
+        bossLift = chapter.lift
+        armBack += ((looking ? focus.back : 0) - armBack) * Math.min(1, dt * 2)
+        if (chapter.hp !== null && st.hp < chapter.hp) {
+          cue('hurt', (chapter.hp - st.hp) / (st.maxhp || 1))
+          fight.shake = Math.max(fight.shake, 0.7)
+          hop = performance.now()
+          floater('-' + (chapter.hp - st.hp), '#ff6a5a', at.clone().setY(3.1))
+          sparks(at.clone().setY(1.2), 0xff4030)
+        }
+        chapter.hp = st.hp
       }
 
       function fightFrame(dt, time, st) {
@@ -7953,6 +8073,7 @@
         if (world && world.built.actors) world.built.actors(st.actors || [], time)
         dodgeFrame(st.boss, time)
         fightFrame(dt, time, st)
+        chapterFrame(dt, time, st)
         othersFrame(dt, st)
         lookFrame(st)
         sendPose(st)
@@ -8159,6 +8280,7 @@
           placeOf(st),
           shownGear,
           st.boss ? [st.boss.hp, st.boss.phase, st.boss.defeated].join() : '',
+          st.sur ? [st.sur.step, st.sur.count && st.sur.count.done].join() : '',
           st.story ? [st.story.id, st.story.status, st.story.progress].join() : '',
           st.quest ? [st.quest.progress, st.quest.ready].join() : '',
           st.near ? st.near.kind + (st.near.name || '') : '',
@@ -8198,8 +8320,8 @@
           `<div class="purse">${L('Gold', 'Oro')} ${st.gold} &middot; ${L('Potions', 'Pociones')} ${st.potions}</div>` +
           tally(st.gold, st.potions) +
           (wornText ? `<div class="worn">${wornText}</div>` : '') +
-          questLine(st.story) +
-          huntLine(st.quest) +
+          // En un capitulo aparte no apuran los encargos del reino.
+          (st.sur ? '' : questLine(st.story) + huntLine(st.quest)) +
           `<button type="button" class="online" data-state="${onlineState}">${esc(onlineLine)}</button>`
         const boss = st.boss
         bossBox.hidden = !boss || boss.defeated
@@ -8207,6 +8329,15 @@
           bossBox.innerHTML =
             `${L('The Runic Colossus', 'El Coloso runico')}` +
             bar('', boss.hp, boss.maxhp, `${boss.hp}/${boss.maxhp}`)
+        }
+        // Un capitulo aparte no tiene barra de vida: dice que toca hacer.
+        if (st.sur) {
+          const { title, step, steps, task, count } = st.sur
+          bossBox.hidden = false
+          bossBox.innerHTML =
+            `<span>${esc(tr(title))}${step > steps ? '' : ` &middot; ${step}/${steps}`}</span>` +
+            `<div class="task">${esc(tr(task))}</div>` +
+            (count ? bar('count', count.done, count.of, `${count.done}/${count.of}`) : '')
         }
         rivalBox.hidden = !arena
         if (arena) {
@@ -8250,6 +8381,7 @@
         else if (st.near && st.near.kind === 'ranking') hint = use + L('leaderboard', 'ranking')
         else if (st.near && st.near.kind === 'waystone')
           hint = use + L('travel from ', 'viajar desde ') + tr(st.near.name)
+        else if (st.sur && st.near) hint = use + tr(st.near.name)
         else if (st.boss && !st.boss.defeated)
           hint = (touchPad ? '' : 'F · ') + L('strike the Colossus', 'golpear al Coloso')
         // Al lado del posadero, contratar; en la pradera lo dice pradera.js (nearHint).
@@ -8511,10 +8643,10 @@
         // es lo del juego (isWalkable) y las puertas son sus escaleras y la U. Los
         // datos de la pradera que el Field les deja (campamentos, entrada de la
         // cripta) no valen adentro.
-        const walled = ['dungeon', 'barbarian-camp', 'babel', 'hyperborea']
+        const walled = ['dungeon', 'barbarian-camp', 'babel', 'hyperborea', 'sur', 'norte']
         if (f && f.player && walled.includes(f.mode)) {
           const lay = f.layout || {}
-          const doors = f.mode === 'hyperborea' ? [f.gate, f.towerDoor] : []
+          const doors = ['hyperborea', 'sur', 'norte'].includes(f.mode) ? [f.gate, f.towerDoor] : []
           const exits = [lay.up, lay.down, lay.exit, ...doors].filter(Boolean)
           return {
             x: f.player.x,
@@ -9694,6 +9826,32 @@
             )
           )
         }
+        // Los capitulos aparte salen de las capitales. Con el dedo no hay tecla B ni N.
+        const harbor = live && !live.field && live.world && ['city', 'nox'].includes(live.world.map)
+        const chapters = [
+          juego &&
+            juego.sur && {
+              name: L('New chapter: the southern coast', 'Nuevo capitulo: la costa del sur'),
+              how: L('Take the boat from your city', 'Tomar el bote desde tu ciudad'),
+              key: 'b'
+            },
+          juego &&
+            juego.norte && {
+              name: L('New chapter: the road north', 'Nuevo capitulo: el camino al norte'),
+              how: L('Leave from your city on foot', 'Salir a pie desde tu ciudad'),
+              key: 'n'
+            }
+        ]
+        if (harbor && !live.duel && !live.invite && !live.talk) {
+          for (const { name, how, key } of chapters.filter(Boolean)) {
+            pauseSheet.append(
+              button(name, how + (touchPad ? '' : ` (${key.toUpperCase()})`), () => {
+                closePause()
+                if (session) session.press(key)
+              })
+            )
+          }
+        }
         pauseSheet.append(
           button(
             L('Combat strategy', 'Estrategia de combate'),
@@ -9866,7 +10024,10 @@
         waystone: ['rune', 'Travel', 'Viajar'],
         home: ['door', 'Enter', 'Entrar'],
         church: ['door', 'Enter', 'Entrar'],
-        tavern: ['door', 'Enter', 'Entrar']
+        tavern: ['door', 'Enter', 'Entrar'],
+        use: ['hand', 'Use', 'Usar'],
+        talk: ['talk', 'Talk', 'Hablar'],
+        read: ['text', 'Read', 'Leer']
       }
 
       let actionsReady = false
@@ -10072,6 +10233,7 @@
           st.combat,
           st.field,
           bossLive,
+          !!(st.sur && st.sur.foe),
           near ? near.kind + (near.name || '') : '',
           settings.run,
           settings.lang,
@@ -10222,7 +10384,17 @@
         // Caminando (ciudad, mapas, pradera o cripta sin pelea): USE pasa al
         // lugar grande y dice que va a hacer.
         const [icon, en, es] = (near && NEAR_ACT[near.kind]) || ['hand', 'Use', 'Usar']
-        setAct('f', null)
+        // En un capitulo aparte se golpea sin entrar en una pelea: F va al lado.
+        setAct(
+          'f',
+          st.sur && {
+            icon: 'sword',
+            label: L('Strike', 'Golpear'),
+            area: 'e',
+            hot: st.sur.foe,
+            dim: !st.sur.foe
+          }
+        )
         setAct('e', {
           icon,
           label: L(en, es),
@@ -11441,6 +11613,8 @@
           rotateClosed ||
           !touchPad ||
           paused ||
+          // Una pantalla de texto empieza justo donde va el aviso.
+          termShown ||
           innerHeight <= innerWidth ||
           (screen !== 'play' && screen !== 'tour')
         if (!rotate.hidden) {

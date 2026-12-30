@@ -18,6 +18,8 @@ const { WAYSTONES, BLOCK, BLOCKS, TRAVEL_FEE, fogged } = require('../lib/discove
 const { HYPERBOREA, ARRIVAL, TOWER_DOOR } = require('../lib/chapter-zero/continent.js')
 const { BABEL, floorPlan } = require('../lib/chapter-zero/babel.js')
 const { MAX_PLUS, TEMPERS, forgeLabel } = require('../lib/forge.js')
+const sur = require('../lib/sur/index.js')
+const norte = require('../lib/norte/index.js')
 
 const SLOTS = ['left_hand', 'right_hand', 'chest', 'head', 'boots']
 // Los mapas fijos del juego que la pagina arma en 3D.
@@ -101,6 +103,10 @@ function locationOf(runa) {
     if (field.mode === 'babel') return { kind: 'babel', floor: field.floor, ...at }
     if (field.mode === 'dungeon') return { kind: 'dungeon', ...at }
     if (field.mode === 'barbarian-camp') return { kind: 'barbarian-camp', ...at }
+    // El espejo de la terminal lo muestra en texto; la partida de la pagina, en 3D
+    // (live(), docs/sur.md).
+    if (field.mode === 'sur') return { kind: 'sur', ...at }
+    if (field.mode === 'norte') return { kind: 'norte', place: field.place, ...at }
     return { kind: 'field', ...at }
   }
   const walker = runa.walker
@@ -110,6 +116,11 @@ function locationOf(runa) {
 // Lo que tapa el mapa con una pantalla del juego: el inventario, una tienda, el
 // ranking, la wallet, los controles, las habilidades o un desafio que llega. La pagina la muestra
 // entera. El desafio que uno mando no tapa nada: se sigue caminando.
+/** El capitulo aparte que se esta jugando (docs/sur.md, docs/norte.md), o null. */
+function chapterOf(runa) {
+  return sur.view(runa) || norte.view(runa)
+}
+
 function overlayOf(runa) {
   if (runa.title) return 'title'
   if (runa.controlsOpen) return 'controls'
@@ -118,6 +129,8 @@ function overlayOf(runa) {
   if (runa.rankingOpen) return 'ranking'
   // Las habilidades (tecla C): la pagina las muestra en su panel (habilidades.js).
   if (runa.skillsOpen) return 'skills'
+  // De donde sale el relato de un capitulo aparte: la pantalla de texto del juego.
+  if (runa.surPage || runa.nortePage) return 'source'
   // El grupo (tecla U, lib/party.js): la pagina lo muestra en su panel (grupo.js).
   if (runa.partyOpen) return 'party'
   // La charla (lib/game.js openTalk): la caja de dialogo de la pagina muestra `talk`.
@@ -145,6 +158,8 @@ function nearOf(runa) {
   }
   const field = runa.field
   if (field) {
+    const chapter = chapterOf(runa)
+    if (chapter) return chapter.near && { ...chapter.near, name: chapter.near.text }
     // Hiperborea habla y viaja como la pradera (lib/chapter-zero, `interactive`).
     const open = field.mode === 'field' || field.mode === 'hyperborea'
     if (!open || field.combat || !field.player) return null
@@ -641,6 +656,8 @@ function regionOf(runa) {
     if (field.mode === 'barbarian-camp' && field.camp) return 'camp:' + field.camp.id
     if (field.mode === 'boss') return 'boss'
     if (field.mode === 'hyperborea') return 'hyperborea'
+    if (field.mode === 'sur') return 'sur'
+    if (field.mode === 'norte') return 'norte-' + field.place
     if (field.mode === 'babel') return 'babel-' + (Math.floor(Number(field.floor)) || 1)
     return 'field'
   }
@@ -895,7 +912,10 @@ function atlasOf(runa, story = runa.storySummary()) {
   const field = runa.field
   const boss = field && field.mode === 'boss' && field.boss ? field.boss : null
   const camps = campsOf(runa)
-  const target = storyTarget(story, region, camps, at, boss)
+  const chapter = chapterOf(runa)
+  const target = chapter
+    ? chapter.target && { kind: 'chapter', region, ...chapter.target }
+    : storyTarget(story, region, camps, at, boss)
   const graph = gateGraph()
   const atlas = runa.player && runa.player.atlas
   const discovered = discoveredOf(atlas)
@@ -954,6 +974,7 @@ function live(runa) {
     maxhp = arena.self.maxHp
   }
   const story = runa.title ? null : runa.storySummary()
+  const chapter = chapterOf(runa)
   return {
     title: !!runa.title,
     naming: !!runa.naming,
@@ -972,7 +993,11 @@ function live(runa) {
     potions: sheet.potions,
     location,
     scene: sceneOf(location),
-    world: worldOf(location),
+    world: chapter
+      ? { map: chapter.map || 'sur', x: location.x, y: location.y }
+      : worldOf(location),
+    // Un capitulo aparte (docs/sur.md, docs/norte.md), o null.
+    sur: chapter,
     field: field ? field.mode : null,
     combat: !!fight,
     duel: !!(runa.duel && runa.duel.active),

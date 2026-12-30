@@ -53,6 +53,10 @@ const RECIBO_PUB =
 const continent = require('../lib/chapter-zero/continent.js')
 const chapterZeroGame = require('../lib/chapter-zero/index.js')
 const babel = require('../lib/chapter-zero/babel.js')
+// El capitulo del sur (docs/sur.md): con RUNA_SUR=0, su reemplazo vacio.
+const southern = require('../lib/sur/index.js')
+// Y el del norte (docs/norte.md), igual con RUNA_NORTE=0.
+const northern = require('../lib/norte/index.js')
 
 // La pradera para la vista 3D (tripo-pradera.js): el campo del juego tal cual,
 // para armar una sin partida (el recorrido) y para leer el suelo y el arte de
@@ -154,6 +158,8 @@ function start(opts = {}) {
   const runa = new Runa({
     presence: false,
     language: opts.language || 'en',
+    sur: globalThis.__RUNA_SUR__ === true,
+    norte: globalThis.__RUNA_NORTE__ === true,
     saves: new SaveStore(folder),
     walletSigner: WALLET ? opts.walletSigner || createFreighterSigner() : null,
     walletExternal: WALLET ? opts.walletExternal || createSep7Signer() : null
@@ -780,6 +786,9 @@ module.exports = {
     channels: chat.channels,
     CHANNELS: chat.CHANNELS
   },
+  // El lugar del capitulo del sur, o null si este paquete no lo trae.
+  sur: southern.scene(),
+  norte: northern.scene(),
   // Capitulo Cero (scripts/chapter-zero/hiperborea-3d.js lo dibuja).
   chapterZero: {
     continent: new continent.Continent(),
