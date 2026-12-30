@@ -45,6 +45,11 @@ const FIRMA = process.env.RUNA_SIN_WALLET ? path.join(SHIMS, 'sin-firma.js') : n
 // nada. El armario con lo gratis y los looks ajenos siguen.
 const TIENDA = process.env.RUNA_SIN_WALLET ? path.join(SHIMS, 'sin-tienda.js') : null
 
+// Los capitulos del sur y del norte (docs/sur.md, docs/norte.md) van en todo paquete.
+// Con RUNA_SUR=0 o RUNA_NORTE=0 ese capitulo no viaja: ni su texto ni sus mapas.
+const SUR = path.join(SHIMS, 'sin-sur.js')
+const NORTE = path.join(SHIMS, 'sin-norte.js')
+
 // La pagina solo valida direcciones: en vez de stellar-base entera (un tercio del
 // paquete) va el validador solo.
 const STRKEY = path.join(SHIMS, 'strkey.js')
@@ -77,6 +82,12 @@ const platform = {
     build.onResolve({ filter: /^\.\/navegador\/firma-(freighter|sep7)\.js$/ }, () =>
       FIRMA ? { path: FIRMA } : undefined
     )
+    build.onResolve({ filter: /(^\.|^\.\.\/lib)\/sur\/index\.js$/ }, () =>
+      process.env.RUNA_SUR === '0' ? { path: SUR } : undefined
+    )
+    build.onResolve({ filter: /(^\.|^\.\.\/lib)\/norte\/index\.js$/ }, () =>
+      process.env.RUNA_NORTE === '0' ? { path: NORTE } : undefined
+    )
     build.onResolve({ filter: /\/stellar-base\.bundle\.js$/ }, () => ({ path: STRKEY }))
     build.onResolve({ filter: /^\.\/navegador\/tienda\.js$/ }, () =>
       TIENDA ? { path: TIENDA } : undefined
@@ -108,6 +119,9 @@ async function buildGame(outfile = GAME_JS) {
       'globalThis.__RUNA_MUNDO__': String(
         !process.env.RUNA_SIN_WALLET || !!process.env.RUNA_CON_MUNDO
       ),
+      // Los capitulos aparte, prendidos salvo que se saquen.
+      'globalThis.__RUNA_SUR__': String(process.env.RUNA_SUR !== '0'),
+      'globalThis.__RUNA_NORTE__': String(process.env.RUNA_NORTE !== '0'),
       // La tienda de cosmeticos: sin wallet no hay (Steam, patch.gg).
       ...shopDefines()
     },

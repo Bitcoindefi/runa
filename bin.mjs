@@ -19,6 +19,10 @@ const cmd = command(
   flag('--name <name>', 'name other players see in the town'),
   flag('--lang <language>', 'interface language: es or en (default es)'),
   flag('--solo', 'play without presence, nobody sees you and you see nobody'),
+  flag(
+    '--no-chapters',
+    'play without the southern and northern chapters (docs/sur.md, docs/norte.md)'
+  ),
   flag('--teclas', 'accept keys from the 3D viewer page (scripts/tripo-viewer.js /heroe)')
 )
 
@@ -88,6 +92,8 @@ runa = new Runa({
   name: cmd.flags.name,
   language: cmd.flags.lang,
   presence: !cmd.flags.solo,
+  sur: cmd.flags.chapters !== false,
+  norte: cmd.flags.chapters !== false,
   saves: new SaveStore(path.join(dir, 'saves'))
 })
 const program = new Program(runa)
