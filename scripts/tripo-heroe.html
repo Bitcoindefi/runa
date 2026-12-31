@@ -10769,7 +10769,7 @@
           const person = fieldNpc(runa)
           id = person && person.id
         } else if (!runa.title && !(runa.duel && runa.duel.active) && !runa.walker.action()) {
-          const npc = runa.nearbyNpc()
+          const { npc } = runa.reach()
           id = npc && npc.id
         }
         if (id) world.built.greet(id)
@@ -10791,7 +10791,7 @@
         if (!runa || !exploring(session.state())) return null
         if (runa.field) return fieldNpc(runa)
         if (runa.title || (runa.duel && runa.duel.active) || runa.walker.action()) return null
-        return runa.nearbyNpc()
+        return runa.reach().npc || null
       }
 
       // Con quien habla la caja de dialogo en la partida, y si sigue al lado: la

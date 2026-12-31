@@ -146,7 +146,7 @@ function overlayOf(runa) {
   return null
 }
 
-// Lo que hay al lado para la tecla E, como lo decide enter() en game.js: una
+// Lo que hay al lado para la tecla E, como lo decide reach() en game.js: una
 // salida, un NPC, el ranking, una piedra de viaje y, si no, otro jugador para
 // desafiar. En la pradera solo la piedra de viaje (sin una guia ni un aventurero
 // parado al lado: E le habla a esa persona).
@@ -170,19 +170,14 @@ function nearOf(runa) {
   }
   const action = runa.walker.action()
   if (action) return { kind: action.kind, to: action.to || null, shop: action.shop || null }
-  const npc = runa.nearbyNpc()
+  const { npc, landmark, waystone: stone, peer } = runa.reach()
   // Sira y Theryn abren la herreria con E (lib/forge.js).
   if (npc && npc.action && npc.action.kind === 'smithy') {
     return { kind: 'smithy', name: npc.name, role: npc.role || '', tier: npc.action.tier || 3 }
   }
   if (npc) return { kind: 'npc', name: npc.name, role: npc.role || '' }
-  const landmark = runa.nearbyLandmark()
-  if (landmark && landmark.action && landmark.action.kind === 'ranking') {
-    return { kind: 'ranking', name: landmark.name }
-  }
-  const stone = waystone()
-  if (stone) return stone
-  const peer = runa.nearbyPlayer()
+  if (landmark) return { kind: 'ranking', name: landmark.name }
+  if (stone) return waystone()
   if (peer) return { kind: 'player', id: peer.id, name: peer.name }
   return null
 }
