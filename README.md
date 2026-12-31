@@ -52,6 +52,32 @@ node scripts/tripo-viewer.js --fetch-lib
 node scripts/prueba-arena.mjs --only 9
 ```
 
+### How to run
+
+You need [Node.js](https://nodejs.org) 22 or newer and Chrome or Edge. There is no
+server to set up, no key and no environment variable.
+
+```bash
+git clone https://github.com/Bitcoindefi/runa.git
+cd runa
+npm install
+npm run tripo:viewer -- --fetch-lib
+npm run tripo:viewer
+```
+
+Then open <http://127.0.0.1:4173/heroe>. `npm install` takes about 2 GB of disk, most of
+it for the terminal version. `--fetch-lib` downloads three.js and is only needed once.
+The 3D models of the published game are not in this repository, so a clone draws people
+and buildings as simple shapes; the rules, the duels and the stakes are the same.
+
+To try a staked duel by hand, open the game in two browser profiles, each with Freighter
+on testnet and an account funded by
+[Friendbot](https://lab.stellar.org/account/fund). Add the same room to both addresses,
+for example `http://127.0.0.1:4173/heroe?room=TEST42`, and follow the four steps above.
+
+To run the tests: `npm test` for the game, and `cargo test` inside `contracts/duel-arena`
+for the contract.
+
 Where the code is: [`contracts/duel-arena`](contracts/duel-arena/src/lib.rs) (the
 contract, 13 tests), [`lib/stake.js`](lib/stake.js) (the stake inside the game),
 [`lib/duel-chain.js`](lib/duel-chain.js) and [`lib/stellar.js`](lib/stellar.js) (building,
