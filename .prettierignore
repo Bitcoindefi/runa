@@ -4,3 +4,6 @@ vendor/
 # Artefactos de Rust. Los regenera cargo, no son fuente.
 contracts/target/
 contracts/**/test_snapshots/
+
+# Los cuadros de los cuerpos del heroe, en una sola linea (glb-to-ascii.py --compact).
+assets/ascii/heroe-*.json

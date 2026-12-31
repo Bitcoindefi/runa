@@ -9,7 +9,9 @@ import * as THREE from '../../vendor/three/three.core.js'
 import { abrirGltf, leer, valores } from './glb.mjs'
 
 const [salida, entrada, clip = 'Idle', segundo = '0'] = process.argv.slice(2)
-if (!salida || !entrada) throw new Error('uso: posar.mjs <salida.glb> <cuerpo.glb> [clip] [segundo]')
+if (!salida || !entrada) {
+  throw new Error('uso: posar.mjs <salida.glb> <cuerpo.glb> [clip] [segundo]')
+}
 const { io, Document } = abrirGltf()
 const doc = await io.readBinary(new Uint8Array(fs.readFileSync(entrada)))
 const { malla, huesos } = leer(doc)
@@ -25,7 +27,10 @@ const lugares = new Map()
 for (const channel of anim.listChannels()) {
   const times = valores(channel.getSampler().getInput())
   const values = valores(channel.getSampler().getOutput())
-  const at = Math.max(0, times.findLastIndex((t) => t <= Number(segundo)))
+  const at = Math.max(
+    0,
+    times.findLastIndex((t) => t <= Number(segundo))
+  )
   const name = channel.getTargetNode().getName()
   if (channel.getTargetPath() === 'rotation') {
     giros.set(name, new THREE.Quaternion().fromArray(values, at * 4).normalize())
@@ -68,7 +73,11 @@ for (const [ancho, fondo, desde, hasta] of [
   [0.1, 0.03, 0.07, 0.095],
   [0.04, 0.016, 0.095, 0.5]
 ]) {
-  const box = new THREE.BoxGeometry(ancho, hasta - desde, fondo).translate(0, (desde + hasta) / 2, 0)
+  const box = new THREE.BoxGeometry(ancho, hasta - desde, fondo).translate(
+    0,
+    (desde + hasta) / 2,
+    0
+  )
   const base = puntos.length
   const position = box.getAttribute('position')
   for (let i = 0; i < position.count; i++) {
@@ -80,7 +89,8 @@ for (const [ancho, fondo, desde, hasta] of [
 
 const out = new Document()
 const buffer = out.createBuffer()
-const accessor = (type, array) => out.createAccessor().setType(type).setArray(array).setBuffer(buffer)
+const accessor = (type, array) =>
+  out.createAccessor().setType(type).setArray(array).setBuffer(buffer)
 const part = out
   .createPrimitive()
   .setIndices(accessor('SCALAR', Uint32Array.from(tri)))

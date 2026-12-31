@@ -266,8 +266,9 @@ try {
     if (delHeroe || !argv.length) await hornearHeroe(tools, anim, fuente)
   }
   const filas = { ...ELENCO }
-  for (const [nombre, fila] of Object.entries(HEROES))
+  for (const [nombre, fila] of Object.entries(HEROES)) {
     filas['heroe-' + nombre] = { ...fila, heroe: true }
+  }
   for (const nombre of argv.length || delHeroe ? argv : Object.keys(filas)) {
     if (!filas[nombre]) throw new Error(`${nombre} no esta en elenco.mjs ni en heroes.mjs`)
     await hornear(tools, de, nombre, filas[nombre])
