@@ -4,9 +4,40 @@ Los contratos Soroban de runa. Rust, no JavaScript, porque corren en la red y no
 en la maquina del jugador.
 
 ```
-medicion/   cuanto cuesta rehacer una pelea adentro de un contrato
-jefe/       el jefe del mundo: la unica autoridad sobre su vida
+duel-arena/        el pozo de un duelo con apuesta. Desplegado en TESTNET y en uso
+medicion/          cuanto cuesta rehacer una pelea adentro de un contrato
+jefe/              el jefe del mundo: la unica autoridad sobre su vida
+runa_item_token/   objetos del juego como fichas
 ```
+
+## duel-arena, el que usa el juego
+
+Guarda la apuesta de los dos y se la paga a quien gana. Lo que garantiza:
+
+- nadie queda metido en un duelo que no firmo: el retador nombra al rival, el
+  monto, la version de las reglas y el hash de su ficha, y el rival firma sobre
+  ese mismo duelo;
+- un pozo nunca queda trabado: cada etapa tiene un plazo y, vencido, cualquiera
+  puede devolver cada apuesta a su dueno (`refund`);
+- un duelo nunca paga mas de lo que se deposito para el.
+
+No mira la pelea. Paga cuando el que perdio firma la derrota (`concede`) o cuando
+nadie discute un reclamo. No tiene administrador.
+
+| llamada                                | quien firma   | cuando                                        |
+| -------------------------------------- | ------------- | --------------------------------------------- |
+| `create_duel`                          | el retador    | deposita y reta                               |
+| `accept_duel`                          | el rival      | deposita, hasta una hora despues              |
+| `cancel_duel`                          | el retador    | mientras nadie acepto                         |
+| `concede`                              | el que pierde | paga en el acto                               |
+| `reveal_challenger`, `reveal_opponent` | cualquiera    | publica la ficha detras del hash              |
+| `publish_result`                       | quien reclama | con las dos fichas; abre 10 min para discutir |
+| `settle`                               | cualquiera    | cobra un reclamo que nadie discutio           |
+| `resolve_consensus`                    | los dos       | se ponen de acuerdo                           |
+| `refund`                               | cualquiera    | vencido el plazo, cada apuesta a su dueno     |
+
+El id, el wasm y como se desplego estan en [docs/wallet.md](../docs/wallet.md).
+Sus pruebas: `cd contracts/duel-arena && cargo test`.
 
 ## Por que existe esto
 
