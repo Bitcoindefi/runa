@@ -2033,6 +2033,7 @@
       import { createWaystones } from './piedras.js'
       import { createTrack, placeOf as peerPlace, nearest, RIGS, CLIPS } from './jugadores.js'
       import { armarioPage, createLooks } from './armario.js'
+      import { fichaDe, tomarArma, vestirCuerpo } from './heroes.js'
 
       // Runa en 2.5D. Desde el menu de titulo se elige como estar en el mundo:
       //  - Jugar: el juego de la terminal corre entero en esta pagina (juego.js es
@@ -2339,6 +2340,11 @@
           lookOverride = value && typeof value === 'object' ? { ...value } : null
           lookFrame(null)
           return true
+        },
+        // Igual con el cuerpo (el texto de lib/cuerpos.js); null vuelve al elegido.
+        body(text) {
+          bodyOverride = text || null
+          return loadAvatar()
         },
         swing: (wait) => swingSword(wait),
         // Los clips de pelea del heroe (golpes.js Fighter), o null si no llegaron.
@@ -2684,8 +2690,10 @@
       const hero = stickman()
       scene.add(hero.root)
 
-      // En el mundo camina el heroe de Tripo; el stickman con el equipo cambiable
-      // queda para la vitrina. heroe-anim.glb es el heroe rehecho en pose A con
+      // En el mundo camina el heroe de Tripo, con el cuerpo que se eligio (specOf,
+      // lib/cuerpos.js); el stickman con el equipo cambiable queda para la vitrina.
+      // Estos son los de antes, para cuando no hay ninguno de esos: heroe-anim.glb es
+      // el heroe rehecho en pose A con
       // Tripo H3.1 desde Higgsfield, con el esqueleto y los clips Idle, Walk y Run
       // que le puso Higgsfield, y ya mira hacia +z. Si no esta, camina heroe.glb,
       // el original: sin esqueleto, mirando hacia +x y con un balanceo al caminar.
@@ -2740,31 +2748,102 @@
       avatar.add(avatarHands.left_hand, avatarHands.right_hand)
       const headSize = { width: 0.42, depth: 0.42 }
       let avatarBody = null
+      // Lo propio de un cuerpo nuevo (heroes.js vestirCuerpo); null con los de antes.
+      let avatarDress = null
+      // Lo que esta bajando: { file, done }.
       let avatarLoading = null
       const avatarFailed = new Set()
       let mixer = null
       const gaits = {}
       let gait = null
       let gaitClip = ''
+
+      // El cuerpo que pide un texto de lib/cuerpos.js, o el primero que haya.
+      const hasModel = (file) => models.has(file) && !avatarFailed.has(file)
+      const specOf = (text) =>
+        fichaDe(juego && juego.cuerpos, text, hasModel) ||
+        AVATARS.find((entry) => hasModel(entry.file)) ||
+        null
+      // El del heroe propio: el que dice la partida o, en el menu, el de la ultima.
+      let myBody = null
+      let bodyOverride = null
+      function bodyWanted() {
+        if (bodyOverride) return bodyOverride
+        if (myBody !== null) return myBody
+        const played = slotsOf().filter((slot) => !slot.empty && !slot.corrupt)
+        const last = played.sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)))[0]
+        return last ? last.cuerpo : ''
+      }
+      function setBody(text) {
+        if (text === myBody) return
+        myBody = text
+        // El tinte de los demas depende de si van con el mismo.
+        for (const entry of peers.values()) entry.look.key = ''
+        loadAvatar()
+      }
+
+      // Pone a su alto y sobre el piso un modelo de los de antes, que vienen como sea.
+      function standUp(object, spec) {
+        object.rotation.y = spec.yaw
+        object.updateMatrixWorld(true)
+        const box = new THREE.Box3().setFromObject(object)
+        object.scale.multiplyScalar(spec.height / box.getSize(new THREE.Vector3()).y)
+        object.updateMatrixWorld(true)
+        const placed = new THREE.Box3().setFromObject(object)
+        const mid = placed.getCenter(new THREE.Vector3())
+        object.position.x -= mid.x
+        object.position.z -= mid.z
+        object.position.y -= placed.min.y
+      }
+
+      // Suelta el cuerpo de ahora: lo que colgaba de sus huesos vuelve al grupo.
+      function dropAvatar() {
+        if (!avatarBody) return
+        for (const holder of [avatarHead, avatarHands.left_hand, avatarHands.right_hand]) {
+          avatar.add(holder)
+          holder.position.set(0, 0, 0)
+          holder.quaternion.identity()
+          holder.scale.setScalar(1)
+        }
+        looks.soltar(heroLook)
+        if (mixer) mixer.stopAllAction()
+        mixer = null
+        for (const name of Object.keys(gaits)) delete gaits[name]
+        gait = null
+        gaitClip = ''
+        heroFighter = null
+        avatar.remove(avatarBody)
+        dropRig(avatarBody)
+        if (avatarDress) for (const material of avatarDress.materials) material.dispose()
+        avatarBody = avatarDress = null
+      }
+
+      // Deja puesto el cuerpo que toca. Cambiar solo los colores no baja nada, y el de
+      // antes sigue ahi hasta que el nuevo esta listo.
       function loadAvatar() {
-        if (avatarBody || avatarLoading) return avatarLoading || Promise.resolve()
-        const chosen = AVATARS.find(
-          (entry) => models.has(entry.file) && !avatarFailed.has(entry.file)
-        )
+        // Cuales hay lo dice el juego, que baja aparte.
+        if (!juego && gameTask) return gameTask.then(loadAvatar)
+        const chosen = specOf(bodyWanted())
         if (!chosen) return Promise.resolve()
-        avatarLoading = loadRig(chosen.file)
+        if (avatarBody && AVATAR.file === chosen.file) {
+          avatarLoading = null
+          if (avatarDress) avatarDress.repintar(chosen.colores)
+          return Promise.resolve()
+        }
+        if (avatarLoading && avatarLoading.file === chosen.file) return avatarLoading.done
+        const asked = { file: chosen.file, done: null }
+        avatarLoading = asked
+        asked.done = loadRig(chosen.file)
           .then(({ object, clips }) => {
-            AVATAR = chosen
-            object.rotation.y = chosen.yaw
-            object.updateMatrixWorld(true)
-            const box = new THREE.Box3().setFromObject(object)
-            object.scale.multiplyScalar(chosen.height / box.getSize(new THREE.Vector3()).y)
-            object.updateMatrixWorld(true)
-            const placed = new THREE.Box3().setFromObject(object)
-            const mid = placed.getCenter(new THREE.Vector3())
-            object.position.x -= mid.x
-            object.position.z -= mid.z
-            object.position.y -= placed.min.y
+            if (avatarLoading !== asked) return dropRig(object)
+            avatarLoading = null
+            // Los colores pudieron cambiar mientras bajaba.
+            const now = specOf(bodyWanted())
+            const spec = now && now.file === chosen.file ? now : chosen
+            dropAvatar()
+            AVATAR = spec
+            if (spec.own) avatarDress = vestirCuerpo(object, spec, clips)
+            else standUp(object, spec)
             object.traverse((child) => {
               if (child.isMesh) {
                 child.castShadow = true
@@ -2778,7 +2857,7 @@
             // La cabeza se mide en la pose de reposo, antes de animar, y el yelmo se
             // engancha al hueso Head para seguir la animacion.
             findHead(object)
-            if (chosen.rigged) {
+            if (spec.rigged) {
               const head = object.getObjectByName('Head')
               if (head) head.attach(avatarHead)
               // Cada soporte se pone en la pose de reposo con los ejes que tiene el
@@ -2788,6 +2867,7 @@
               // dedos (`reach` del antebrazo desde el codo); el escudo, en el medio
               // del antebrazo.
               hangHands(object, avatar, avatarHands)
+              if (spec.own) tomarArma(object, avatarHands, spec.height)
               mixer = new THREE.AnimationMixer(object)
               for (const name of ['Idle', 'Walk', 'Run']) {
                 const clip = THREE.AnimationClip.findByName(clips, name)
@@ -2801,9 +2881,12 @@
           .catch((error) => {
             console.warn('sin el heroe de Tripo', chosen.file, error)
             avatarFailed.add(chosen.file)
+            if (avatarLoading !== asked) return
             avatarLoading = null
+            // Queda el que ya estaba o, sin ninguno, el que sigue.
+            if (!avatarBody) return loadAvatar()
           })
-        return avatarLoading
+        return asked.done
       }
       function useAvatar(on) {
         const ready = on && !!avatarBody
@@ -2836,6 +2919,13 @@
       // en el 8% mas alto del cuerpo (el heroe no levanta nada por encima). Con
       // esqueleto se miden los vertices ya deformados por los huesos.
       function findHead(object) {
+        // Los cuerpos nuevos: desde el hueso de la cabeza y en metros (heroes.js YELMOS).
+        // Medirlos no sirve, arriba les asoman flechas, rodetes y hombreras.
+        if (avatarDress) {
+          avatarHead.position.copy(avatarDress.cabeza)
+          headSize.width = headSize.depth = 1
+          return
+        }
         avatar.updateMatrixWorld(true)
         const inverse = new THREE.Matrix4().copy(avatar.matrixWorld).invert()
         const toAvatar = new THREE.Matrix4()
@@ -2870,6 +2960,8 @@
       // La pieza para la cabeza del heroe de Tripo envuelve su cabeza. Va dentro
       // de un grupo para que el pop de equipar no le pise la escala.
       async function avatarPiece(id) {
+        // A algunos cuerpos no les entra: ya llevan casco o capucha.
+        if (AVATAR.fits && AVATAR.fits[id] === null) return null
         let object = null
         try {
           object = await tripoPiece(id, 'head', 1)
@@ -3063,7 +3155,8 @@
           heroFighter = fights.fighter({
             object: avatarBody,
             mixer,
-            socket: avatarHands.left_hand
+            socket: avatarHands.left_hand,
+            own: avatarDress && avatarDress.pelea
           })
           if (!heroFighter) return
         }
@@ -3084,8 +3177,15 @@
       let lookOverride = null
       function lookFrame(st) {
         if (st && st.look) myLook = st.look
+        if (st && st.cuerpo) setBody(st.cuerpo)
         const rig = AVATAR.rigged ? avatarBody : null
-        looks.vestir(heroLook, lookOverride || myLook, { rig, root: hero.root, clone: true })
+        // Los cuerpos nuevos ya traen materiales propios.
+        looks.vestir(heroLook, lookOverride || myLook, {
+          rig,
+          root: hero.root,
+          clone: !avatarDress,
+          colgar: avatarDress && avatarDress.colgar
+        })
       }
       // Cada copia de loadRig trae esqueletos propios, con su textura de huesos
       // en la GPU: al soltar la copia se liberan (la geometria y los materiales
@@ -5823,6 +5923,9 @@
           // Si lleva (o esta bajando) el heroe animado, y que pedido vale.
           dressing: false,
           dressToken: 0,
+          // El cuerpo que eligio y lo propio de ese cuerpo (heroes.js).
+          cuerpo: who.cuerpo || '',
+          dress: null,
           figure: null
         }
         holder.add(entry.body)
@@ -5841,40 +5944,38 @@
         }
         scene.add(root)
         peers.set(who.id, entry)
-        if (duel && avatarBody) dressRival(entry, AVATAR, rivalTint)
+        if (duel && avatarBody) dressRival(entry)
         return entry
       }
 
-      // El heroe de Tripo con esqueleto (Idle, Walk, Run), si esta: el de los
-      // jugadores de la sala. null si solo hay el quieto.
-      function peerSpec() {
-        return (
-          AVATARS.find(
-            (spec) => spec.rigged && models.has(spec.file) && !avatarFailed.has(spec.file)
-          ) || null
-        )
+      // El cuerpo con esqueleto (Idle, Walk, Run) de un jugador de la sala. null si
+      // solo hay el quieto.
+      function peerSpec(entry) {
+        const spec = specOf(entry.cuerpo)
+        return spec && spec.rigged ? spec : null
+      }
+      // Otro igual al heroe propio va tenido, para no confundirlos: de rojo el rival y
+      // de celeste el resto. El que eligio otro cuerpo se ve como lo eligio.
+      function peerTintOf(entry) {
+        if (avatarDress && entry.cuerpo !== bodyWanted()) return null
+        return entry.duel ? rivalTint : peerTint
       }
 
-      // El rival (o un jugador cercano) con el cuerpo del heroe de Tripo: el GLB
-      // ya esta en cache, asi que no baja nada nuevo. Materiales propios para que
-      // el del jugador no cambie de color; la geometria se comparte y no se
+      // El rival (o un jugador cercano) con el cuerpo que eligio. Materiales propios
+      // para que el del jugador no cambie de color; la geometria se comparte y no se
       // libera.
-      function dressRival(entry, spec, tint, glow = null) {
+      function dressRival(entry) {
+        const spec = peerSpec(entry)
+        if (!spec) return
+        const tint = peerTintOf(entry)
+        const glow = entry.duel || !tint ? null : peerGlow
         entry.dressing = true
         const token = ++entry.dressToken
         loadRig(spec.file)
           .then(({ object, clips }) => {
             if (peers.get(entry.id) !== entry || entry.dressToken !== token) return
-            object.rotation.y = spec.yaw
-            object.updateMatrixWorld(true)
-            const box = new THREE.Box3().setFromObject(object)
-            object.scale.multiplyScalar(spec.height / box.getSize(new THREE.Vector3()).y)
-            object.updateMatrixWorld(true)
-            const placed = new THREE.Box3().setFromObject(object)
-            const mid = placed.getCenter(new THREE.Vector3())
-            object.position.x -= mid.x
-            object.position.z -= mid.z
-            object.position.y -= placed.min.y
+            if (spec.own) entry.dress = vestirCuerpo(object, spec, clips)
+            else standUp(object, spec)
             object.traverse((child) => {
               if (!child.isMesh) return
               child.castShadow = true
@@ -5882,10 +5983,10 @@
               // la pose del primer cuadro (unbound) y se agranda para el paso.
               if (child.isSkinnedMesh) child.userData.unbound = true
               const own = [child.material].flat().map((material) => {
-                const copy = material.clone()
+                const copy = spec.own ? material : material.clone()
                 // El color sin tenir, para cambiarlo por el tinte de su look.
                 if (copy.color) copy.userData.base = copy.color.clone()
-                if (copy.color) copy.color.multiply(tint)
+                if (copy.color && tint) copy.color.multiply(tint)
                 if (glow && copy.emissive) copy.emissive.copy(glow)
                 entry.materials.push(copy)
                 return copy
@@ -5901,6 +6002,7 @@
               const hands = { left_hand: new THREE.Group(), right_hand: new THREE.Group() }
               entry.holder.add(hands.left_hand, hands.right_hand)
               hangHands(object, entry.holder, hands)
+              if (spec.own) tomarArma(object, hands, spec.height)
               entry.hand = hands.left_hand
             }
             if (spec.rigged) {
@@ -5943,7 +6045,7 @@
         entry.mixer = null
         entry.clips = {}
         entry.clip = ''
-        entry.rig = null
+        entry.rig = entry.dress = null
         entry.hand = entry.weapon = entry.fighter = null
       }
 
@@ -5966,7 +6068,8 @@
           entry.fighter = fights.fighter({
             object: entry.rig,
             mixer: entry.mixer,
-            socket: entry.hand
+            socket: entry.hand,
+            own: entry.dress && entry.dress.pelea
           })
           if (!entry.fighter) return
         }
@@ -5993,7 +6096,7 @@
         if (!entry.rig) return
         entry.holder.remove(entry.body)
         freeRig(entry)
-        entry.body = entry.figure || figure('cyan')
+        entry.body = entry.figure || figure(entry.duel ? 'red' : 'cyan')
         entry.figure = null
         entry.holder.add(entry.body)
       }
@@ -6062,7 +6165,8 @@
         if (!entry.mixer) return
         const name = CLIPS[at.g]
         const gait = name === 'Run' ? GAITS.run : GAITS.walk
-        const scale = at.g ? Math.min(gait.most, Math.max(0.8, at.speed / gait.pace)) : 1
+        const pace = entry.dress ? entry.dress.pace[gait.clip] : gait.pace
+        const scale = at.g ? Math.min(gait.most, Math.max(0.8, at.speed / pace)) : 1
         peerClip(entry, name, scale)
         entry.mixer.update(dt)
         boundRig(entry)
@@ -6130,10 +6234,22 @@
       function lookPeer(entry, who) {
         const look = who.look && typeof who.look === 'object' ? who.look : {}
         peerLooks.set(entry.id, look)
+        // Se cambio de cuerpo: suelta el que tiene y se viste con el nuevo.
+        const body = who.cuerpo || ''
+        if (body !== entry.cuerpo) {
+          const same = entry.dress && peerSpec(entry).file === (specOf(body) || {}).file
+          entry.cuerpo = body
+          if (same) entry.dress.repintar(peerSpec(entry).colores)
+          else {
+            undressPeer(entry)
+            if (entry.duel) dressRival(entry)
+          }
+        }
         looks.vestir(entry.look, look, {
           rig: entry.rig,
           root: entry.root,
-          fallback: entry.duel ? rivalTint : peerTint
+          fallback: peerTintOf(entry),
+          colgar: entry.dress && entry.dress.colgar
         })
         const style = looks.etiqueta(look, settings.lang)
         const key = JSON.stringify(style)
@@ -6155,7 +6271,6 @@
         const now = performance.now()
         if (now - peerRankAt < 500) return
         peerRankAt = now
-        const spec = peerSpec()
         const near = []
         for (const entry of peers.values()) {
           if (entry.duel) continue
@@ -6163,11 +6278,11 @@
           near.push({ id: entry.id, d })
         }
         // Con memoria (los que ya lo llevan), asi no se turnan el rig.
-        peerRanked = spec ? nearest(near, peerRigs, peerRanked) : new Set()
+        peerRanked = nearest(near, peerRigs, peerRanked)
         for (const entry of peers.values()) {
           if (entry.duel) continue
           const want = peerRanked.has(entry.id)
-          if (want && !entry.dressing) dressRival(entry, spec, peerTint, peerGlow)
+          if (want && !entry.dressing) dressRival(entry)
           else if (!want && entry.dressing) undressPeer(entry)
         }
       }
@@ -6412,7 +6527,8 @@
             // Las piernas siguen la velocidad real del cuerpo.
             const base =
               screen === 'mirror' ? Math.max(velocity, 1) : Math.min(spec.speed * 1.25, velocity)
-            setGait(spec.clip, Math.min(spec.most, Math.max(0.8, base / spec.pace)))
+            const own = avatarDress ? avatarDress.pace[spec.clip] : spec.pace
+            setGait(spec.clip, Math.min(spec.most, Math.max(0.8, base / own)))
           }
         }
         // Sin esqueleto, el heroe de Tripo se balancea.
@@ -7870,6 +7986,7 @@
       // El juego empaquetado (scripts/build-juego.js). Pesa: se pide al arrancar
       // la pagina, mientras el menu ya se ve, y se reintenta como los mapas.
       let gameError = null
+      let gameTask = null
       async function loadGame() {
         // Un import() que fallo queda guardado como fallido para esa URL: cada
         // reintento pide otra. La URL va armada a mano: Safari (WebKit) ignora
@@ -7895,6 +8012,7 @@
             )
           )
         if (screen === 'menu' && menuPage.hidden) mainMenu()
+        gameTask = null
         return juego
       }
 
@@ -11709,7 +11827,7 @@
 
       // La lista de modelos se reintenta antes de arrancar: sin ella no aparece
       // ningun modelo de Tripo. El juego baja mientras tanto.
-      const gameReady = loadGame()
+      const gameReady = (gameTask = loadGame())
       for (let i = 0; !(await refreshModels()) && i < 4; i++) {
         await new Promise((resolve) => setTimeout(resolve, 600 * (i + 1)))
       }

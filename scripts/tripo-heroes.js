@@ -148,15 +148,16 @@ function colgar(hueso, m, alto) {
   }
 }
 
-// Como le va el yelmo de hierro a cada cuerpo (la pagina lo mide con su cabeza: `fits`).
-// null: no se le pone, porque ya lleva algo que no deja lugar.
+// Como le va el yelmo de hierro a cada cuerpo, en metros y desde el hueso de la cabeza:
+// cuanto mide de ancho, hasta donde sube y cuanto se corre hacia la nuca (`fits` en la
+// pagina). null: no se le pone, porque ya lleva algo que no deja lugar.
 const YELMOS = {
-  viajero: { grow: 1.28, lift: 0.06, back: 0.02 },
-  arquera: { grow: 1.28, lift: 0.06, back: 0.02 },
-  barbaro: { grow: 1.28, lift: 0.06, back: 0.02 },
-  forjadora: { grow: 1.28, lift: 0.06, back: 0.02 },
+  viajero: { grow: 0.39, lift: 0.32, back: 0.05 },
+  arquera: { grow: 0.38, lift: 0.32, back: 0.035 },
+  barbaro: { grow: 0.38, lift: 0.32, back: 0.035 },
+  forjadora: { grow: 0.41, lift: 0.33, back: 0.055 },
   enano: null,
-  elfo: { grow: 1.28, lift: 0.06, back: 0.02 },
+  elfo: { grow: 0.39, lift: 0.32, back: 0.02 },
   mago: null
 }
 
@@ -186,10 +187,10 @@ export function fichaDe(cuerpos, text, tiene) {
 
 /**
  * Deja listo un clon de ese GLB: a su alto, con materiales propios y sus colores. Devuelve
- * { materials, rest, pace, repintar(colores), colgar(hueso) }: la cadera derecha y a que
- * velocidad pisa sin patinar cada paso, en m/s.
+ * { materials, pelea, pace, repintar(colores), colgar(hueso) }: `pelea` es lo suyo para
+ * golpes-player.js y `pace`, a que velocidad pisa sin patinar cada paso, en m/s.
  */
-export function vestirCuerpo(object, spec) {
+export function vestirCuerpo(object, spec, clips) {
   const { height } = spec
   const runa = object.userData.runa || {}
   const m = medir(object)
@@ -208,9 +209,14 @@ export function vestirCuerpo(object, spec) {
   repintar(spec.colores)
   return {
     materials,
-    rest: object.getObjectByName('Hips').quaternion.clone(),
+    pelea: {
+      clips,
+      rest: object.getObjectByName('Hips').quaternion.clone(),
+      arma: 'left',
+      soporte: true
+    },
     pace: { Walk: runa.paso * height, Run: runa.carrera * height },
-    cabeza: m.cabeza,
+    cabeza: m.Head.clone().multiplyScalar(height),
     repintar,
     colgar: (hueso) => colgar(hueso, m, height)
   }
