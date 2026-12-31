@@ -14,14 +14,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import * as THREE from '../../vendor/three/three.core.js'
-import { CRAFTS, STYLES } from '../tripo-golpes.mjs'
+import { CRAFTS, MOVES, STYLES } from '../tripo-golpes.mjs'
 import { ELENCO } from './elenco.mjs'
-import { pintar } from './color.mjs'
+import { HEROES } from './heroes.mjs'
+import { marcar, pintar } from './color.mjs'
 import { abrirGltf, CUERPO, escribir, leer, RAIZ } from './glb.mjs'
 import * as mallas from './malla.mjs'
 import { AGARRE, forjar } from './forja.mjs'
 import { DEL_HEROE, GESTOS } from './gestos.mjs'
-import { gesto, leerFuente, leerHeroe, pasar, preparar } from './pase.mjs'
+import { gesto, leerFuente, leerHeroe, pasar, preparar, soporteDe } from './pase.mjs'
 
 const argv = process.argv.slice(2)
 const flag = (name) => {
@@ -58,6 +59,10 @@ function normalizar({ malla, huesos }, cresta = 0) {
   }
 }
 
+// Lo gordo de un mango, medio: con el cuerpo de 1 de alto.
+const MANGO = 0.009
+const PUNOS = new Set([STYLES.unarmed.guard, ...STYLES.unarmed.blows])
+
 // Los clips que le pide la pagina: los pasos y, si pelea, todo lo que el Fighter de
 // tripo-golpes.mjs puede pedir con el arma de su oficio.
 function clipsDe(oficio) {
@@ -80,6 +85,7 @@ async function hornear({ io, sharp }, { heroe, fuente }, nombre, fila) {
   let piezas = mallas.separar(malla)
   if (listar) return mostrar(piezas)
   if (fila.tinte) await pintar({ doc, malla, sharp }, fila.tinte)
+  const marcas = fila.partes && (await marcar({ doc, malla, sharp }, fila.partes))
 
   if (fila.vara) {
     mallas.sacarVara(malla, fila.vara)
@@ -91,13 +97,18 @@ async function hornear({ io, sharp }, { heroe, fuente }, nombre, fila) {
     arma = { ...arma, agarre: AGARRE, suelta: [{ dentro: caja }] }
     piezas = mallas.separar(malla)
   }
+  if (fila.puntas) mallas.achatar(malla, fila.puntas)
   for (const side of ['Left', 'Right']) {
     const agarra = arma && arma.mano === side
     mallas.cerrarMano(
       malla,
       huesos,
       side,
-      !agarra ? 'suelta' : arma.suelta && !arma.puno && 'cerrada'
+      fila.heroe && (side === 'Left' || fila.punos)
+        ? (side === 'Right' || !fila.puno) && 'cerrada'
+        : !agarra
+          ? 'suelta'
+          : arma.suelta && !arma.puno && 'cerrada'
     )
   }
   // Los dedos ya se movieron, pero ninguna de estas piezas es una mano.
@@ -124,14 +135,16 @@ async function hornear({ io, sharp }, { heroe, fuente }, nombre, fila) {
   // Los de OpenGame ya vienen con los pesos bien puestos.
   if (!fila.opengame) {
     mallas.fijarCabeza(malla, huesos)
-    mallas.soltarBrazos(malla, piezas, huesos, fila.gordo)
+    mallas.soltarBrazos(malla, piezas, huesos, fila.gordo, fila.puno)
     const listos = new Set([
       ...(fila.pies ? mallas.asentarPies(malla, huesos) : []),
       ...(fila.capa ? mallas.colgarCapa(malla, piezas, huesos, fila.capa) : [])
     ])
-    mallas.igualarCapas(malla, piezas, huesos, fila.tunica, listos)
+    mallas.igualarCapas(malla, piezas, huesos, fila.tunica || (fila.falda && 'angosta'), listos)
     mallas.endurecer(malla, piezas, 0.12)
   }
+
+  if (fila.heroe) return guardarHeroe(io, { doc, modelo, heroe, marcas }, nombre, fila)
 
   const cuerpo = preparar(heroe, modelo, { arma: medida, tunica: fila.tunica })
   const clips = clipsDe(fila.oficio).map((name) => pasar(heroe, cuerpo, name))
@@ -141,24 +154,51 @@ async function hornear({ io, sharp }, { heroe, fuente }, nombre, fila) {
   for (const [name, one] of Object.entries(GESTOS)) {
     clips.push(gesto(fuente, libre, name, one, { ocupados }))
   }
+  const runa = { ...marcha(clips), arma: arma ? arma.mano.toLowerCase() : null }
+  await guardar(io, { doc, huesos, malla, clips, extras: { runa } }, `pj-${nombre}`)
+}
+
+function marcha(clips) {
   const veloz = (name) => Number(clips.find((clip) => clip.nombre === name).velocidad.toFixed(3))
-  const extras = {
-    runa: {
-      version: 1,
-      paso: veloz('Walk'),
-      carrera: veloz('Run'),
-      arma: arma ? arma.mano.toLowerCase() : null
-    }
-  }
-  escribir({ doc, huesos, malla, clips, extras })
-  const bytes = await io.writeBinary(doc)
-  const out = path.join(SALIDA, `pj-${nombre}.glb`)
+  return { version: 1, paso: veloz('Walk'), carrera: veloz('Run') }
+}
+
+async function guardar(io, todo, nombre) {
+  escribir(todo)
+  const bytes = await io.writeBinary(todo.doc)
+  const out = path.join(SALIDA, nombre + '.glb')
   fs.mkdirSync(SALIDA, { recursive: true })
   fs.writeFileSync(out, bytes)
+  const { malla, extras } = todo
   console.log(
     `${out}: ${Math.round(bytes.byteLength / 1024)} KB, ${malla.tri.length / 3} triangulos`,
     JSON.stringify(extras.runa)
   )
+}
+
+// Un cuerpo del heroe: pelea con todas las armas, asi que lleva todos los clips, y la que
+// tiene puesta la cuelga la pagina del soporte de su mano.
+async function guardarHeroe(io, { doc, modelo, heroe, marcas }, nombre, fila) {
+  const { malla, huesos } = modelo
+  const palma = mallas.palmaDe(huesos, 'Left', MANGO)
+  const eje = mallas.ejesDe(huesos, 'Left').pulgar
+  const soporte = soporteDe(heroe, huesos, { palma, eje })
+  const { tunica } = fila
+  const armado = preparar(heroe, modelo, { arma: soporte.arma, tunica, soporte: true })
+  const vacio = preparar(heroe, modelo, { tunica })
+  const clips = ['Idle', 'Walk', 'Run', ...Object.keys(MOVES)].map((name) =>
+    pasar(heroe, PUNOS.has(name) ? vacio : armado, name)
+  )
+  const runa = marcha(clips)
+  if (marcas) {
+    // Va donde el formato pone las sombras suaves, apagada: el que no sabe de partes ve el
+    // cuerpo como es.
+    const [material] = doc.getRoot().listMaterials()
+    const texture = doc.createTexture('partes').setImage(marcas.imagen).setMimeType('image/png')
+    material.setOcclusionTexture(texture).setOcclusionStrength(0)
+    runa.partes = marcas.brillos
+  }
+  await guardar(io, { doc, huesos, malla, clips, extras: { runa }, soporte }, nombre)
 }
 
 // Los del cuerpo del heroe van aparte y sin malla: sus clips se atan por el nombre de los
@@ -225,9 +265,12 @@ try {
     de = { heroe: leerHeroe(anim, await abrir('animaciones/heroe-pelea.glb')), fuente }
     if (delHeroe || !argv.length) await hornearHeroe(tools, anim, fuente)
   }
-  for (const nombre of argv.length || delHeroe ? argv : Object.keys(ELENCO)) {
-    if (!ELENCO[nombre]) throw new Error(`${nombre} no esta en elenco.mjs`)
-    await hornear(tools, de, nombre, ELENCO[nombre])
+  const filas = { ...ELENCO }
+  for (const [nombre, fila] of Object.entries(HEROES))
+    filas['heroe-' + nombre] = { ...fila, heroe: true }
+  for (const nombre of argv.length || delHeroe ? argv : Object.keys(filas)) {
+    if (!filas[nombre]) throw new Error(`${nombre} no esta en elenco.mjs ni en heroes.mjs`)
+    await hornear(tools, de, nombre, filas[nombre])
   }
 } catch (error) {
   console.error(error.message)

@@ -42,7 +42,12 @@ export function leerHeroe(anim, pelea) {
       if (!clip.getName().includes('|')) clips.set(clip.getName(), muestrear(clip, huesos, soporte))
     }
   }
-  return { p: (name) => anim.huesos.get(name).p, clips, suelas: medirSuelas(anim) }
+  return {
+    p: (name) => anim.huesos.get(name).p,
+    clips,
+    suelas: medirSuelas(anim),
+    soporte: soporte.q
+  }
 }
 
 /**
@@ -86,6 +91,7 @@ function muestrear(clip, huesos, soporte) {
     mundo.set(name, { p: p.clone(), q: q.clone(), vuelta: q.clone().invert() })
   }
   const arma = Array.from(tiempos, () => V())
+  const soportes = Array.from(tiempos, Q)
   const grip = PARADO.has(clip.getName()) ? 0 : MANGO
   const filo = V(0, Math.cos(grip), Math.sin(grip))
   tiempos.forEach((time, i) => {
@@ -106,12 +112,11 @@ function muestrear(clip, huesos, soporte) {
       lugares[name][i].copy(one.p)
     }
     // Idle, Walk y Run no traen el soporte: queda en la mano como en reposo.
-    if (mundo.has('Arma')) arma[i].copy(filo).applyQuaternion(mundo.get('Arma').q)
-    else if (soporte) {
-      arma[i].copy(filo).applyQuaternion(soporte.q).applyQuaternion(giros.LeftHand[i])
-    }
+    if (mundo.has('Arma')) soportes[i].copy(mundo.get('Arma').q)
+    else if (soporte) soportes[i].multiplyQuaternions(giros.LeftHand[i], soporte.q)
+    arma[i].copy(filo).applyQuaternion(soportes[i])
   })
-  return { dura, tiempos, giros, lugares, arma, planos: aplanar(giros, lugares) }
+  return { dura, tiempos, giros, lugares, arma, soportes, planos: aplanar(giros, lugares) }
 }
 
 // En Idle, Walk y Run el heroe apoya con la punta levantada unos 36 grados: asi quedo su
@@ -192,8 +197,13 @@ const marco = (a, b) => {
 /**
  * Prepara un cuerpo para sus clips. `arma` es lo de medirArma, o null con las manos
  * vacias; si va en la derecha todo el clip se da vuelta: el heroe la lleva en la otra.
+ * Con `soporte`, los clips llevan tambien el giro del soporte del arma (soporteDe).
  */
-export function preparar(heroe, { malla, huesos }, { arma = null, tunica = false } = {}) {
+export function preparar(
+  heroe,
+  { malla, huesos },
+  { arma = null, tunica = false, soporte = false } = {}
+) {
   const espejo = !!arma && arma.mano === 'Right'
   const de = (name) => (espejo ? otro(name) : name)
   const s = (name) => {
@@ -321,7 +331,27 @@ export function preparar(heroe, { malla, huesos }, { arma = null, tunica = false
       dedos: null
     }
   }
-  return { cuerpo, legs, arms, arma, k, espejo, tunica, cadera: t('Hips'), caderaDe: s('Hips') }
+  const [cadera, caderaDe] = [t('Hips'), s('Hips')]
+  return { cuerpo, legs, arms, arma, k, espejo, tunica, soporte, cadera, caderaDe }
+}
+
+/**
+ * El arma de un cuerpo del heroe, que no viene en la malla: la pone la pagina en el
+ * soporte de la mano izquierda (hangHands en tripo-gente.js). Va por el medio del puno, en
+ * `palma`, a lo largo de `eje`. Devuelve lo que pide preparar() y el soporte en reposo.
+ */
+export function soporteDe(heroe, huesos, { palma, eje }) {
+  const mano = 'Left'
+  const at = (name) => huesos.get(name).p
+  const arc = V().subVectors(at('LeftHand'), at('LeftForeArm')).normalize()
+  const de = V().subVectors(heroe.p('LeftHand'), heroe.p('LeftForeArm')).normalize()
+  const q = Q().setFromUnitVectors(de, arc).multiply(heroe.soporte)
+  const filo = V(0, Math.cos(MANGO), Math.sin(MANGO)).applyQuaternion(q)
+  q.premultiply(Q().setFromUnitVectors(filo, eje))
+  const agarre = V().subVectors(palma, at('LeftHand'))
+  // Lo que cuelga una espada, para que en la caida no pase el piso.
+  const arma = { mano, eje, agarre, punta: 0.3, cola: 0.06, gordo: { punta: 0.02, cola: 0.02 } }
+  return { arma, p: agarre, q }
 }
 
 // Lo mas bajo de la suela, desde el tobillo, con el pie girado D y la punta T. Deja en
@@ -397,6 +427,9 @@ export function pasar(heroe, modelo, nombre) {
   const llevar = porte(nombre, clip, modelo, paso)
   const cadera = new Float32Array(n * 3)
   const giros = new Map(bones.map(({ name }) => [name, new Float32Array(n * 4)]))
+  const soporte =
+    modelo.soporte && modelo.arma ? { name: 'Arma', padre: modelo.arma.arm.hand } : null
+  if (soporte) giros.set('Arma', new Float32Array(n * 4))
   const plantas = legs.map(() => new Float32Array(n))
   // Los que se repiten van dos veces: la segunda arranca de donde termino la primera.
   for (let j = 0; j < n * 2; j++) {
@@ -445,8 +478,13 @@ export function pasar(heroe, modelo, nombre) {
       plantas[side][i] = leg.alto < 0.004 ? ubicar(leg.toe).z : NaN
     })
     llevar(i)
+    if (soporte) {
+      // Como lo tiene el heroe, pero siempre por el medio del puno.
+      v.copy(modelo.arma.eje).applyQuaternion(soporte.padre.q)
+      soporte.q = Q().setFromUnitVectors(clip.arma[i], v).multiply(clip.soportes[i])
+    }
 
-    for (const { name, padre, q } of bones) {
+    for (const { name, padre, q } of soporte ? [...bones, soporte] : bones) {
       const local = padre ? D.copy(padre.q).invert().multiply(q) : D.copy(q)
       const out = giros.get(name)
       // Del mismo lado que el cuadro anterior: la mezcla va por el camino corto.
