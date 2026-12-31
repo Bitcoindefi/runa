@@ -27,11 +27,18 @@
 //      Mundo le llega a B; lo de la Sala no sale a Mundo. El chat no pisa el
 //      minimapa ni el HUD en ninguna de las dos pantallas. Usan un mundo
 //      aparte (?mundo=CODIGO), no el de los jugadores de verdad.
+//   9. Un duelo con apuesta en Stellar TESTNET (lib/stake.js): las dos paginas
+//      conectan su wallet, A desafia por 5 XLM de prueba, los dos depositan en el
+//      contrato, pelean y el que pierde firma el pago. Despues se comprueba en la
+//      cadena. Crea dos cuentas nuevas y las fondea con Friendbot, asi que no
+//      corre si no se la pide: --only 9. La extension de Freighter es de mentira
+//      (firma sola, con esas cuentas); la pagina, la red y el contrato, no.
 //
 // Los Chrome van sin sonido (--mute-audio) y el juego con el sonido apagado;
 // con --sound el juego suena (igual mudo) y la corrida 1 cuenta el remate.
 //
 //   node scripts/prueba-arena.mjs [--chrome ruta] [--only 1,2,3,4,5,6,7,8] [--keep] [--verbose] [--sound]
+//   node scripts/prueba-arena.mjs --only 9 [--shots carpeta]
 //   node scripts/prueba-arena.mjs --url https://playruna.vercel.app/jugar
 //
 // Con --url no levanta el visor: los dos Chrome abren esa pagina publicada.
@@ -42,6 +49,7 @@
 
 import { spawn, execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
@@ -153,6 +161,7 @@ class Page {
     this.seq = 0
     this.pending = new Map()
     this.errors = []
+    this.onBinding = null
     this.ws.onmessage = (event) => {
       const message = JSON.parse(event.data)
       if (message.id && this.pending.has(message.id)) {
@@ -160,6 +169,8 @@ class Page {
         this.pending.delete(message.id)
         if (message.error) reject(new Error(message.error.message))
         else resolve(message.result)
+      } else if (message.method === 'Runtime.bindingCalled') {
+        if (this.onBinding) this.onBinding(message.params.payload)
       } else if (message.method === 'Runtime.exceptionThrown') {
         const details = message.params.exceptionDetails
         const text = (details.exception && details.exception.description) || details.text
@@ -177,7 +188,7 @@ class Page {
     this.closed = new Promise((resolve) => this.ws.addEventListener('close', resolve))
   }
 
-  send(method, params = {}) {
+  send(method, params = {}, ms = 20000) {
     const id = ++this.seq
     this.ws.send(JSON.stringify({ id, method, params }))
     return new Promise((resolve, reject) => {
@@ -186,7 +197,7 @@ class Page {
         if (!this.pending.has(id)) return
         this.pending.delete(id)
         reject(new Error(`${this.tag}: CDP ${method} sin respuesta`))
-      }, 20000)
+      }, ms)
     })
   }
 
@@ -287,6 +298,9 @@ const KEYS = {
   w: { code: 'KeyW', keyCode: 87, text: 'w' },
   f: { code: 'KeyF', keyCode: 70, text: 'f' },
   r: { code: 'KeyR', keyCode: 82, text: 'r' },
+  v: { code: 'KeyV', keyCode: 86, text: 'v' },
+  c: { code: 'KeyC', keyCode: 67, text: 'c' },
+  b: { code: 'KeyB', keyCode: 66, text: 'b' },
   1: { code: 'Digit1', keyCode: 49, text: '1' }
 }
 
@@ -307,6 +321,7 @@ const SETTINGS = JSON.stringify({
  * @param {object} [opts]
  * @param {string} [opts.query] lo que va despues de ? en la direccion
  * @param {[number, number]} [opts.phone] ancho y alto de un telefono tactil
+ * @param {object} [opts.account] la cuenta de prueba que firma como Freighter
  */
 async function launch(tag, origin, opts = {}) {
   const port = await freePort()
@@ -348,6 +363,7 @@ async function launch(tag, origin, opts = {}) {
   await page.send('Page.addScriptToEvaluateOnNewDocument', {
     source: `try { if (!localStorage.getItem('runa:web:settings')) localStorage.setItem('runa:web:settings', ${JSON.stringify(SETTINGS)}) } catch {}`
   })
+  if (opts.account) await installWallet(page, opts.account)
   if (opts.phone) {
     const [width, height] = opts.phone
     await page.send('Emulation.setDeviceMetricsOverride', {
@@ -361,6 +377,112 @@ async function launch(tag, origin, opts = {}) {
   const query = '?' + (opts.query || 'mundo=' + TEST_WORLD)
   await page.send('Page.navigate', { url: origin + (URL_BASE ? '/' : '/heroe') + query })
   return { tag, child, port, page, origin }
+}
+
+// --- La wallet y la cadena (corrida 9) --------------------------------------------
+
+const TESTNET = {
+  rpc: 'https://soroban-testnet.stellar.org',
+  horizon: 'https://horizon-testnet.stellar.org',
+  friendbot: 'https://friendbot.stellar.org',
+  passphrase: 'Test SDF Network ; September 2015'
+}
+
+let stellar = null
+function stellarBase() {
+  // El bundle es el de navegador (vendor/README.md): pide `self` al evaluarse.
+  globalThis.self = globalThis
+  if (!stellar) stellar = createRequire(import.meta.url)('../vendor/stellar-base.bundle.js')
+  return stellar
+}
+
+/** Una cuenta nueva de testnet con saldo de Friendbot. La clave no sale de aca. */
+async function testAccount(name) {
+  const keypair = stellarBase().Keypair.random()
+  const address = keypair.publicKey()
+  let funded = false
+  for (let i = 0; i < 4 && !funded; i++) {
+    if (i) await sleep(2000)
+    funded = await fetch(TESTNET.friendbot + '/?addr=' + address).then(
+      (response) => response.ok,
+      () => false
+    )
+  }
+  if (!funded) throw new Error(`Friendbot no fondeo la cuenta de ${name}`)
+  return { name, address, keypair, signed: [] }
+}
+
+/**
+ * La extension de Freighter, de mentira: contesta los mismos mensajes que manda
+ * su API (vendor/freighter) y firma con la cuenta de prueba, sin preguntar.
+ */
+async function installWallet(page, account) {
+  const base = stellarBase()
+  await page.send('Runtime.addBinding', { name: 'runaFirma' })
+  page.onBinding = (payload) => {
+    const { id, xdr } = JSON.parse(payload)
+    const tx = base.TransactionBuilder.fromXDR(xdr, TESTNET.passphrase)
+    const call = tx.operations[0].func.invokeContract()
+    tx.sign(account.keypair)
+    const method = call.functionName().toString()
+    account.signed.push({
+      method,
+      contract: base.Address.fromScAddress(call.contractAddress()).toString(),
+      hash: tx.hash().toString('hex')
+    })
+    log(`  ${account.name} firma ${method}`)
+    page.eval(`window.runaFirmado(${JSON.stringify(id)}, ${JSON.stringify(tx.toXDR())})`)
+  }
+  await page.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      const address = ${JSON.stringify(account.address)}
+      const answer = (id, data) => window.postMessage(
+        { source: 'FREIGHTER_EXTERNAL_MSG_RESPONSE', messagedId: id, ...data }, location.origin)
+      window.freighter = true
+      window.runaFirmado = (id, xdr) => answer(id, { signedTransaction: xdr, signerAddress: address })
+      window.addEventListener('message', ({ source, data }) => {
+        if (source !== window || !data || data.source !== 'FREIGHTER_EXTERNAL_MSG_REQUEST') return
+        const id = data.messageId
+        if (data.type === 'REQUEST_ACCESS' || data.type === 'REQUEST_PUBLIC_KEY') answer(id, { publicKey: address })
+        if (data.type === 'REQUEST_CONNECTION_STATUS') answer(id, { isConnected: true })
+        if (data.type === 'REQUEST_NETWORK_DETAILS') answer(id, { networkDetails: {
+          network: 'TESTNET', networkUrl: '${TESTNET.horizon}', networkPassphrase: '${TESTNET.passphrase}' } })
+        if (data.type === 'SUBMIT_TRANSACTION') window.runaFirma(JSON.stringify({ id, xdr: data.transactionXdr }))
+      })
+    })()`
+  })
+}
+
+async function balanceOf(address) {
+  const body = await (await fetch(TESTNET.horizon + '/accounts/' + address)).json()
+  return Number(body.balances.find((one) => one.asset_type === 'native').balance)
+}
+
+/** El duelo como quedo en el contrato, leido desde afuera del juego. */
+async function duelOnChain(contract, source, nonce) {
+  const base = stellarBase()
+  const tx = new base.TransactionBuilder(new base.Account(source, '0'), {
+    fee: '100',
+    networkPassphrase: TESTNET.passphrase
+  })
+    .addOperation(
+      new base.Contract(contract).call('duel', base.nativeToScVal(BigInt(nonce), { type: 'u64' }))
+    )
+    .setTimeout(60)
+    .build()
+  const response = await fetch(TESTNET.rpc, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'simulateTransaction',
+      params: { transaction: tx.toXDR() }
+    })
+  })
+  const { result } = await response.json()
+  if (!result || !result.results) throw new Error('el duelo no esta en el contrato')
+  return base.scValToNative(base.xdr.ScVal.fromXDR(result.results[0].xdr, 'base64'))
 }
 
 // --- Lo que hace una persona -----------------------------------------------------
@@ -422,10 +544,12 @@ async function joinRoom(player, code) {
   await page.eval(`document.activeElement && document.activeElement.blur()`)
 }
 
-async function pair(code, names) {
+async function pair(code, names, accounts = []) {
   const at = Date.now()
   const players = []
-  for (const name of names) players.push(await launch(name, viewer.origin))
+  for (const [i, name] of names.entries()) {
+    players.push(await launch(name, viewer.origin, { account: accounts[i] }))
+  }
   await Promise.all(players.map((player, i) => newGame(player, names[i])))
   log(`  ${names.join(' y ')} en la ciudad (${seconds(at)})`)
   await Promise.all(players.map((player) => joinRoom(player, code)))
@@ -615,6 +739,168 @@ async function runFight() {
       failures,
       detail: `gana Ana; vida de Beto ${byAna.join(' > ')} > 0 en las dos paginas`
     }
+  } finally {
+    for (const player of [a, b]) {
+      player.page.close()
+      kill(player.child)
+    }
+  }
+}
+
+// Un duelo por plata de prueba, de punta a punta en testnet.
+async function runStake() {
+  const failures = []
+  const STAKE = 5
+  const accounts = await Promise.all(['Ana', 'Beto'].map(testAccount))
+  log('  dos cuentas nuevas de testnet, fondeadas con Friendbot')
+  const [a, b] = await pair(roomCode(), ['Ana', 'Beto'], accounts)
+  const shot = async (player, name) => {
+    if (!SHOTS) return
+    fs.mkdirSync(SHOTS, { recursive: true })
+    try {
+      const { data } = await player.page.send('Page.captureScreenshot', { format: 'png' }, 60000)
+      fs.writeFileSync(path.join(SHOTS, `apuesta-${name}.png`), Buffer.from(data, 'base64'))
+    } catch (error) {
+      // Sin placa de video una foto puede no salir: la prueba sigue.
+      log(`  sin foto ${name}: ${error.message}`)
+    }
+  }
+  // Todo en chico: sin placa de video el mundo entero va a un cuadro por segundo
+  // y cruzar el Coliseo tarda minutos. Con fotos, solo la pelea.
+  const small = { width: 360, height: 220, deviceScaleFactor: 1, mobile: false }
+  const shrink = () =>
+    Promise.all([a, b].map(({ page }) => page.send('Emulation.setDeviceMetricsOverride', small)))
+  try {
+    if (!SHOTS) await shrink()
+    // V abre la wallet y C la conecta, como lo hace una persona con Freighter.
+    for (const player of [a, b]) {
+      await player.page.press('v')
+      await player.page.waitFor(`window.runaGame.runa.walletOpen`, 5000, 'la pantalla de la wallet')
+      await player.page.press('c')
+      await player.page.waitFor(`window.runaGame.runa.wallet.canSign`, 15000, 'conectar Freighter')
+    }
+    for (let i = 0; i < 4; i++) {
+      if ((await a.page.eval(`window.runaGame.runa.bets.amount`)) === STAKE) break
+      await a.page.press('b')
+      await sleep(200)
+    }
+    await shot(a, '1-wallet')
+    for (const player of [a, b]) {
+      await player.page.press('v')
+      await player.page.waitFor(`!window.runaGame.runa.walletOpen`, 5000, 'cerrar la wallet')
+    }
+    await a.page.waitFor(
+      `(() => { const n = window.runaPage().live.near; return n && n.kind === 'player' })()`,
+      20000,
+      'el otro jugador al lado'
+    )
+    // Beto llega herido, para que un golpe decida el duelo.
+    await b.page.eval(`window.runaGame.runa.player.hp = 1`)
+    await a.page.press('e')
+    const invite = await b.page.waitFor(
+      `(() => { const i = window.runaPage().live.invite; return i && i.direction === 'in' && i.bet })()`,
+      20000,
+      'el desafio con apuesta'
+    )
+    check(invite.stake === STAKE && invite.ready, 'el cartel dice el monto', failures)
+    await sleep(600)
+    await shot(b, '2-desafio')
+    const deposits = Date.now()
+    await b.page.press('Enter')
+    await sleep(2500)
+    await shot(b, '3-depositos')
+    await Promise.all(
+      [a, b].map((player) =>
+        player.page.waitFor(
+          `(() => { const p = window.runaPage(); return !!(p.live.arena && p.map === 'coliseum') })()`,
+          120000,
+          'el Coliseo con los dos depositos hechos'
+        )
+      )
+    )
+    log(`  los dos depositaron y entraron en ${seconds(deposits)}`)
+    const nonce = await a.page.eval(`window.runaGame.runa.duelNetwork.bet.nonce`)
+    await sleep(800)
+    await shot(a, '4-coliseo')
+
+    if (SHOTS) await shrink()
+    const walk = Date.now()
+    await a.page.key('ArrowUp', 'keyDown')
+    // Cuanto tarda depende de la maquina: solo falla si deja de acercarse.
+    let left = Infinity
+    while (left > 0) {
+      const step = await a.page.waitFor(
+        `(() => {
+          const r = window.runaPage().live.arena
+          const left = r ? Math.max(0, r.distance - r.self.reach) : Infinity
+          return left < ${left} && { left }
+        })()`,
+        60000,
+        'Ana se sigue acercando a Beto'
+      )
+      left = step.left
+    }
+    await a.page.key('ArrowUp', 'keyUp')
+    log(`  Ana camina hasta Beto en ${seconds(walk)}`)
+    const fight = Date.now()
+    while (Date.now() - fight < 120000 && (await a.page.state()).live.arena) {
+      await a.page.press('f')
+      await sleep(350)
+    }
+    const over = Date.now()
+    await Promise.all(
+      [a, b].map((player) =>
+        player.page.waitFor(
+          `window.runaGame.runa.bets.receipt && !window.runaGame.runa.bets.open.length`,
+          120000,
+          'el pago'
+        )
+      )
+    )
+    log(`  pagado ${seconds(over)} despues del ultimo golpe`)
+    await a.page.send('Emulation.clearDeviceMetricsOverride')
+    await a.page.press('v')
+    await sleep(800)
+    await shot(a, '5-cobro')
+
+    const receipt = await a.page.eval(`window.runaGame.runa.bets.receipt`)
+    const methods = accounts.map((account) => account.signed.map((one) => one.method))
+    check(same(methods[0], ['create_duel']), 'Ana firma una sola vez: su deposito', failures)
+    check(
+      same(methods[1], ['accept_duel', 'concede']),
+      'Beto firma su deposito y el pago',
+      failures
+    )
+    const paid = accounts[1].signed[1]
+    check(receipt.hash === paid.hash, 'las dos paginas muestran el mismo comprobante', failures)
+    const duel = await duelOnChain(paid.contract, accounts[0].address, nonce)
+    check(duel.settled && duel.winner === accounts[0].address, 'en la cadena gano Ana', failures)
+    check(duel.stake === BigInt(STAKE * 1e7), 'en la cadena esta el monto', failures)
+    const [won, lost] = await Promise.all(accounts.map((one) => balanceOf(one.address)))
+    check(won > 10004 && won < 10005, `Ana tiene ${won}`, failures)
+    check(lost > 9994 && lost < 9995, `Beto tiene ${lost}`, failures)
+    log(`  contrato ${paid.contract}, duelo ${nonce}`)
+    for (const account of accounts) {
+      for (const one of account.signed) log(`  ${account.name} ${one.method}: ${one.hash}`)
+    }
+    return {
+      name: 'un duelo con apuesta en testnet',
+      failures,
+      detail: `Ana ${won} XLM, Beto ${lost} XLM; pago ${paid.hash}`
+    }
+  } catch (error) {
+    // Lo que el juego le dijo a cada uno explica casi cualquier corte.
+    for (const { tag, page } of [a, b]) {
+      const said = await page
+        .eval(
+          `(() => { const g = window.runaGame.runa; return JSON.stringify({
+            log: g.log.slice(-6), error: g.bets.error, busy: g.bets.busy,
+            open: g.bets.open.map((bet) => bet.result || 'en juego') }) })()`
+        )
+        .catch((lost) => lost.message)
+      log(`  ${tag}: ${said}`)
+    }
+    throw error
   } finally {
     for (const player of [a, b]) {
       player.page.close()
@@ -1287,7 +1573,8 @@ const runs = [
   ['5', () => runSkills(false)],
   ['6', () => runSkills(true)],
   ['7', runChat],
-  ['8', runWorld]
+  ['8', runWorld],
+  ['9', runStake]
 ]
 try {
   for (const [id, run] of runs) {

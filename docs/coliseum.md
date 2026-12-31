@@ -70,6 +70,10 @@ Como termina un duelo que no termina peleando:
 - El silencio no dice quien perdio la linea, y en un corte de red lo escuchan
   los dos lados: un peer callado por `GONE_MS` termina el duelo sin ganador y
   devuelve a cada uno a su posicion anterior. Nadie suma dos victorias.
+- Con una apuesta en juego se esperan 25 segundos (`BET_GONE_MS`, en
+  `lib/stake.js`): cortar deja los dos depositos quietos hasta el plazo del
+  contrato. Y una pagina que se congelo lee lo que le llego mientras tanto
+  antes de dar a alguien por ido.
 - Un `decline` despues del accept (el retador no pudo entrar, o cancelo
   mientras viajaba la aceptacion) anula el duelo en los dos lados. El que
   acepta entra primero y recien despues promete, asi nunca acepta en falso.

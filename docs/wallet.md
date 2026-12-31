@@ -110,6 +110,57 @@ aunque viviera solo en memoria: la clave secreta pasaria por el proceso del
 juego, que es justo lo que este diseno evita, y cualquier script de la pagina
 (o una extension) podria leerla. Con la guia, Runa nunca ve una clave secreta.
 
+## Un duelo con apuesta
+
+La pelea es la de siempre, de juego a juego. La apuesta agrega un pozo en el
+contrato: los dos depositan lo mismo antes de entrar al Coliseo y el que gana se
+lo lleva. Es `lib/stake.js`, en la pagina y con Freighter en TESTNET.
+
+Como se juega:
+
+1. `V` abre la wallet, `C` conecta Freighter y `B` elige la apuesta del proximo
+   desafio: ninguna, 1, 5 o 10 XLM de prueba.
+2. Al lado de otro jugador, `E` lo desafia. El ve el monto antes de contestar. Sin
+   wallet puede conectarla ahi mismo con `C`, o aceptar un duelo sin apuesta.
+3. Firma su deposito el que reto (`create_duel`) y despues el rival
+   (`accept_duel`). Hasta que estan los dos nadie entra, y `N` cancela.
+4. Pelean. Al terminar, el que perdio firma la derrota (`concede`) y el contrato
+   le paga el pozo al otro en el acto.
+
+Que comprueba cada lado antes de firmar o de pelear, leyendo el contrato y no el
+mensaje del otro: las dos direcciones, el monto, el hash de la ficha del rival
+(vida, ataque, defensa, alcance, equipo) y el hash de las reglas y los numeros del
+combate. Si algo no coincide, no se firma nada y se dice que fue.
+
+Si algo se corta, la plata no queda trabada. La lista de apuestas abiertas va en
+la partida guardada (direcciones, montos y fichas, nada que firme), y `P` en la
+pantalla de la wallet hace lo que corresponda segun el contrato:
+
+| que paso                                  | que hace `P`                                          |
+| ----------------------------------------- | ----------------------------------------------------- |
+| depositaste y el rival no                 | retira tu apuesta en el acto (`cancel_duel`)          |
+| perdiste y no firmaste                    | firma el pago (`concede`)                             |
+| ganaste y el otro no firma                | publica las dos fichas y reclama; a los 10 min, cobra |
+| el rival reclama un duelo que no perdiste | lo discute (`publish_result`)                         |
+| se corto el duelo, sin ganador            | pasada una hora, devuelve las dos apuestas (`refund`) |
+
+La lista completa y su orden estan en `nextStep` (`lib/stake.js`), que se prueba
+en `test/stake.test.js`.
+
+Un juego viejo que no conoce las apuestas ignora ese dato del desafio: acepta y se
+pelea sin pozo. La version sin wallet (Steam, patch.gg) cambia `lib/stake.js` por
+`lib/stake-off.js` al empaquetar. En la terminal no hay firmante, asi que tampoco
+hay apuestas. Con Cosmos tampoco todavia: no devuelve la transaccion firmada.
+
+En la pagina, la libreria de Stellar entera (`cadena.js`, 455 KB) se baja recien
+cuando alguien va a depositar; `juego.js` solo trae el validador de direcciones.
+
+La prueba de punta a punta usa dos navegadores, la pagina real, WebRTC, testnet y
+dos cuentas nuevas fondeadas con Friendbot. Lo unico simulado es la extension de
+Freighter, que firma sola:
+
+    node scripts/prueba-arena.mjs --only 9 --shots carpeta
+
 ## El contrato desplegado en TESTNET
 
 `contracts/duel-arena` esta desplegado en Stellar TESTNET. El juego lee los
@@ -117,11 +168,11 @@ datos de `lib/stellar-testnet.json`:
 
 | dato                | valor                                                                      |
 | ------------------- | -------------------------------------------------------------------------- |
-| contrato            | `CDSAWDYH3BGTGN3ERMJWVTOYECBCNP7KR3TASIP5VNSWKU5GCX4G5GMP`                 |
+| contrato            | `CCMBF3Y7JJDE4O4XDVXOC4BG2PAABQLBLMXZTSAAND6C3YYZXVSPWE6B`                 |
 | desplegado por      | `GC4BCJAQN4XOWD3K6VERCXKWZ22T635QNAGJ5Y5635NY7BRGNMVDVZGJ`                 |
 | token (constructor) | XLM nativo, SAC `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` |
-| wasm                | `bb0f94534ef396bd8e8dc9a2f73482951bc11fcb9816b672a60a1868d250e091`         |
-| transaccion         | `a07ac38dd710f1552d10127e7c43ab432707927f17a7f1ed9f3a143da079c62d`         |
+| wasm                | `facbb67948a395fa4ec92f0071ba4e4db2f4bc578058d2eedbe4db70453396f7`         |
+| transaccion         | `2012170b6dfe27c969ee098107c4012129808e8bd7aca3075530e87fc4723f80`         |
 
 La identidad que desplego es `runa-testnet-deployer`, en el keystore del
 `stellar` CLI de WSL. Su clave secreta queda ahi y no esta en el repositorio.
@@ -141,21 +192,18 @@ Como se desplego, por si hay que repetirlo (en WSL):
 
 ### Antes de usarlo con dinero real
 
-Solo TESTNET. Problemas abiertos del contrato que impiden ir a la red publica:
+Solo TESTNET, con XLM de prueba que no vale nada. Lo que falta para otra cosa:
 
-- Un perdedor puede disputar siempre (`publish_result` con el otro ganador) y
-  el pozo queda trabado: `resolve_consensus` pide las dos firmas y no hay un
-  plazo que devuelva las apuestas despues de una disputa.
-- El resultado no se verifica en la cadena: gana quien lo reclama si el otro
-  no disputa dentro de los diez minutos.
-- Todos los duelos van en un solo `Map` persistente: cada llamada lee y
-  reescribe el mapa entero, el costo crece sin tope y puede pasar el limite de
-  tamano de una entrada.
-- No se extiende el TTL de la instancia ni de los datos: en testnet se
-  archivan si nadie los toca.
-- La semilla es el numero de ledger del `accept_duel`, que el rival elige
-  cuando mandar.
-- `create_duel` no exige una apuesta positiva y `accept_duel` no mira plazos.
+- El contrato no ve la pelea. Le cree a quien firma su propia derrota o a un
+  reclamo que nadie discutio. Un perdedor que miente a tiempo consigue un empate
+  (cada apuesta vuelve a su dueno), nunca el pozo.
+- La semilla es el ledger del `accept_duel`, que el rival elige cuando mandar. El
+  juego no la usa para decidir nada.
+- No paso por una auditoria.
+
+Un contrato anterior (`CDSAWDYH...GMP`) quedo en testnet y ya no se usa: con un
+pozo discutido la plata quedaba trabada, y `resolve_consensus` podia pagar un
+duelo sin la segunda apuesta con los depositos de otro.
 
 ## Enlaces
 

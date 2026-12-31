@@ -1,35 +1,65 @@
 #![no_std]
 
+//! The Coliseum's escrow: it holds the stake of both duelists and pays it.
+//!
+//! What it guarantees:
+//!  - Nobody is matched against terms they did not sign: the challenger names
+//!    the rival, the stake, the rules version and the hash of their own sheet,
+//!    and the rival signs over that same duel.
+//!  - A pot never gets stuck. Every phase has a deadline, and past it anyone
+//!    can send each stake back to its owner (`refund`).
+//!  - A duel only ever pays out what was deposited for it.
+//!
+//! What it does not do: watch the fight. The blows are resolved by both games
+//! (lib/duel.js) and the contract pays when the loser signs the defeat
+//! (`concede`), or when a claim goes undisputed. A loser who refuses to sign can
+//! turn the duel into a draw; they cannot win the pot or freeze it.
+
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, panic_with_error, symbol_short, Address,
-    BytesN, Env, Map, String, Symbol,
+    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token,
+    Address, BytesN, Env, String,
 };
 
 #[contract]
 pub struct DuelArena;
 
-/// One asynchronous duel, keyed by a caller-chosen nonce so the same duel can
-/// never be funded or settled twice.
+/// One duel, keyed by a caller-chosen nonce so the same duel can never be
+/// funded or settled twice.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Duel {
     pub challenger: Address,
     pub opponent: Address,
     pub stake: i128,
+    /// sha256 of what each side fights with, fixed before the fight.
     pub script_hash_c: BytesN<32>,
     pub script_hash_o: Option<BytesN<32>>,
-    /// Common seed fixed by the ledger once both sides committed: neither
-    /// player controls it, which is what makes the replay trustworthy (#13).
+    /// Ledger of the acceptance: a number neither side writes by hand. The
+    /// opponent does choose when to accept, so it is not a source of luck to
+    /// bet on by itself.
     pub seed: Option<u32>,
     pub engine_version: String,
     pub content_hash: BytesN<32>,
-    pub reveal_deadline: u64,
+    /// Until when the duel can be accepted.
+    pub accept_deadline: u64,
+    /// Until when an accepted duel can be revealed and claimed.
+    pub reveal_deadline: Option<u64>,
+    /// Until when a claim can be disputed. Set by the first claim.
     pub settle_deadline: Option<u64>,
     pub revealed_c: Option<String>,
     pub revealed_o: Option<String>,
     pub claim: Option<Address>,
     pub contested: bool,
     pub settled: bool,
+    /// Who was paid the pot. Stays empty when the stakes went back.
+    pub winner: Option<Address>,
+}
+
+#[contracttype]
+#[derive(Clone)]
+pub enum DataKey {
+    Token,
+    Duel(u64),
 }
 
 #[contracterror]
@@ -44,53 +74,129 @@ pub enum Error {
     AlreadySettled = 7,
     ContestedNeedsConsensus = 8,
     BadWinner = 9,
+    BadStake = 10,
+    SameAccount = 11,
+    DeadlinePassed = 12,
 }
 
-const DUELS: Symbol = symbol_short!("DUELS");
-const TOKEN: Symbol = symbol_short!("TOKEN");
-/// How long the opponent has to reveal after both deposits are in (seconds).
+#[contractevent]
+pub struct Created {
+    #[topic]
+    pub nonce: u64,
+    pub challenger: Address,
+    pub opponent: Address,
+    pub stake: i128,
+}
+
+#[contractevent]
+pub struct Accepted {
+    #[topic]
+    pub nonce: u64,
+    pub seed: u32,
+}
+
+#[contractevent]
+pub struct Paid {
+    #[topic]
+    pub nonce: u64,
+    pub winner: Address,
+    pub pot: i128,
+}
+
+#[contractevent]
+pub struct Refunded {
+    #[topic]
+    pub nonce: u64,
+}
+
+/// How long a challenge waits for the rival's deposit (seconds).
+const ACCEPT_WINDOW: u64 = 60 * 60;
+/// How long both sides have to finish once the two deposits are in.
 const REVEAL_WINDOW: u64 = 60 * 60;
 /// Dispute window after a result is published before anyone may settle it.
 const DISPUTE_WINDOW: u64 = 10 * 60;
 
-fn duels(env: &Env) -> Map<u64, Duel> {
+/// Ledgers in a day, at one every five seconds.
+const DAY: u32 = 17_280;
+/// A duel lives hours; keep its record readable for a month.
+const KEEP: u32 = 30 * DAY;
+
+fn save(env: &Env, nonce: u64, duel: &Duel) {
+    let key = DataKey::Duel(nonce);
+    let store = env.storage().persistent();
+    store.set(&key, duel);
+    store.extend_ttl(&key, KEEP - DAY, KEEP);
+    env.storage().instance().extend_ttl(KEEP - DAY, KEEP);
+}
+
+fn load(env: &Env, nonce: u64) -> Duel {
     env.storage()
         .persistent()
-        .get(&DUELS)
-        .unwrap_or_else(|| Map::new(env))
-}
-
-fn save(env: &Env, nonce: &u64, duel: &Duel) {
-    let mut m = duels(env);
-    m.set(*nonce, duel.clone());
-    env.storage().persistent().set(&DUELS, &m);
-}
-
-fn get(env: &Env, nonce: &u64) -> Duel {
-    duels(env)
-        .get(*nonce)
+        .get(&DataKey::Duel(nonce))
         .unwrap_or_else(|| panic_with_error!(env, Error::NoSuchDuel))
 }
 
-fn payout(env: &Env, token: &Address, to: &Address, amount: i128) {
-    let client = soroban_sdk::token::Client::new(env, token);
-    client.transfer(&env.current_contract_address(), to, &amount);
+/// A duel that still holds money.
+fn open(env: &Env, nonce: u64) -> Duel {
+    let duel = load(env, nonce);
+    if duel.settled {
+        panic_with_error!(env, Error::AlreadySettled);
+    }
+    duel
+}
+
+/// A duel with both deposits in. Everything that pays a pot of two stakes goes
+/// through here: with one deposit, the second stake would come out of somebody
+/// else's duel.
+fn funded(env: &Env, nonce: u64) -> Duel {
+    let duel = open(env, nonce);
+    if duel.script_hash_o.is_none() {
+        panic_with_error!(env, Error::WrongPhase);
+    }
+    duel
+}
+
+fn client(env: &Env) -> token::Client<'_> {
+    let id: Address = env.storage().instance().get(&DataKey::Token).unwrap();
+    token::Client::new(env, &id)
+}
+
+/// Close the duel first and move the money after.
+fn pay_pot(env: &Env, nonce: u64, mut duel: Duel, winner: Address) {
+    let pot = duel.stake * 2;
+    duel.settled = true;
+    duel.winner = Some(winner.clone());
+    save(env, nonce, &duel);
+    client(env).transfer(&env.current_contract_address(), &winner, &pot);
+    Paid { nonce, winner, pot }.publish(env);
+}
+
+fn send_back(env: &Env, nonce: u64, mut duel: Duel) {
+    duel.settled = true;
+    save(env, nonce, &duel);
+    let here = env.current_contract_address();
+    let money = client(env);
+    money.transfer(&here, &duel.challenger, &duel.stake);
+    if duel.script_hash_o.is_some() {
+        money.transfer(&here, &duel.opponent, &duel.stake);
+    }
+    Refunded { nonce }.publish(env);
 }
 
 #[contractimpl]
 impl DuelArena {
     pub fn __constructor(env: &Env, token: Address) {
-        env.storage().instance().set(&TOKEN, &token);
+        env.storage().instance().set(&DataKey::Token, &token);
     }
 
-    fn token(env: &Env) -> Address {
-        env.storage().instance().get(&TOKEN).unwrap()
+    /// The asset every stake is paid in.
+    pub fn token(env: &Env) -> Address {
+        env.storage().instance().get(&DataKey::Token).unwrap()
     }
 
-    /// Phase 1: challenge. Deposits the stake and commits the script hash
-    /// BEFORE anyone sees anything - that is the whole point of commit-reveal.
-    /// The invoker is the funding challenger; their signature authorizes the
-    /// stake transfer out of their token balance.
+    /// Challenge: deposit the stake and commit the hash of what the challenger
+    /// fights with, before the rival signs anything.
+    #[allow(clippy::too_many_arguments)]
     pub fn create_duel(
         env: &Env,
         nonce: u64,
@@ -101,199 +207,215 @@ impl DuelArena {
         engine_version: String,
         content_hash: BytesN<32>,
     ) {
-        if duels(env).contains_key(nonce) {
+        challenger.require_auth();
+        if stake <= 0 {
+            panic_with_error!(env, Error::BadStake);
+        }
+        if challenger == opponent {
+            panic_with_error!(env, Error::SameAccount);
+        }
+        if env.storage().persistent().has(&DataKey::Duel(nonce)) {
             panic_with_error!(env, Error::NonceTaken);
         }
-        challenger.require_auth();
-        let now = env.ledger().timestamp();
         let duel = Duel {
-            challenger,
-            opponent,
+            challenger: challenger.clone(),
+            opponent: opponent.clone(),
             stake,
             script_hash_c: script_hash,
             script_hash_o: None,
             seed: None,
             engine_version,
             content_hash,
-            reveal_deadline: now + REVEAL_WINDOW,
+            accept_deadline: env.ledger().timestamp() + ACCEPT_WINDOW,
+            reveal_deadline: None,
             settle_deadline: None,
             revealed_c: None,
             revealed_o: None,
             claim: None,
             contested: false,
             settled: false,
+            winner: None,
         };
-        save(env, &nonce, &duel);
-        let t = Self::token(env);
-        let c = soroban_sdk::token::Client::new(env, &t);
-        c.transfer(&duel.challenger, &env.current_contract_address(), &stake);
+        save(env, nonce, &duel);
+        client(env).transfer(&challenger, &env.current_contract_address(), &stake);
+        Created {
+            nonce,
+            challenger,
+            opponent,
+            stake,
+        }
+        .publish(env);
     }
 
-    /// Phase 1b: accept. Second deposit plus second commitment; the ledger
-    /// sequence becomes the shared seed at this moment.
+    /// The rival matches the stake and commits their own hash.
     pub fn accept_duel(env: &Env, nonce: u64, script_hash: BytesN<32>, from: Address) {
         from.require_auth();
-        let mut d = get(env, &nonce);
-        if d.script_hash_o.is_some() || d.seed.is_some() {
+        let mut duel = open(env, nonce);
+        if duel.script_hash_o.is_some() {
             panic_with_error!(env, Error::WrongPhase);
         }
-        if from != d.opponent {
+        if from != duel.opponent {
             panic_with_error!(env, Error::NotParticipant);
         }
-        let t = Self::token(env);
-        let c = soroban_sdk::token::Client::new(env, &t);
-        c.transfer(&from, &env.current_contract_address(), &d.stake);
-        d.script_hash_o = Some(script_hash);
-        d.seed = Some(env.ledger().sequence() as u32);
-        d.reveal_deadline = env.ledger().timestamp() + REVEAL_WINDOW;
-        save(env, &nonce, &d);
+        let now = env.ledger().timestamp();
+        if now > duel.accept_deadline {
+            panic_with_error!(env, Error::DeadlinePassed);
+        }
+        let seed = env.ledger().sequence();
+        duel.script_hash_o = Some(script_hash);
+        duel.seed = Some(seed);
+        duel.reveal_deadline = Some(now + REVEAL_WINDOW);
+        save(env, nonce, &duel);
+        client(env).transfer(&from, &env.current_contract_address(), &duel.stake);
+        Accepted { nonce, seed }.publish(env);
     }
 
-    /// Phase 2: reveal. The plaintext script must hash to the commitment.
-    fn do_reveal(env: &Env, nonce: &u64, who: Address, script: String) {
-        let mut d = get(env, nonce);
-        if d.settled || d.claim.is_some() {
+    /// The challenger takes the stake back while nobody has accepted.
+    pub fn cancel_duel(env: &Env, nonce: u64) {
+        let duel = open(env, nonce);
+        duel.challenger.require_auth();
+        if duel.script_hash_o.is_some() {
             panic_with_error!(env, Error::WrongPhase);
         }
-        if env.ledger().timestamp() > d.reveal_deadline {
-            panic_with_error!(env, Error::DeadlineNotReached);
-        }
-        let digest = env.crypto().sha256(&script.clone().to_bytes());
-        let is_challenger = who == d.challenger;
-        if !is_challenger && who != d.opponent {
-            panic_with_error!(env, Error::NotParticipant);
-        }
-        let expected = if is_challenger {
-            d.script_hash_c.clone()
+        send_back(env, nonce, duel);
+    }
+
+    /// The loser signs the defeat and the rival is paid at once. It is the one
+    /// verdict nobody can fake: it only ever costs money to whoever signs it.
+    pub fn concede(env: &Env, nonce: u64, loser: Address) {
+        loser.require_auth();
+        let duel = funded(env, nonce);
+        let winner = if loser == duel.challenger {
+            duel.opponent.clone()
+        } else if loser == duel.opponent {
+            duel.challenger.clone()
         } else {
-            match d.script_hash_o {
-                Some(ref h) => h.clone(),
-                None => panic_with_error!(env, Error::WrongPhase),
-            }
+            panic_with_error!(env, Error::NotParticipant)
         };
-        if digest.to_bytes() != expected {
+        pay_pot(env, nonce, duel, winner);
+    }
+
+    fn reveal(env: &Env, nonce: u64, challenger: bool, script: String) {
+        let mut duel = funded(env, nonce);
+        if duel.claim.is_some() {
+            panic_with_error!(env, Error::WrongPhase);
+        }
+        if env.ledger().timestamp() > duel.reveal_deadline.unwrap() {
+            panic_with_error!(env, Error::DeadlinePassed);
+        }
+        let expected = if challenger {
+            duel.script_hash_c.clone()
+        } else {
+            duel.script_hash_o.clone().unwrap()
+        };
+        if env.crypto().sha256(&script.to_bytes()).to_bytes() != expected {
             panic_with_error!(env, Error::HashMismatch);
         }
-        if is_challenger {
-            if d.revealed_c.is_none() {
-                d.revealed_c = Some(script);
-            }
-        } else if d.revealed_o.is_none() {
-            d.revealed_o = Some(script);
+        if challenger {
+            duel.revealed_c = Some(script);
+        } else {
+            duel.revealed_o = Some(script);
         }
-        if d.revealed_c.is_some() && d.revealed_o.is_some() && d.settle_deadline.is_none() {
-            d.settle_deadline = Some(env.ledger().timestamp() + DISPUTE_WINDOW);
-        }
-        save(env, nonce, &d);
+        save(env, nonce, &duel);
     }
 
+    /// Publish what the challenger committed to. No signature needed: only the
+    /// text behind the hash is accepted, whoever sends it.
     pub fn reveal_challenger(env: &Env, nonce: u64, script: String) {
-        let d = get(env, &nonce);
-        Self::do_reveal(env, &nonce, d.challenger, script);
+        Self::reveal(env, nonce, true, script);
     }
 
     pub fn reveal_opponent(env: &Env, nonce: u64, script: String) {
-        let d = get(env, &nonce);
-        Self::do_reveal(env, &nonce, d.opponent, script);
+        Self::reveal(env, nonce, false, script);
     }
 
-    /// Phase 3: publish a result claim. The counterpart may dispute during
-    /// the window by claiming the opposite winner; a contested pot then needs
-    /// resolve_consensus instead of a plain settle.
+    /// With both sides revealed, a player claims their own victory. The first
+    /// claim opens the dispute window; the rival disputes by claiming too.
     pub fn publish_result(env: &Env, nonce: u64, winner: Address) {
-        let mut d = get(env, &nonce);
-        if d.settled {
-            panic_with_error!(env, Error::AlreadySettled);
+        winner.require_auth();
+        let mut duel = funded(env, nonce);
+        if winner != duel.challenger && winner != duel.opponent {
+            panic_with_error!(env, Error::BadWinner);
         }
-        if d.settle_deadline.is_none() {
+        if duel.revealed_c.is_none() || duel.revealed_o.is_none() {
             panic_with_error!(env, Error::WrongPhase);
         }
-        if winner != d.challenger && winner != d.opponent {
-            panic_with_error!(env, Error::BadWinner);
-        }
-        // A result claim is not an oracle: a player may only claim their own
-        // victory. Without this auth any unrelated account could front-run a
-        // duel, publish a winner and let the false claim settle uncontested.
-        winner.require_auth();
-        if let Some(prev) = &d.claim {
-            if *prev != winner {
-                d.contested = true;
+        let now = env.ledger().timestamp();
+        match duel.claim.clone() {
+            None => {
+                if now > duel.reveal_deadline.unwrap() {
+                    panic_with_error!(env, Error::DeadlinePassed);
+                }
+                duel.claim = Some(winner);
+                duel.settle_deadline = Some(now + DISPUTE_WINDOW);
             }
-        } else {
-            d.claim = Some(winner);
+            Some(first) => {
+                if now > duel.settle_deadline.unwrap() {
+                    panic_with_error!(env, Error::DeadlinePassed);
+                }
+                if first != winner {
+                    duel.contested = true;
+                }
+            }
         }
-        save(env, &nonce, &d);
+        save(env, nonce, &duel);
     }
 
-    /// Both participants agree out of band: settles immediately even if the
-    /// public window got contested.
+    /// Both participants agree on a winner: pays at once, even if contested.
     pub fn resolve_consensus(env: &Env, nonce: u64, winner: Address) {
-        let mut d = get(env, &nonce);
-        if d.settled {
-            panic_with_error!(env, Error::AlreadySettled);
-        }
-        d.challenger.require_auth();
-        d.opponent.require_auth();
-        if winner != d.challenger && winner != d.opponent {
+        let duel = funded(env, nonce);
+        duel.challenger.require_auth();
+        duel.opponent.require_auth();
+        if winner != duel.challenger && winner != duel.opponent {
             panic_with_error!(env, Error::BadWinner);
         }
-        let pot = d.stake * 2;
-        d.settled = true;
-        save(env, &nonce, &d);
-        let t = Self::token(env);
-        payout(env, &t, &winner, pot);
+        pay_pot(env, nonce, duel, winner);
     }
 
-    /// Phase 4: settle an uncontested result once its window has passed.
+    /// Pay an undisputed claim once its window has passed. Anyone may send it.
     pub fn settle(env: &Env, nonce: u64) {
-        let mut d = get(env, &nonce);
-        if d.settled {
-            panic_with_error!(env, Error::AlreadySettled);
-        }
-        let deadline = match d.settle_deadline {
-            Some(x) => x,
-            None => panic_with_error!(env, Error::WrongPhase),
+        let duel = funded(env, nonce);
+        let (winner, deadline) = match (duel.claim.clone(), duel.settle_deadline) {
+            (Some(winner), Some(deadline)) => (winner, deadline),
+            _ => panic_with_error!(env, Error::WrongPhase),
         };
         if env.ledger().timestamp() <= deadline {
             panic_with_error!(env, Error::DeadlineNotReached);
         }
-        if d.contested || d.claim.is_none() {
+        if duel.contested {
             panic_with_error!(env, Error::ContestedNeedsConsensus);
         }
-        let pot = d.stake * 2;
-        let winner = d.claim.clone().unwrap();
-        d.settled = true;
-        save(env, &nonce, &d);
-        let t = Self::token(env);
-        payout(env, &t, &winner, pot);
+        pay_pot(env, nonce, duel, winner);
     }
 
-    /// The ugly path: the rival never revealed. Everyone takes their own
-    /// stake back and the duel closes - stonewalling profits nobody.
-    pub fn refund_no_show(env: &Env, nonce: u64) {
-        let mut d = get(env, &nonce);
-        if d.settled {
-            panic_with_error!(env, Error::AlreadySettled);
-        }
-        if env.ledger().timestamp() <= d.reveal_deadline {
+    /// The way out of every dead end: past the deadline of the phase the duel
+    /// is stuck in, each stake goes back to its owner. Anyone may send it.
+    ///  - nobody accepted: after `accept_deadline`;
+    ///  - accepted and nobody claimed: after `reveal_deadline`;
+    ///  - claimed by both: after `settle_deadline`.
+    /// A single undisputed claim is not a dead end: that one is `settle`.
+    pub fn refund(env: &Env, nonce: u64) {
+        let duel = open(env, nonce);
+        let deadline = if duel.script_hash_o.is_none() {
+            duel.accept_deadline
+        } else if duel.claim.is_none() {
+            duel.reveal_deadline.unwrap()
+        } else if duel.contested {
+            duel.settle_deadline.unwrap()
+        } else {
+            panic_with_error!(env, Error::WrongPhase)
+        };
+        if env.ledger().timestamp() <= deadline {
             panic_with_error!(env, Error::DeadlineNotReached);
         }
-        if d.revealed_o.is_some() && d.revealed_c.is_some() {
-            panic_with_error!(env, Error::WrongPhase);
-        }
-        let t = Self::token(env);
-        payout(env, &t, &d.challenger, d.stake);
-        if d.script_hash_o.is_some() {
-            payout(env, &t, &d.opponent, d.stake);
-        }
-        d.settled = true;
-        save(env, &nonce, &d);
+        send_back(env, nonce, duel);
     }
 
     /// Read helper for front ends and verifiers.
     pub fn duel(env: &Env, nonce: u64) -> Duel {
-        get(env, &nonce)
+        load(env, nonce)
     }
 }
+
 #[cfg(test)]
 mod test;

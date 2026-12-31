@@ -89,7 +89,9 @@ completo: aceptar desafío, entrar al Coliseo, combatir, finalizar y regresar.
 - `V` abre la interfaz de wallet. `lib/wallet.js` guarda solo la dirección
   pública y acepta un firmante externo inyectado; nunca agregues una seed
   secreta al guardado. Detalles en `docs/wallet.md`.
-- Pendiente: desplegar/configurar el id de `contracts/duel-arena`, construir el
-  XDR de sus llamadas y conectar Wallets Kit/WalletConnect o SEP-7 para firmar.
-- `contracts/duel-arena` liquida commit-reveal y consenso; no ejecuta ni debe
-  fingir que ejecuta cada cuadro del combate visual.
+- `lib/stake.js` lleva la apuesta de un duelo sobre `contracts/duel-arena`, que
+  esta desplegado en TESTNET (`lib/stellar-testnet.json`). Los dos depositan antes
+  de entrar y el que pierde firma el pago. Lee la cadena antes de firmar: no le
+  creas a un mensaje del rival. Solo testnet.
+- `contracts/duel-arena` guarda y paga el pozo; no ejecuta ni debe fingir que
+  ejecuta cada cuadro del combate visual.

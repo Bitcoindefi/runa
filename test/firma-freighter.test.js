@@ -185,7 +185,7 @@ test('la pantalla de la wallet ofrece conectar, crear y muestra testnet', async 
   let screen = game.walletPane(90)
   t.ok(screen.includes('C  conectar wallet (testnet)'))
   t.ok(screen.includes('N  crear wallet de testnet'))
-  t.ok(screen.includes('contrato de duelos: CDSAWD'))
+  t.ok(screen.includes('contrato de duelos: CCMBF3'))
 
   game.walletKey(key('n'))
   t.ok(game.walletGuide)

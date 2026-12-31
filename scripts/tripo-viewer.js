@@ -15,7 +15,7 @@ const http = require('http')
 const os = require('os')
 const path = require('path')
 const { WORLD_MAPS, describe } = require('./tripo-estado.js')
-const { buildGame, GAME_JS } = require('./build-juego.js')
+const { buildGame, GAME_JS, CHAIN_FILE } = require('./build-juego.js')
 
 const root = path.resolve(__dirname, '..')
 const MODELS = path.join(root, 'assets/tripo')
@@ -768,6 +768,11 @@ function serve() {
           }
         )
         return
+      }
+      // stellar-base entera, que juego.js pide recien para apostar.
+      if (urlPath === '/' + CHAIN_FILE) {
+        const file = path.join(path.dirname(GAME_JS), CHAIN_FILE)
+        return send(res, file, 'text/javascript; charset=utf-8')
       }
       // Las partidas de la terminal, para seguirlas en la pagina (una copia).
       if (urlPath === '/saves.json') return json(res, terminalSaves())

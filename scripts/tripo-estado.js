@@ -366,7 +366,20 @@ function cuerpoOf(runa, id) {
 function inviteOf(runa) {
   const invite = runa.duelInvite
   if (!invite) return null
-  return { direction: invite.direction, name: invite.name, gear: gearOf(invite.stats) }
+  return {
+    direction: invite.direction,
+    name: invite.name,
+    gear: gearOf(invite.stats),
+    // La apuesta (lib/stake.js): el monto, si este lado puede firmarla y en que
+    // paso van los depositos ('' antes de aceptar).
+    bet: invite.bet
+      ? {
+          stake: invite.bet.stake,
+          ready: runa.bets.canBet,
+          step: (invite.deal && invite.deal.step) || ''
+        }
+      : null
+  }
 }
 
 function gearOf(stats) {
