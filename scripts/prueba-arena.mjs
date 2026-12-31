@@ -858,6 +858,8 @@ async function runStake() {
       )
     )
     log(`  pagado ${seconds(over)} despues del ultimo golpe`)
+    // Quien gana puede ver el pago en la cadena antes que el aviso con el enlace.
+    await a.page.waitFor(`window.runaGame.runa.bets.receipt.hash`, 30000, 'el enlace del pago')
     await a.page.send('Emulation.clearDeviceMetricsOverride')
     await a.page.press('v')
     await sleep(800)
