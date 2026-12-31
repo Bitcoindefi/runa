@@ -3129,7 +3129,8 @@ export function blobTexture() {
  * Arma el mapa. `data` es /world/<id>.json. `extras` trae lo que vive en la
  * pagina: figure(color) para los NPC, glb(file) para los modelos de Tripo,
  * bossRig() para el Coloso con esqueleto (una promesa de { object, clips } o
- * null) y text(nombre) para los carteles en el idioma elegido. Si `data.signs` trae las
+ * null), statue() para la estatua de la plaza (lo mismo, ya posada) y text(nombre)
+ * para los carteles en el idioma elegido. Si `data.signs` trae las
  * filas con los letreros traducidos (mapLabels de lib/locale.js, que no cambia
  * su largo), las letras salen de ahi; que es cada celda sigue saliendo del mapa.
  *
@@ -3693,6 +3694,7 @@ export function buildWorld(data, extras = {}) {
   // banda de runas doradas, una placa con el nombre y, arriba, el heroe de Tripo
   // gigante mirando al sur, a la plaza. Con la camara 2.5D a 44 m de alto no
   // tapa al heroe que camina detras.
+  const statues = []
   function monument({ x1, y1, x2, y2 }) {
     const west = x1 * CX
     const east = (x2 + 1) * CX
@@ -3734,8 +3736,21 @@ export function buildWorld(data, extras = {}) {
     // Sobre la cara sur de la segunda grada (z crece hacia el sur).
     plaque.position.set(cx, 1.0, south - 2.2 + 0.07)
     group.add(plaque)
-    // La estatua mira al sur, hacia la plaza.
-    place('heroe.glb', new THREE.Vector3(cx, top, cz), 12, -Math.PI / 2, seeThroughModel)
+    // La estatua mira al sur, hacia la plaza: el heroe con la espada en alto si la
+    // pagina la da (heroes.js estatua); si no, el heroe quieto de antes.
+    const before = () =>
+      extras.glb('heroe.glb').then((object) => {
+        if (!object) return null
+        object.rotation.y = -Math.PI / 2
+        return { object: new THREE.Group().add(object), clips: [] }
+      })
+    const posed = () => extras.statue().then((found) => found || before(), before)
+    const at = new THREE.Vector3(cx, top, cz)
+    place(extras.statue ? posed : before, at, extras.statue ? 14 : 12, 0, (object) => {
+      seeThroughModel(object)
+      if (gone) freeBones(object)
+      else statues.push(object)
+    })
     const tag = label(text('heroes runa'))
     tag.position.set(cx, 2.6, south - 1.4)
     group.add(tag)
@@ -4253,6 +4268,7 @@ export function buildWorld(data, extras = {}) {
       for (const mat of seeMaterials) mat.dispose()
       gone = true
       if (colossus) freeBones(colossus)
+      for (const statue of statues) freeBones(statue)
       const free = (node) => {
         if (node.userData.shared) return
         // Las instancias tienen sus propios buffers de posiciones y colores.

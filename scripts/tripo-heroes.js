@@ -226,6 +226,22 @@ export function vestirCuerpo(object, spec, clips) {
 }
 
 /**
+ * El viajero quieto, festejando con lo que da `espada()` en alto: la estatua de la plaza.
+ * { object, clips } como lo pide mundo.js, sin clips porque no se mueve.
+ */
+export async function estatua(loadRig, espada) {
+  const [{ object, clips }, piece] = await Promise.all([loadRig('heroe-viajero.glb'), espada()])
+  if (piece) {
+    piece.scale.setScalar(1 / 2.1)
+    object.getObjectByName(SOCKET).add(piece)
+  }
+  const mixer = new THREE.AnimationMixer(object)
+  mixer.clipAction(THREE.AnimationClip.findByName(clips, 'Cheer')).play()
+  mixer.setTime(0.5)
+  return { object, clips: [] }
+}
+
+/**
  * El soporte del arma pasa al nodo `Arma` del modelo, que es el que mueven sus clips, y los
  * dos soportes quedan a la medida del cuerpo (las piezas son para uno de 2,1 m). Va despues
  * de hangHands y antes de armar los clips.

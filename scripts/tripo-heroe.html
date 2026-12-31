@@ -2033,7 +2033,7 @@
       import { createWaystones } from './piedras.js'
       import { createTrack, placeOf as peerPlace, nearest, RIGS, CLIPS } from './jugadores.js'
       import { armarioPage, createLooks } from './armario.js'
-      import { fichaDe, tomarArma, vestirCuerpo } from './heroes.js'
+      import { estatua, fichaDe, tomarArma, vestirCuerpo } from './heroes.js'
       import { crearCreador } from './creador.js'
 
       // Runa en 2.5D. Desde el menu de titulo se elige como estar en el mundo:
@@ -3811,6 +3811,9 @@
             glb: (file) => (models.has(file) ? loadGlb(file) : Promise.resolve(null)),
             // El Coloso con esqueleto y clips, si el sitio lo tiene.
             bossRig: models.has('coloso-anim.glb') ? () => loadRig('coloso-anim.glb') : null,
+            statue: models.has('heroe-viajero.glb')
+              ? () => estatua(loadRig, () => handPiece('sword', 'left_hand', NPC_SET))
+              : null,
             ...folkExtras()
           })
         } catch (error) {
