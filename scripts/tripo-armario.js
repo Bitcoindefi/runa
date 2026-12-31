@@ -233,7 +233,8 @@ export function createLooks({ THREE, items, load }) {
   // la capa y el estandarte cuelgan de la espalda (z negativo).
   // Un cuerpo nuevo tiene otros huesos: `colgar` dice donde va ahi (heroes.js).
   function hang(p, slot, entry, rig, colgar) {
-    const bone = rig.getObjectByName(entry.modelo.hueso)
+    const own = colgar && colgar(entry.modelo.hueso)
+    const bone = rig.getObjectByName(own ? own.hueso : entry.modelo.hueso)
     if (!bone) return
     const token = p.token
     const piece = { id: entry.id, rig, object: null }
@@ -243,11 +244,10 @@ export function createLooks({ THREE, items, load }) {
         if (p.token !== token || p.pieces[slot] !== piece) return
         const object = gltf.scene.clone(true)
         object.name = 'cosmetico:' + entry.id
-        if (colgar) {
-          const { position, quaternion, scale } = colgar(entry.modelo.hueso)
-          object.position.copy(position)
-          object.quaternion.copy(quaternion)
-          object.scale.copy(scale)
+        if (own) {
+          object.position.copy(own.position)
+          object.quaternion.copy(own.quaternion)
+          object.scale.copy(own.scale)
         } else object.rotation.x = BLENDER_UP
         object.traverse((child) => {
           child.userData.cosmetico = true

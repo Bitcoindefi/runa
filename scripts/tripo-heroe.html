@@ -2034,6 +2034,7 @@
       import { createTrack, placeOf as peerPlace, nearest, RIGS, CLIPS } from './jugadores.js'
       import { armarioPage, createLooks } from './armario.js'
       import { fichaDe, tomarArma, vestirCuerpo } from './heroes.js'
+      import { crearCreador } from './creador.js'
 
       // Runa en 2.5D. Desde el menu de titulo se elige como estar en el mundo:
       //  - Jugar: el juego de la terminal corre entero en esta pagina (juego.js es
@@ -2773,6 +2774,12 @@
         const played = slotsOf().filter((slot) => !slot.empty && !slot.corrupt)
         const last = played.sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)))[0]
         return last ? last.cuerpo : ''
+      }
+      // El que se esta probando en la partida nueva; null al salir de ahi.
+      function tryBody(text) {
+        if (bodyOverride === (text || null)) return
+        bodyOverride = text || null
+        loadAvatar()
       }
       function setBody(text) {
         if (text === myBody) return
@@ -7167,6 +7174,7 @@
       }
 
       function mainMenu() {
+        tryBody(null)
         menuPage.hidden = true
         menuMain.hidden = false
         menuMain.replaceChildren()
@@ -7331,6 +7339,21 @@
         if (first) first.focus()
       }
 
+      // El creador de personaje (creador.js) adentro de una hoja; false si no hay cuerpos.
+      function creador(box, value, onChange) {
+        return crearCreador({
+          box,
+          value,
+          onChange,
+          L,
+          lang: settings.lang,
+          button,
+          cuerpos: juego && juego.cuerpos,
+          has: hasModel,
+          loadRig
+        })
+      }
+
       function newGamePage(opts = {}) {
         // Capitulo Cero: el mismo formulario, y el heroe nace en la puerta boreal.
         const chapterZero = !!(opts && opts.chapterZero)
@@ -7363,6 +7386,13 @@
           const label = document.createElement('label')
           label.append(L('Your name', 'Tu nombre'), name)
           form.append(label)
+          // El cuerpo del heroe. El del escenario de atras cambia con el.
+          let cuerpo = juego ? juego.cuerpos.DE_SIEMPRE : ''
+          creador(form, cuerpo, (text) => {
+            cuerpo = text
+            tryBody(text)
+          })
+          tryBody(cuerpo)
           let realm = 'runa'
           const realms = document.createElement('div')
           const paint = () => {
@@ -7441,7 +7471,7 @@
               return
             }
             try {
-              play({ begin: { name: typed, realm, slot, chapterZero } })
+              play({ begin: { name: typed, realm, cuerpo, slot, chapterZero } })
             } catch (failure) {
               // Que se vea por que no arranca (en el celular no hay consola).
               error.textContent = L('Could not start: ', 'No pudo empezar: ') + failure.message
@@ -8128,7 +8158,11 @@
           say(tr(message) || L('That save could not be loaded.', 'No se pudo cargar esa partida.'))
           return
         }
-        if (how.begin) session.begin(how.begin)
+        if (how.begin) {
+          setBody(how.begin.cuerpo)
+          session.begin(how.begin)
+        }
+        tryBody(null)
         // En linea al arrancar: lo que pidio el menu de titulo, la direccion
         // (?sala=CODIGO) o la publica. Opciones lo apaga, y con ahorro de datos
         // se espera a que el jugador lo pida.
@@ -9980,6 +10014,15 @@
             strategyPage
           )
         )
+        if (session && juego.cuerpos.CUERPOS.some((one) => hasModel(one.file))) {
+          pauseSheet.append(
+            button(
+              L('Your hero', 'Tu heroe'),
+              L('Change your body and your colors', 'Cambiar el cuerpo y los colores'),
+              heroPage
+            )
+          )
+        }
         if (session && session.armario) {
           pauseSheet.append(
             button(
@@ -10030,6 +10073,20 @@
 
       // El armario (armario.js): lo gratis y lo propio se pone y se saca. Lo pago se
       // muestra recien cuando se pueda comprar.
+      function heroPage() {
+        pausePage = 'hero'
+        const done = sheet(pauseSheet, L('Your hero', 'Tu heroe'), pauseMain)
+        line(
+          pauseSheet,
+          L(
+            'Only your looks change, and you can change them any time.',
+            'Solo cambia como te ves, y podes cambiarlo cuando quieras.'
+          )
+        )
+        creador(pauseSheet, session.cuerpo(), (text) => session.cambiarCuerpo(text))
+        done()
+      }
+
       function wardrobePage() {
         pausePage = 'wardrobe'
         armarioPage({

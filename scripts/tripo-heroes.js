@@ -96,7 +96,7 @@ function medir(object) {
     }
     if (own > 0.6) cabeza.expandByPoint(v)
   }
-  const out = { cabeza, espalda, Head: at('Head'), Spine02: at('Spine02') }
+  const out = { cabeza, espalda, Head: at('Head'), Spine: chest, Spine02: at('Spine02') }
   medidas.set(skin.geometry, out)
   return out
 }
@@ -121,9 +121,10 @@ const ANTES = {
 }
 
 /**
- * Donde va, dentro de ese hueso de un cuerpo nuevo, una pieza hecha para el anterior:
- * { position, quaternion, scale }. La capa se estira con el torso y se corre a su espalda;
- * lo de la cabeza sube o baja con la coronilla.
+ * Donde va en un cuerpo nuevo una pieza hecha para ese hueso del anterior: { hueso,
+ * position, quaternion, scale }. La capa se estira con el torso, se corre a su espalda y
+ * cuelga del pecho: estos se encorvan y desde la cintura quedaba lejos de los hombros. Lo
+ * de la cabeza sube o baja con la coronilla.
  */
 function colgar(hueso, m, alto) {
   const antes = ANTES[hueso]
@@ -139,9 +140,11 @@ function colgar(hueso, m, alto) {
     const grow = ((m.Head.y - m.Spine02.y) * alto) / antes.torso
     // En los ejes de la pieza, acostada: su z es el alto.
     scale.set(1, 1, grow)
-    position.z = (m.espalda - m.Spine02.z) * alto - antes.espalda
+    position.copy(m.Spine02).sub(m.Spine).multiplyScalar(alto)
+    position.z += (m.espalda - m.Spine02.z) * alto - antes.espalda + 0.04
   }
   return {
+    hueso: hueso === 'Head' ? hueso : 'Spine',
     position: position.divideScalar(alto),
     quaternion,
     scale: scale.multiplyScalar(antes.unidad / alto)
