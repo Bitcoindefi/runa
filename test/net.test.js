@@ -501,6 +501,30 @@ test('el cupo de duelo cubre de una vez todo el silencio tolerado', (t) => {
   t.absent(beto.admit(conn, true), 'un reloj que vuelve atras no recarga')
 })
 
+test('la pagina que se congelo no da por idos a los demas antes de escucharlos', (t) => {
+  const ana = new Presence({ name: 'Ana', offline: true })
+  const beto = new Presence({ name: 'Beto', offline: true })
+  connect(ana, beto)
+  ana.beat()
+  beto.beat()
+  ana.reap()
+  // Un minuto congelada: el barrido y los latidos de Beto esperan juntos.
+  const freeze = () => {
+    ana.sweptAt -= 60000
+    ana.peers.get(beto.id).seen -= 60000
+  }
+  freeze()
+  ana.reap()
+  t.ok(ana.peers.has(beto.id), 'el primer barrido al despertar no juzga')
+  beto.beat()
+  ana.reap()
+  t.ok(ana.peers.has(beto.id), 'despues lo escucho')
+  freeze()
+  ana.reap()
+  ana.reap()
+  t.absent(ana.peers.has(beto.id), 'si sigue callado, se fue')
+})
+
 test('un invitado congelado casi diez segundos recibe todos los pasos y sigue en el duelo', (t) => {
   const c = clock()
   const opts = { offline: true, now: c.now, goneMs: 10000 }
