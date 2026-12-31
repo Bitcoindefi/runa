@@ -45,7 +45,8 @@ async function readInstance() {
   const wasmHash = instance.executable().wasmHash().toString('hex')
   let token = null
   for (const entry of instance.storage() || []) {
-    if (entry.key().switch().name === 'scvSymbol' && String(entry.key().sym()) === 'TOKEN') {
+    // DataKey::Token: un enum de Soroban viaja como un vector con su nombre.
+    if (String(base.scValToNative(entry.key())) === 'Token') {
       token = base.Address.fromScVal(entry.val()).toString()
     }
   }

@@ -8302,7 +8302,9 @@
                 arena.self.cooldownLeft > 0
               ].join()
             : '',
-          st.invite ? st.invite.direction + st.invite.name : ''
+          st.invite
+            ? st.invite.direction + st.invite.name + (st.invite.bet ? st.invite.bet.step : '')
+            : ''
         ].join('|')
         if (key === hudKey && !force) return
         hudKey = key
@@ -8368,10 +8370,7 @@
         } else if (st.overlay === 'talk') {
           hint = touchPad ? '' : talkKeys()
         } else if (st.invite && st.invite.direction === 'out')
-          hint =
-            L('Waiting for ', 'Esperando a ') +
-            st.invite.name +
-            (touchPad ? '' : ' · N' + L(' cancels', ' cancela'))
+          hint = waitingFor(st.invite) + (touchPad ? '' : ' · N' + L(' cancels', ' cancela'))
         else if (st.near && st.near.kind === 'player')
           hint = use + L('challenge ', 'desafiar a ') + st.near.name
         else if (st.near && st.near.kind === 'npc')
@@ -10187,6 +10186,19 @@
         if (k !== null) a.b.style.setProperty('--charge', k.toFixed(3))
       }
 
+      // El desafio que uno mando: a quien, por cuanto y que falta (lib/stake.js).
+      function waitingFor(invite) {
+        const bet = invite.bet
+        const what = bet ? ` · ${bet.stake} XLM ${L('(testnet)', '(de prueba)')}` : ''
+        if (bet && bet.step === 'my-deposit')
+          return L('Sign your deposit in the wallet', 'Firma tu deposito en la wallet') + what
+        if (bet && bet.step === 'check')
+          return L('Checking the deposit on the chain', 'Mirando el deposito en la cadena') + what
+        if (bet && bet.step)
+          return L('Waiting for the deposit from ', 'Falta el deposito de ') + invite.name + what
+        return L('Waiting for ', 'Esperando a ') + invite.name + what
+      }
+
       // Los botones muestran solo lo que el juego acepta ahora. Se ocultan con
       // visibility (.off): los demas no se mueven de lugar.
       function syncActions(st) {
@@ -10227,6 +10239,7 @@
             : '',
           inviteIn,
           inviteOut,
+          !!(inv && inv.bet && inv.bet.step),
           !!arena,
           inReach,
           loaded,
@@ -10288,6 +10301,12 @@
             st.field === 'field' &&
             !st.combat && { icon: 'home', label: L('Town', 'Ciudad') }
         )
+        if (inviteIn && inv.bet && inv.bet.step) {
+          // Aceptada con apuesta: faltan los depositos, solo se puede cancelar.
+          for (const a of ['f', 'e', 'i', 'enter']) setAct(a, null)
+          setAct('escape', { icon: 'x', label: L('Cancel', 'Cancelar'), tone: 'stop' })
+          return
+        }
         if (inviteIn) {
           for (const a of ['f', 'e', 'i']) setAct(a, null)
           // Aceptar va en el lugar grande, bajo el pulgar, como Atacar y Usar.

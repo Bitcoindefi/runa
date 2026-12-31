@@ -2,6 +2,66 @@
 
 **Un videojuego donde los gráficos evolucionan con vos: un regalo para quienes crecen mientras expanden su propia imaginación.**
 
+## RUNA on Stellar (testnet)
+
+RUNA is an online RPG you play in the browser or in a terminal. Two players in the
+same room can walk up to each other, challenge and fight in the Coliseum, browser to
+browser, with no game server. **A duel can carry a stake: both players lock the same
+amount in a Soroban contract before the fight, and the contract pays the winner.**
+
+It is for people who already play each other for something and have to trust that the
+loser will pay. Here the money is locked before the first blow.
+
+How a staked duel goes:
+
+1. Press `V`, connect [Freighter](https://www.freighter.app) on TESTNET with `C` and
+   pick a stake with `B`: 1, 5 or 10 test XLM.
+2. Walk up to a player and press `E`. They see the amount before they answer. With no
+   wallet, they can still accept a duel without a stake.
+3. Each side signs one deposit (`create_duel`, `accept_duel`). Before signing, the game
+   reads the duel from the contract and checks the wallets, the amount, the hash of the
+   rival's gear and the hash of the combat rules.
+4. They fight. The loser signs the defeat (`concede`) and the contract pays the pot in
+   that same transaction.
+
+Stakes work in the browser version. The terminal has no wallet that signs, so its duels
+carry no stake.
+
+If somebody leaves or refuses to sign, the money does not get stuck. The winner can
+claim the pot in the contract, and past each deadline anyone can send both stakes back
+to their owners.
+
+**What the contract does not do:** it does not watch the fight. A loser who lies in time
+can turn the duel into a draw, but can never take the pot. The contract has not been
+audited and only runs on testnet, with test XLM that has no value.
+
+| On Stellar testnet    |                                                                                                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contract              | [`CCMBF3Y7JJDE4O4XDVXOC4BG2PAABQLBLMXZTSAAND6C3YYZXVSPWE6B`](https://stellar.expert/explorer/testnet/contract/CCMBF3Y7JJDE4O4XDVXOC4BG2PAABQLBLMXZTSAAND6C3YYZXVSPWE6B) |
+| Challenger's deposit  | [`9fdb70f6...`](https://stellar.expert/explorer/testnet/tx/9fdb70f6dadc6d72f1e15fbc572fbb7a1027cb767b734aca0dd23e3fa384620d) `create_duel`                              |
+| Rival's deposit       | [`00221a51...`](https://stellar.expert/explorer/testnet/tx/00221a517877cddd67455fe68900b82df884d994d19a8dc9588a8338d0d34164) `accept_duel`                              |
+| Loser pays the winner | [`6af515d0...`](https://stellar.expert/explorer/testnet/tx/6af515d021530f723e0d3c44c4586ed5db0c550c8ab3f2fbb5e3e22ed0c5294a) `concede`                                  |
+
+Those three transactions come from one duel played by a script, not by two people: two
+browsers open the real page, meet over WebRTC and fight, and a stand-in for the Freighter
+extension signs with two new accounts funded by Friendbot. You can run it again:
+
+```bash
+npm install
+node scripts/tripo-viewer.js --fetch-lib
+node scripts/prueba-arena.mjs --only 9
+```
+
+Where the code is: [`contracts/duel-arena`](contracts/duel-arena/src/lib.rs) (the
+contract, 13 tests), [`lib/stake.js`](lib/stake.js) (the stake inside the game),
+[`lib/duel-chain.js`](lib/duel-chain.js) and [`lib/stellar.js`](lib/stellar.js) (building,
+simulating and sending transactions), and
+[`scripts/navegador/firma-freighter.js`](scripts/navegador/firma-freighter.js) (signing
+with Freighter). The game never asks for, sees or stores a secret key. More in
+[docs/wallet.md](docs/wallet.md) (Spanish).
+
+---
+
 RUNA parte de un mundo ASCII: explorás dos reinos, conseguís equipo y escribís
 las reglas que usa tu personaje al combatir. La progresión visual por nivel
 es la dirección del proyecto. Hoy el sprite refleja el equipo que llevás y
@@ -389,10 +449,9 @@ o `Enter` la cierran y devuelven a la pantalla anterior.
 La terminal mínima es de **64x16**. Para apreciar el mapa y la ficha lateral se recomienda **120x34** o más.
 
 La pantalla de wallet acepta únicamente una dirección pública Stellar `G...` y
-la guarda con la ranura. No acepta ni almacena seeds secretas `S...`. Vincular
-una dirección identifica al jugador, pero las apuestas on-chain seguirán
-marcadas como pendientes hasta configurar el contrato desplegado y un firmante
-externo. Consulta [docs/wallet.md](docs/wallet.md).
+la guarda con la ranura. No acepta ni almacena seeds secretas `S...`. En la
+página, con Freighter en TESTNET, los duelos pueden llevar una apuesta de XLM de
+prueba. Consulta [docs/wallet.md](docs/wallet.md).
 
 ## Ejecutar desde el repositorio
 
@@ -462,6 +521,7 @@ golpes se ejecutan con las entradas reales del juego.
 | `lib/charlas.js`               | Lugares y textos de las charlas entre vecinos         |
 | `lib/patrullas.js`             | Aventureros de la pradera: rondas, peleas y charlas   |
 | `lib/aventureros.js`           | Quiénes son, su equipo, su zona y sus textos          |
+| `lib/stake.js`                 | La apuesta de un duelo en Stellar TESTNET             |
 | `lib/party.js`                 | El grupo: precio, contrato y vida del contratado      |
 | `lib/field.js`                 | Pradera, cámara, patrullaje y encuentros              |
 | `lib/dungeon.js`               | Tres niveles de mazmorra, rutas y encuentros          |

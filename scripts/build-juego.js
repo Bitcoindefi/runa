@@ -38,6 +38,8 @@ const PACKAGES = {
 // tambien se reemplaza: sin wallet ni stellar-base en el paquete.
 const LIB = { './net.js': path.join(SHIMS, 'red-webrtc.js') }
 if (process.env.RUNA_SIN_WALLET) LIB['./stellar.js'] = path.join(SHIMS, 'sin-wallet.js')
+// Ni las apuestas de los duelos (lib/stake.js): sin wallet, lib/stake-off.js.
+if (process.env.RUNA_SIN_WALLET) LIB['./stake.js'] = path.join(root, 'lib', 'stake-off.js')
 // La firma con Freighter (navegador/firma-freighter.js) y el enlace SEP-7 de
 // Cosmos (navegador/firma-sep7.js) tampoco entran sin wallet.
 const FIRMA = process.env.RUNA_SIN_WALLET ? path.join(SHIMS, 'sin-firma.js') : null
@@ -53,6 +55,10 @@ const NORTE = path.join(SHIMS, 'sin-norte.js')
 // La pagina solo valida direcciones: en vez de stellar-base entera (un tercio del
 // paquete) va el validador solo.
 const STRKEY = path.join(SHIMS, 'strkey.js')
+// La libreria entera va aparte, en cadena.js al lado de juego.js, y la pagina la
+// baja recien cuando alguien apuesta (lib/stellar.js loadBase).
+const WHOLE = path.join(root, 'vendor', 'stellar-base.bundle.js')
+const CHAIN_FILE = 'cadena.js'
 
 // Las redes de Stellar que conoce este build: testnet hasta el PR de mainnet.
 const REDES = ['testnet']
@@ -89,10 +95,14 @@ const platform = {
       process.env.RUNA_NORTE === '0' ? { path: NORTE } : undefined
     )
     build.onResolve({ filter: /\/stellar-base\.bundle\.js$/ }, () => ({ path: STRKEY }))
+    build.onResolve({ filter: /^\.\/cadena\.js$/ }, (args) => ({
+      path: args.path,
+      external: true
+    }))
     build.onResolve({ filter: /^\.\/navegador\/tienda\.js$/ }, () =>
       TIENDA ? { path: TIENDA } : undefined
     )
-    build.onResolve({ filter: /^\.\/(net|stellar)\.js$/ }, (args) =>
+    build.onResolve({ filter: /^\.\/(net|stellar|stake)\.js$/ }, (args) =>
       LIB[args.path] && path.relative(path.join(root, 'lib'), args.resolveDir) === ''
         ? { path: LIB[args.path] }
         : undefined
@@ -128,10 +138,26 @@ async function buildGame(outfile = GAME_JS) {
     metafile: true,
     logLevel: 'silent'
   })
+  if (!process.env.RUNA_SIN_WALLET) await buildChain(path.join(path.dirname(outfile), CHAIN_FILE))
   return { outfile, bytes: Object.values(result.metafile.outputs)[0].bytes }
 }
 
-module.exports = { buildGame, shopDefines, GAME_JS }
+/** stellar-base entera para la pagina, con el mismo Buffer que el juego. */
+function buildChain(outfile) {
+  return require('esbuild').build({
+    entryPoints: [WHOLE],
+    bundle: true,
+    platform: 'browser',
+    format: 'esm',
+    target: 'es2022',
+    minify: true,
+    outfile,
+    inject: [path.join(SHIMS, 'buffer.mjs')],
+    logLevel: 'silent'
+  })
+}
+
+module.exports = { buildGame, shopDefines, GAME_JS, CHAIN_FILE }
 
 if (require.main === module) {
   buildGame(process.argv[2] ? path.resolve(process.argv[2]) : GAME_JS).then(

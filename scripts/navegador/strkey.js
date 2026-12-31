@@ -6,8 +6,10 @@
 // cambia por esto. La terminal y las pruebas siguen usando la de verdad.
 //
 // Quien necesite firmar, armar transacciones o verificar recibos en la pagina
-// tiene que cargar la libreria completa en ese momento: pedirle algo mas a esta
-// falla con un error que lo dice, en vez de seguir con algo a medias.
+// tiene que cargar la libreria completa en ese momento, con loadWhole() (lo hace
+// lib/stellar.js loadBase): es cadena.js, al lado de juego.js, y se baja una sola
+// vez. Pedirle algo mas a esta falla con un error que lo dice, en vez de seguir
+// con algo a medias.
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 // El primer byte dice que es: G una cuenta, C un contrato.
@@ -49,7 +51,9 @@ const only = {
   StrKey: {
     isValidEd25519PublicKey: (text) => valid(text, ACCOUNT),
     isValidContract: (text) => valid(text, CONTRACT)
-  }
+  },
+  // La direccion es relativa a juego.js: build-juego.js la deja sin empaquetar.
+  loadWhole: () => import('./cadena.js').then((whole) => whole.default)
 }
 
 module.exports = new Proxy(only, {
