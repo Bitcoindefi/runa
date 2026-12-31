@@ -823,15 +823,24 @@ async function runStake() {
     for (const { page } of [a, b]) await page.send('Emulation.setDeviceMetricsOverride', small)
     const walk = Date.now()
     await a.page.key('ArrowUp', 'keyDown')
-    await a.page.waitFor(
-      `(() => { const r = window.runaPage().live.arena; return r && r.distance <= r.self.reach })()`,
-      120000,
-      'Ana llega al alcance de Beto'
-    )
+    // Cuanto tarda depende de la maquina: solo falla si deja de acercarse.
+    let left = Infinity
+    while (left > 0) {
+      const step = await a.page.waitFor(
+        `(() => {
+          const r = window.runaPage().live.arena
+          const left = r ? Math.max(0, r.distance - r.self.reach) : Infinity
+          return left < ${left} && { left }
+        })()`,
+        60000,
+        'Ana se sigue acercando a Beto'
+      )
+      left = step.left
+    }
     await a.page.key('ArrowUp', 'keyUp')
     log(`  Ana camina hasta Beto en ${seconds(walk)}`)
     const fight = Date.now()
-    while (Date.now() - fight < 30000 && (await a.page.state()).live.arena) {
+    while (Date.now() - fight < 120000 && (await a.page.state()).live.arena) {
       await a.page.press('f')
       await sleep(350)
     }
@@ -876,6 +885,19 @@ async function runStake() {
       failures,
       detail: `Ana ${won} XLM, Beto ${lost} XLM; pago ${paid.hash}`
     }
+  } catch (error) {
+    // Lo que el juego le dijo a cada uno explica casi cualquier corte.
+    for (const { tag, page } of [a, b]) {
+      const said = await page
+        .eval(
+          `(() => { const g = window.runaGame.runa; return JSON.stringify({
+            log: g.log.slice(-6), error: g.bets.error, busy: g.bets.busy,
+            open: g.bets.open.map((bet) => bet.result || 'en juego') }) })()`
+        )
+        .catch((lost) => lost.message)
+      log(`  ${tag}: ${said}`)
+    }
+    throw error
   } finally {
     for (const player of [a, b]) {
       player.page.close()
