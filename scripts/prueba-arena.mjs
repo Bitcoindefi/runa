@@ -885,6 +885,19 @@ async function runStake() {
       failures,
       detail: `Ana ${won} XLM, Beto ${lost} XLM; pago ${paid.hash}`
     }
+  } catch (error) {
+    // Lo que el juego le dijo a cada uno explica casi cualquier corte.
+    for (const { tag, page } of [a, b]) {
+      const said = await page
+        .eval(
+          `(() => { const g = window.runaGame.runa; return JSON.stringify({
+            log: g.log.slice(-6), error: g.bets.error, busy: g.bets.busy,
+            open: g.bets.open.map((bet) => bet.result || 'en juego') }) })()`
+        )
+        .catch((lost) => lost.message)
+      log(`  ${tag}: ${said}`)
+    }
+    throw error
   } finally {
     for (const player of [a, b]) {
       player.page.close()
