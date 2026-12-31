@@ -71,23 +71,29 @@ const STANDS = {
 
 // Las piezas conocidas, en el orden del recorrido. `size` es el alto del modelo
 // (o el ancho, con `wide`) en metros y `yaw` lo gira hacia el frente: Tripo los
-// entrega mirando hacia +x, y heroe-anim.glb ya mira hacia +z. `view` es la
+// entrega mirando hacia +x, y los del heroe con esqueleto ya miran hacia +z. `view` es la
 // altura de la camara, en grados sobre el horizonte.
 const PIECES = [
   {
     key: 'hero-animated',
-    file: 'heroe-anim.glb',
+    file: 'heroe-viajero.glb',
+    fallback: 'heroe-anim.glb',
     rig: true,
+    clips: [
+      ['Idle', 5],
+      ['Walk', 5],
+      ['Run', 4],
+      ['Cheer', 2.5]
+    ],
     size: 2.1,
     yaw: 0,
     stand: 'plinth',
     view: 8,
-    name: ['The hero, animated', 'El heroe, animado'],
+    name: ['The hero', 'El heroe'],
     note: [
-      'Made with Tripo (H3.1). Higgsfield gave it a 24-bone skeleton and animated it.',
-      'Hecho con Tripo (H3.1). Higgsfield le puso un esqueleto de 24 huesos y lo animo.'
-    ],
-    credit: 'TRIPO + HIGGSFIELD'
+      'Made with Tripo. The Traveller, one of seven bodies to choose from, and the statue of the square.',
+      'Hecho con Tripo. El Viajero, uno de los siete cuerpos para elegir, y la estatua de la plaza.'
+    ]
   },
   {
     key: 'hero',
@@ -96,10 +102,10 @@ const PIECES = [
     yaw: -Math.PI / 2,
     stand: 'plinth',
     view: 8,
-    name: ['The hero', 'El heroe'],
+    name: ['The first hero', 'El primer heroe'],
     note: [
-      'Made with Tripo from a text prompt. In the city he is the 12 m statue of the square.',
-      'Hecho con Tripo desde un texto. En la ciudad es la estatua de 12 m de la plaza.'
+      'Made with Tripo from a text prompt. The hero of the first versions of Runa.',
+      'Hecho con Tripo desde un texto. El heroe de las primeras versiones de Runa.'
     ]
   },
   {
@@ -787,16 +793,18 @@ export function createShowcase(ctx) {
   // probador al final.
   function pieces() {
     const have = (ctx.models && ctx.models()) || new Map()
-    // Sin el GLB con esqueleto va el quieto, sin clips.
+    // Sin el GLB con esqueleto va el de reserva: el quieto, sin clips, o el heroe anterior.
     const known = PIECES.map((piece) =>
       !have.has(piece.file) && piece.fallback && have.has(piece.fallback)
-        ? { ...piece, file: piece.fallback, rig: false }
+        ? { ...piece, file: piece.fallback, rig: /-anim\.glb$/.test(piece.fallback) }
         : piece
     ).filter((piece) => have.has(piece.file))
     const listed = new Set(PIECES.flatMap((piece) => [piece.file, piece.fallback]))
     const extra = [...have.keys()]
-      // La gente con modelo propio (vecinos.js) no va en un pedestal: se la ve en su mapa.
+      // La gente con modelo propio (vecinos.js) no va en un pedestal: se la ve en su mapa. Los
+      // otros cuerpos del heroe tampoco: se ven al elegirlo.
       .filter((file) => /\.glb$/i.test(file) && !listed.has(file) && !PERSON.test(file))
+      .filter((file) => !file.startsWith('heroe-'))
       .sort()
       .map((file) => ({
         key: file.replace(/\.glb$/i, ''),

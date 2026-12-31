@@ -37,6 +37,7 @@ const chat = require('../lib/chat.js')
 // Los cosmeticos: el catalogo (datos puros) y los derechos de quien juega, en
 // una caché aparte de las partidas (lib/derechos.js).
 const cosmeticos = require('../lib/cosmeticos.js')
+const cuerpos = require('../lib/cuerpos.js')
 const derechos = require('../lib/derechos.js')
 // La tienda de cosmeticos. La version sin wallet (Steam, patch.gg) la cambia
 // por navegador/sin-tienda.js al empaquetar: ahi no hay nada que vender.
@@ -362,6 +363,15 @@ function start(opts = {}) {
         return true
       }
     },
+
+    // El cuerpo del heroe (lib/cuerpos.js), el texto corto. Cambiarlo lo guarda.
+    cuerpo: () => runa.cuerpo,
+    cambiarCuerpo(text) {
+      const done = runa.setCuerpo(text)
+      if (!runa.title) runa.saveCurrent()
+      program.send({ type: 'redraw' })
+      return done
+    },
     tr,
     // Un cartel del mapa traducido sin cambiar su largo, como en la terminal.
     sign: (line) => withLanguage(runa.language, () => mapLabels(line)),
@@ -407,13 +417,14 @@ function start(opts = {}) {
      * Partida nueva por el mismo camino que el menu de la terminal: la ranura,
      * el nombre en el cuadro de texto, el reino y Enter.
      */
-    begin({ name, realm = 'runa', slot = null, chapterZero = false, onStart = null } = {}) {
+    begin({ name, realm = 'runa', cuerpo, slot = null, chapterZero = false, onStart } = {}) {
       const target = slot || (runa.firstEmptySlot() || {}).slot
       if (!target) return false
       runa.title = true
       runa.requestedName = String(name || '').slice(0, 16)
       runa.startNaming(target)
       runa.realmCursor = realm === 'nox' ? 1 : 0
+      runa.setCuerpo(cuerpo)
       program.send(keyMsg('enter'))
       // Capitulo Cero: el Enter lo procesa el programa despues, asi que se
       // espera a que el heroe exista y se lo lleva a la puerta boreal. Con un
@@ -779,6 +790,8 @@ module.exports = {
     LOOK_SLOTS: cosmeticos.LOOK_SLOTS,
     validarLook: cosmeticos.validarLook
   },
+  // Los cuerpos del heroe y sus colores, para dibujarlos y para el creador.
+  cuerpos,
   // Los canales del chat (Mundo y Sala) y sus no leidos, para la pagina.
   chatTools: {
     Unread: chat.Unread,

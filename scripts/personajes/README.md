@@ -38,6 +38,16 @@ volver a hornear.
 5. **Sumar su fila** en `MODELS` (`scripts/tripo-vecinos.mjs`) y en las tablas de
    `docs/vecinos.md` y `docs/chapter-zero/TRIPO_EVIDENCE.md`.
 
+## Los cuerpos del héroe
+
+Los siete que se eligen al empezar (`lib/cuerpos.js`) salen del mismo horno, a
+`assets/tripo/heroe-<cuerpo>.glb`, junto con los demás o por su nombre. Su lista es `heroes.mjs`, con las columnas de `elenco.mjs`
+y las partes que se pueden pintar. Van con las manos vacías y con todos los clips de pelea.
+
+```sh
+node scripts/personajes/hornear.mjs heroe-viajero heroe-enano
+```
+
 ### De OpenGame
 
 Los personajes de [OpenGame Game Character Database](https://opengame.io/gcd) traen el mismo
@@ -56,6 +66,8 @@ pesos, que ya vienen bien. **La licencia no deja repartir los archivos**: no van
 | Archivo        | Qué hace                                                                 |
 | -------------- | ------------------------------------------------------------------------ |
 | `elenco.mjs`   | Quién sale de qué modelo y qué hay que arreglarle                        |
+| `heroes.mjs`   | Lo mismo para los cuerpos del héroe, con las partes que se pintan        |
+| `posar.mjs`    | Deja un cuerpo quieto en una pose, para dibujarlo en letras              |
 | `hornear.mjs`  | El comando: lee, arregla, pasa los clips y escribe                       |
 | `adelgazar.py` | En Blender: rehace liviano un personaje de OpenGame                      |
 | `color.mjs`    | Cambia colores de la textura: la barba o la ropa, como en su retrato     |

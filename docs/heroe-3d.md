@@ -192,8 +192,34 @@ techo (`lift`) y cuanto se corre hacia la nuca (`back`). El yelmo usa 1,5, 0,24
 y 0,1 en el heroe animado y 1,55, 0,22 y 0,12 en el original, calibrados en
 Chrome desde la consola con `runaView.tune('iron_helmet', { grow, lift, back })`.
 
-## El heroe animado
+## Los cuerpos del heroe
 
+El heroe se elige: siete cuerpos con el mismo trazo que la gente de la ciudad, todos hechos
+con Tripo. Estan en `lib/cuerpos.js`, que es solo datos y va tambien en la terminal: viajero
+(el de siempre), arquera, barbaro, forjadora, enano, elfo y mago. A cada uno se le puede
+cambiar el color de la ropa, el pelo y la piel, menos el pelo del mago, que lleva capucha.
+El cuerpo es solo como se ve: no cambia el combate, no cuesta nada y se puede cambiar cuando
+se quiera.
+
+- **En la pagina** se elige al empezar una partida y despues en el menu, en "Tu heroe"
+  (`scripts/tripo-creador.js`, servido en `/creador.js`). Lo que se toca se ve al instante.
+- **En la terminal**, al escribir el nombre, arriba y abajo pasan de un cuerpo a otro.
+- **Se guarda** en la partida como un texto corto, `arquera.rojo.negro`, y en una sala viaja
+  con la presencia: los demas ven el cuerpo de cada uno. `validarCuerpo` descarta todo lo que
+  no este en las listas. Una version vieja del juego, que no lo manda, se ve con el viajero.
+- **Los modelos** son `assets/tripo/heroe-<cuerpo>.glb`, que no estan en git: los escribe
+  [el horno de personajes](../scripts/personajes/README.md#los-cuerpos-del-heroe). Miden 1 de
+  alto, miran a +z, llevan los mismos huesos y clips que el heroe anterior y un nodo `Arma` en
+  la mano izquierda.
+- **`scripts/tripo-heroes.js`** (servido en `/heroes.js`) los viste: pinta ropa, pelo y piel
+  segun las partes que el horno midio en la textura, y dice donde va el yelmo de cada uno
+  (`YELMOS`; el enano y el mago no lo muestran), la capa y el arma.
+
+Si falta el archivo de un cuerpo va el viajero, y si tampoco esta, el heroe anterior.
+
+## El heroe anterior
+
+Hoy es la reserva, y sus huesos y sus clips son los que usan todos los demas cuerpos.
 `heroe-anim.glb` es el heroe de Tripo con esqueleto humanoide (24 huesos, de
 `Hips` a los dedos de los pies) y tres clips: `Idle`, `Walk` y `Run`. Quieto
 respira con `Idle`; al moverse pasa a `Run` o `Walk` segun el paso, con un
@@ -222,8 +248,8 @@ Como se hizo, el 9 de octubre, con la CLI de Higgsfield:
 5. `glb_merge_anims.py` de las skills de Higgsfield junto los clips en un solo
    GLB de 1,6 MB, mas liviano que el original de 2,2 MB.
 
-Total: 35 creditos de Higgsfield. El heroe original sigue en la estatua de la
-plaza, en el ASCII de la terminal y como respaldo.
+Total: 35 creditos de Higgsfield. El heroe original sigue en la vitrina, como "El
+primer heroe", y como respaldo.
 
 ## El mundo en 3D
 
@@ -248,8 +274,8 @@ pisos de babel, de la partida abierta (`tripo-pradera.js`, `tripo-lugares.mjs` y
 - Cada puerta tiene una columna de luz y su nombre. Los NPC son dibujos de su
   tipo hechos con Higgsfield (`assets/npcs/`), con su nombre.
 - El monumento de los heroes, donde se consulta el ranking, ya no es un edificio:
-  el heroe de Tripo (`heroe.glb`) de 12 m mira a la plaza desde tres gradas de
-  piedra con una banda de runas doradas y la placa "runa heroes". Las gradas
+  el viajero, gigante y con la espada en alto (`estatua` en `tripo-heroes.js`; sin su
+  archivo, `heroe.glb`), mira a la plaza desde tres gradas de piedra con una banda de runas doradas y la placa "runa heroes". Las gradas
   llenan el rectangulo del arte, que en el juego es solido, asi que no hay
   paredes invisibles. El Coloso de Tripo (`coloso.glb`) espera en su arena.
 

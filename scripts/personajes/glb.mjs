@@ -124,9 +124,10 @@ function leerMalla(node) {
 /**
  * Pone en el documento original el cuerpo, los huesos y los clips ya hechos, y deja su
  * material, su textura y la marca de origen de Tripo. Los huesos quedan sin giro en
- * reposo: sus ejes son los de la escena.
+ * reposo: sus ejes son los de la escena. `soporte` es { p, q }, el del arma en la mano
+ * izquierda: un nodo mas, que no mueve la malla.
  */
-export function escribir({ doc, huesos, malla, clips, extras }) {
+export function escribir({ doc, huesos, malla, clips, extras, soporte = null }) {
   const root = doc.getRoot()
   const material = root.listMaterials()[0]
   for (const list of [root.listAnimations(), root.listNodes(), root.listSkins()]) {
@@ -152,6 +153,11 @@ export function escribir({ doc, huesos, malla, clips, extras }) {
     skin.addJoint(node)
     new THREE.Matrix4().makeTranslation(p.clone().negate()).toArray(binds, i * 16)
   })
+  if (soporte) {
+    const node = doc.createNode('Arma').setTranslation(soporte.p.toArray())
+    nodes.get('LeftHand').addChild(node.setRotation(soporte.q.toArray()))
+    nodes.set('Arma', node)
+  }
   skin.setInverseBindMatrices(accessor('MAT4', binds)).setSkeleton(nodes.get('Hips'))
 
   const count = malla.p.length

@@ -83,7 +83,8 @@ function aim(arrow, { socket, object, bow, tail }) {
  * socket, own }) }: fighter arma la pelea de un cuerpo, con `mixer` el que ya mueve sus
  * pasos y `socket` el soporte de su mano izquierda (gente.js hangHands), o null si
  * los clips todavia no estan. `own` es lo de un modelo propio: sus `clips`, la cadera
- * derecha (`rest`) y en que mano lleva el arma (`arma`: 'left', 'right' o null).
+ * derecha (`rest`), en que mano lleva el arma (`arma`: 'left', 'right' o null) y si la
+ * lleva en el soporte y no cosida (`soporte`, los cuerpos del heroe).
  */
 export function createFights({ load }) {
   let clips = null
@@ -122,7 +123,8 @@ export function createFights({ load }) {
     const parts = own ? partsIn(own) : clips
     socket.name = SOCKET
     const { base } = socket.userData
-    // El arma del modelo propio va en la piel: sus clips no giran el soporte.
+    // El arma de un vecino va en la piel y sus clips no giran el soporte; los de un cuerpo
+    // del heroe lo giran todos, tambien los pasos.
     if (base && !own) {
       // El giro de reposo del arma, siempre puesto: los pasos no traen el suyo y la
       // mezcla necesita de donde salir y adonde volver.
@@ -161,7 +163,7 @@ export function createFights({ load }) {
       if (!drawing) return
       // Con los huesos del cuadro anterior: la mano que tensa casi no se mueve en uno.
       socket.worldToLocal(fingers.getWorldPosition(tail))
-      if (own) return aim(arrow, { socket, object, bow, tail })
+      if (own && !own.soporte) return aim(arrow, { socket, object, bow, tail })
       arrow.position.set(0, 0, Math.min(0, tail.z) + ARROW.length / 2)
     }
     return body

@@ -231,8 +231,10 @@ export function createLooks({ THREE, items, load }) {
   // aureola queda centrada en (0, 0, -64) del hueso Head, o sea 64 cm detras de
   // la cabeza y parada; girada 90 grados en x queda 64 cm arriba y acostada, y
   // la capa y el estandarte cuelgan de la espalda (z negativo).
-  function hang(p, slot, entry, rig) {
-    const bone = rig.getObjectByName(entry.modelo.hueso)
+  // Un cuerpo nuevo tiene otros huesos: `colgar` dice donde va ahi (heroes.js).
+  function hang(p, slot, entry, rig, colgar) {
+    const own = colgar && colgar(entry.modelo.hueso)
+    const bone = rig.getObjectByName(own ? own.hueso : entry.modelo.hueso)
     if (!bone) return
     const token = p.token
     const piece = { id: entry.id, rig, object: null }
@@ -242,7 +244,11 @@ export function createLooks({ THREE, items, load }) {
         if (p.token !== token || p.pieces[slot] !== piece) return
         const object = gltf.scene.clone(true)
         object.name = 'cosmetico:' + entry.id
-        object.rotation.x = BLENDER_UP
+        if (own) {
+          object.position.copy(own.position)
+          object.quaternion.copy(own.quaternion)
+          object.scale.copy(own.scale)
+        } else object.rotation.x = BLENDER_UP
         object.traverse((child) => {
           child.userData.cosmetico = true
           if (child.isMesh) child.castShadow = true
@@ -260,9 +266,11 @@ export function createLooks({ THREE, items, load }) {
    * Viste a un portador. `rig` es el cuerpo con esqueleto (null con la figura
    * liviana: ahi solo va el aura), `root` el grupo que pisa el piso (el aura
    * cuelga de ahi), `fallback` el tenido sin tinte (THREE.Color o null) y
-   * `clone` si los materiales del rig todavia son los compartidos.
+   * `clone` si los materiales del rig todavia son los compartidos. `colgar` va
+   * con los cuerpos nuevos.
    */
-  function vestir(p, look, { rig = null, root = null, fallback = null, clone = false } = {}) {
+  function vestir(p, look, opts = {}) {
+    const { rig = null, root = null, fallback = null, clone = false, colgar = null } = opts
     const clean = look && typeof look === 'object' ? look : {}
     const key = JSON.stringify(clean)
     if (p.key === key && p.rig === rig) return false
@@ -293,7 +301,7 @@ export function createLooks({ THREE, items, load }) {
       const want = entry && entry.modelo ? entry : null
       const has = p.pieces[slot]
       if (has && (!want || has.id !== want.id || has.rig !== rig)) dropPiece(p, slot)
-      if (want && rig && !p.pieces[slot]) hang(p, slot, want, rig)
+      if (want && rig && !p.pieces[slot]) hang(p, slot, want, rig, colgar)
     }
     return true
   }

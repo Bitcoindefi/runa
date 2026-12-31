@@ -6,6 +6,7 @@
 // (scripts/tripo-juego.js), para que las dos formas de jugar se vean igual.
 
 const { items, foes, zones } = require('../lib/content.js')
+const { validarCuerpo } = require('../lib/cuerpos.js')
 const { MAPS, TILES } = require('../lib/map.js')
 const { Field, FIELD, BARBARIAN_SETTLEMENTS, vdist } = require('../lib/field.js')
 const { DUNGEON, floorRows } = require('../lib/dungeon.js')
@@ -146,7 +147,7 @@ function overlayOf(runa) {
   return null
 }
 
-// Lo que hay al lado para la tecla E, como lo decide enter() en game.js: una
+// Lo que hay al lado para la tecla E, como lo decide reach() en game.js: una
 // salida, un NPC, el ranking, una piedra de viaje y, si no, otro jugador para
 // desafiar. En la pradera solo la piedra de viaje (sin una guia ni un aventurero
 // parado al lado: E le habla a esa persona).
@@ -170,19 +171,14 @@ function nearOf(runa) {
   }
   const action = runa.walker.action()
   if (action) return { kind: action.kind, to: action.to || null, shop: action.shop || null }
-  const npc = runa.nearbyNpc()
+  const { npc, landmark, waystone: stone, peer } = runa.reach()
   // Sira y Theryn abren la herreria con E (lib/forge.js).
   if (npc && npc.action && npc.action.kind === 'smithy') {
     return { kind: 'smithy', name: npc.name, role: npc.role || '', tier: npc.action.tier || 3 }
   }
   if (npc) return { kind: 'npc', name: npc.name, role: npc.role || '' }
-  const landmark = runa.nearbyLandmark()
-  if (landmark && landmark.action && landmark.action.kind === 'ranking') {
-    return { kind: 'ranking', name: landmark.name }
-  }
-  const stone = waystone()
-  if (stone) return stone
-  const peer = runa.nearbyPlayer()
+  if (landmark) return { kind: 'ranking', name: landmark.name }
+  if (stone) return waystone()
   if (peer) return { kind: 'player', id: peer.id, name: peer.name }
   return null
 }
@@ -304,6 +300,7 @@ function arenaOf(runa) {
   const network = runa.duelNetwork
   const rival = fighter(snap.rival)
   rival.look = lookOf(runa, rival.id)
+  rival.cuerpo = cuerpoOf(runa, rival.id)
   return {
     tick: snap.tick,
     distance: snap.distance,
@@ -334,7 +331,7 @@ function playersOf(runa, arena) {
     : runa.others(runa.walker.mapId)
   return list
     .filter((peer) => peer.id && peer.id !== rival)
-    .map(({ id, name, x, y, level, pose, look }) => ({
+    .map(({ id, name, x, y, level, pose, look, cuerpo }) => ({
       id,
       name,
       x,
@@ -344,7 +341,9 @@ function playersOf(runa, arena) {
       challenge: !runa.field,
       pose: pose && typeof pose === 'object' ? { ...pose } : {},
       // Los cosmeticos que lleva (ids de lib/cosmeticos.js, ya saneados).
-      look: look && typeof look === 'object' ? { ...look } : {}
+      look: look && typeof look === 'object' ? { ...look } : {},
+      // El cuerpo que eligio (el texto de lib/cuerpos.js).
+      cuerpo
     }))
 }
 
@@ -354,6 +353,12 @@ function lookOf(runa, id) {
   if (!id || !runa.presence) return {}
   const peer = runa.others().find((one) => one.id === id)
   return peer && peer.look ? { ...peer.look } : {}
+}
+
+// Y su cuerpo (lib/cuerpos.js), con la misma vuelta. El de siempre si no esta.
+function cuerpoOf(runa, id) {
+  const peer = id && runa.presence ? runa.others().find((one) => one.id === id) : null
+  return validarCuerpo(peer && peer.cuerpo)
 }
 
 // El desafio que llega trae el arma del rival con lo forjado (docs/forja.md):
@@ -1061,6 +1066,8 @@ function live(runa) {
     players: playersOf(runa, arena),
     // Lo que se puso el heroe propio (lib/cosmeticos.js), para dibujarlo.
     look: { ...(runa.look || {}) },
+    // Y su cuerpo (lib/cuerpos.js).
+    cuerpo: runa.cuerpo,
     invite: inviteOf(runa),
     pvp: { ...sheet.pvp },
     // L8: los puntos libres y las tres activas de la pelea en curso (o contra el
@@ -1094,6 +1101,7 @@ module.exports = {
   partyOf,
   arenaOf,
   playersOf,
+  cuerpoOf,
   lookOf,
   inviteOf,
   smithyOf,

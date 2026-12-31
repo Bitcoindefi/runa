@@ -114,6 +114,32 @@ export function sacarVara(malla, { dentro, largo = 0.2 }) {
 }
 
 /**
+ * Aplasta una punta suelta de la malla (de donde colgaba algo que no va): cada punto de
+ * esas cajas va al lugar del vecino mas cercano que quedo afuera.
+ */
+export function achatar(malla, cajas) {
+  for (const caja of cajas) {
+    const zone = new THREE.Box3(...caja.map((at) => V(...at)))
+    const mine = new Set(malla.p.keys().filter((i) => zone.containsPoint(malla.p[i])))
+    if (!mine.size) throw new Error('no hay ningun punto en ' + JSON.stringify(caja))
+    const next = new Map()
+    for (let t = 0; t < malla.tri.length; t += 3) {
+      const at = malla.tri.slice(t, t + 3)
+      for (const i of at.filter((i) => mine.has(i))) {
+        for (const j of at.filter((j) => !mine.has(j))) {
+          const d = malla.p[i].distanceTo(malla.p[j])
+          if (!next.has(i) || d < next.get(i).d) next.set(i, { d, j })
+        }
+      }
+    }
+    for (const [i, { j }] of next) {
+      malla.p[i].copy(malla.p[j])
+      malla.pesos[i] = new Map(malla.pesos[j])
+    }
+  }
+}
+
+/**
  * Las piezas chicas (remaches, pinches, hebillas) van con lo que tienen al lado, todas
  * de un mismo giro: con sus pesos propios se estiran al mover el brazo.
  */
@@ -247,6 +273,17 @@ function ejeDe(points) {
   return { cola, punta, largo, eje, alto, lejos, asta }
 }
 
+/** Por donde pasa, en la mano cerrada, el medio de un mango de ese radio. */
+export function palmaDe(huesos, mano, radio) {
+  const at = (name) => huesos.get(mano + name).p
+  const { dedos, palma } = ejesDe(huesos, mano)
+  const palm = at('Hand').distanceTo(at('HandMiddle1'))
+  return at('HandMiddle1')
+    .clone()
+    .addScaledVector(dedos, palm * 0.06)
+    .addScaledVector(palma, palm * 0.16 + radio)
+}
+
 /**
  * Lleva a la mano, ya cerrada, un arma que vino suelta: cruza la palma hacia el pulgar.
  * `agarre` es a que altura se toma, de 0 (la cola) a 1. El arco va con la panza hacia
@@ -268,7 +305,7 @@ export function ponerEnMano(malla, piezas, huesos, { mano, agarre = 0.5, escala 
     }
   }
 
-  const { dedos, pulgar, palma } = ejesDe(huesos, mano)
+  const { dedos, pulgar } = ejesDe(huesos, mano)
   const turn = new THREE.Quaternion().setFromUnitVectors(eje, pulgar)
   if (arco) {
     const panza = palo.lejos(medio).normalize()
@@ -276,10 +313,7 @@ export function ponerEnMano(malla, piezas, huesos, { mano, agarre = 0.5, escala 
     const to = new THREE.Matrix4().makeBasis(pulgar, dedos, V().crossVectors(pulgar, dedos))
     turn.setFromRotationMatrix(to.multiply(from.transpose()))
   }
-  const at = (name) => huesos.get(mano + name).p
-  const palm = at('Hand').distanceTo(at('HandMiddle1'))
-  const hold = at('HandMiddle1').clone()
-  hold.addScaledVector(dedos, palm * 0.06).addScaledVector(palma, palm * 0.16 + radio * escala)
+  const hold = palmaDe(huesos, mano, radio * escala)
   for (const i of list) {
     malla.p[i].sub(medio).applyQuaternion(turn).multiplyScalar(escala).add(hold)
     malla.n[i].applyQuaternion(turn)
@@ -333,8 +367,12 @@ export function fijarCabeza(malla, huesos) {
   })
 }
 
-/** El pelo y la falda atados a los brazos se estiran al bajarlos: pasan al tronco. */
-export function soltarBrazos(malla, piezas, huesos, gordo = false) {
+/**
+ * El pelo y la falda atados a los brazos se estiran al bajarlos: pasan al tronco. Con
+ * `manos`, lo que ya es de una mano no se toca: una que vino cerrada y hacia adelante queda
+ * lejos de los huesos del brazo.
+ */
+export function soltarBrazos(malla, piezas, huesos, gordo = false, manos = false) {
   const at = (name) => huesos.get(name).p
   const line = new THREE.Line3()
   const near = V()
@@ -369,7 +407,7 @@ export function soltarBrazos(malla, piezas, huesos, gordo = false) {
       const mine = malla.pesos[i]
       for (const [name, w] of [...mine]) {
         const [, side, part] = BRAZO.exec(name) || []
-        if (!side || (part === 'Shoulder' && !hair)) continue
+        if (!side || (part === 'Shoulder' && !hair) || (part === 'Hand' && manos)) continue
         const keep = hair ? 0 : toArm(malla.p[i], side)
         if (keep > 0.99) continue
         // El hueso del tronco que le queda a la altura.
@@ -383,8 +421,8 @@ export function soltarBrazos(malla, piezas, huesos, gordo = false) {
 
 /**
  * Cuelga una capa de la espalda: las largas vienen atadas a los brazos y se arrugan al
- * bajarlos. `capa` es { piezas: [caja] } o { z }: todo lo que queda atras de esa
- * profundidad. Devuelve los puntos que ya quedaron, que igualarCapas no vuelve a tocar.
+ * bajarlos. `capa` es { piezas: [caja] }, { z }, todo lo que queda atras de esa
+ * profundidad, o { cajas }, todo lo que cae en alguna. Devuelve los puntos que ya quedaron, que igualarCapas no vuelve a tocar.
  */
 export function colgarCapa(malla, piezas, huesos, capa) {
   const y = (name) => huesos.get(name).p.y
@@ -403,10 +441,12 @@ export function colgarCapa(malla, piezas, huesos, capa) {
   const list = capa.piezas
     ? elegir(piezas, capa.piezas).flatMap((one) => one.list)
     : piezas.filter((one) => !dura(one)).flatMap((one) => one.list)
+  const zonas = (capa.cajas || []).map((caja) => new THREE.Box3(...caja.map((at) => V(...at))))
   for (const i of list) {
     const p = malla.p[i]
+    if (capa.cajas && !zonas.some((zone) => zone.containsPoint(p))) continue
     // La capucha sigue siendo de la cabeza.
-    if (p.y > y('neck') || (capa.z !== undefined && (p.z > capa.z || pierna(i)))) continue
+    if (p.y > y('neck') || (!capa.piezas && (p.z > capa.z || pierna(i)))) continue
     const top = paso(p.y, y('Hips'), y('Spine'))
     malla.pesos[i] = new Map(
       [
