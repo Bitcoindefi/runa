@@ -6,6 +6,7 @@
 // (scripts/tripo-juego.js), para que las dos formas de jugar se vean igual.
 
 const { items, foes, zones } = require('../lib/content.js')
+const { validarCuerpo } = require('../lib/cuerpos.js')
 const { MAPS, TILES } = require('../lib/map.js')
 const { Field, FIELD, BARBARIAN_SETTLEMENTS, vdist } = require('../lib/field.js')
 const { DUNGEON, floorRows } = require('../lib/dungeon.js')
@@ -299,6 +300,7 @@ function arenaOf(runa) {
   const network = runa.duelNetwork
   const rival = fighter(snap.rival)
   rival.look = lookOf(runa, rival.id)
+  rival.cuerpo = cuerpoOf(runa, rival.id)
   return {
     tick: snap.tick,
     distance: snap.distance,
@@ -329,7 +331,7 @@ function playersOf(runa, arena) {
     : runa.others(runa.walker.mapId)
   return list
     .filter((peer) => peer.id && peer.id !== rival)
-    .map(({ id, name, x, y, level, pose, look }) => ({
+    .map(({ id, name, x, y, level, pose, look, cuerpo }) => ({
       id,
       name,
       x,
@@ -339,7 +341,9 @@ function playersOf(runa, arena) {
       challenge: !runa.field,
       pose: pose && typeof pose === 'object' ? { ...pose } : {},
       // Los cosmeticos que lleva (ids de lib/cosmeticos.js, ya saneados).
-      look: look && typeof look === 'object' ? { ...look } : {}
+      look: look && typeof look === 'object' ? { ...look } : {},
+      // El cuerpo que eligio (el texto de lib/cuerpos.js).
+      cuerpo
     }))
 }
 
@@ -349,6 +353,12 @@ function lookOf(runa, id) {
   if (!id || !runa.presence) return {}
   const peer = runa.others().find((one) => one.id === id)
   return peer && peer.look ? { ...peer.look } : {}
+}
+
+// Y su cuerpo (lib/cuerpos.js), con la misma vuelta. El de siempre si no esta.
+function cuerpoOf(runa, id) {
+  const peer = id && runa.presence ? runa.others().find((one) => one.id === id) : null
+  return validarCuerpo(peer && peer.cuerpo)
 }
 
 // El desafio que llega trae el arma del rival con lo forjado (docs/forja.md):
@@ -1043,6 +1053,8 @@ function live(runa) {
     players: playersOf(runa, arena),
     // Lo que se puso el heroe propio (lib/cosmeticos.js), para dibujarlo.
     look: { ...(runa.look || {}) },
+    // Y su cuerpo (lib/cuerpos.js).
+    cuerpo: runa.cuerpo,
     invite: inviteOf(runa),
     pvp: { ...sheet.pvp },
     // L8: los puntos libres y las tres activas de la pelea en curso (o contra el
@@ -1076,6 +1088,7 @@ module.exports = {
   partyOf,
   arenaOf,
   playersOf,
+  cuerpoOf,
   lookOf,
   inviteOf,
   smithyOf,

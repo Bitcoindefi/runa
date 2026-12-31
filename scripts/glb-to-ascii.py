@@ -143,6 +143,8 @@ if __name__ == '__main__':
     parser.add_argument('--frame-ms', type=int, default=125)
     parser.add_argument('--elevation', type=float, default=0)
     parser.add_argument('--azimuth', type=float, default=0)
+    parser.add_argument('--compact', action='store_true',
+                        help='Drop trailing spaces and indentation: a third of the size')
     args = parser.parse_args()
     if not 2 <= args.frames <= 120:
         parser.error('--frames must be between 2 and 120')
@@ -185,7 +187,11 @@ if __name__ == '__main__':
     if args.hero:
         result['composedFrom'] = [Path(args.input).name, Path(args.hero).name, Path(args.colossus).name]
         result['palette'] = ['cyan', 'yellow', 'red', 'gray']
+    if args.compact:
+        for variant in result['variants']:
+            variant['frames'] = [[row.rstrip() for row in frame] for frame in variant['frames']]
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(result, ensure_ascii=True, indent=2) + '\n')
+    text = json.dumps(result, ensure_ascii=True, indent=None if args.compact else 2)
+    output.write_text(text + '\n')
     print(f'{output}: {args.frames} angles, {len(sizes)} sizes, {output.stat().st_size} bytes')
