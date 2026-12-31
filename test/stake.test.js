@@ -254,6 +254,36 @@ for (const challengerHosts of [true, false]) {
   })
 }
 
+for (const late of [true, false]) {
+  test(`apuesta: la que gana ve el enlace del pago aunque la cadena se lo cuente ${late ? 'antes que' : 'a la vez que'} el rival`, async (t) => {
+    const s = pair()
+    await s.challenge(5)
+    s.beto.game.answerDuel(true)
+    await s.turn()
+    // El aviso del pago queda en el camino.
+    const held = []
+    const send = s.beto.presence.sendDuel.bind(s.beto.presence)
+    s.beto.presence.sendDuel = (kind, to, data) =>
+      data.phase === 'paid' ? held.push(() => send(kind, to, data)) : send(kind, to, data)
+    s.beto.game.sendDuelInput({ surrender: true })
+    await s.turn()
+    t.is(held.length, 1)
+    t.is(s.ana.game.bets.open.length, 1, 'ella todavia no lo sabe')
+
+    for (const look of s.waiting.splice(0)) look()
+    if (late) {
+      await settle()
+      t.ok(said(s.ana, 'cobraste 10 XLM de prueba'), 'lo vio en la cadena')
+      t.is(s.ana.game.bets.receipt.hash, '')
+    }
+    held[0]()
+    await s.turn()
+    t.is(s.ana.game.bets.open.length, 0)
+    t.is(s.ana.game.bets.receipt.hash.length, 64)
+    t.is(s.ana.game.bets.receipt.hash, s.beto.game.bets.receipt.hash, 'el mismo comprobante')
+  })
+}
+
 test('apuesta: sin wallet que firme se acepta igual y el duelo es el de siempre', async (t) => {
   const s = pair({ wallets: [true, false] })
   await s.challenge(1)

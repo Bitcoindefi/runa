@@ -12,6 +12,9 @@ amount in a Soroban contract before the fight, and the contract pays the winner.
 It is for people who already play each other for something and have to trust that the
 loser will pay. Here the money is locked before the first blow.
 
+**Play it:** <https://playruna.vercel.app/jugar>, nothing to install. To meet a friend,
+both open the same room, for example `https://playruna.vercel.app/jugar?room=TEST42`.
+
 How a staked duel goes:
 
 1. Press `V`, connect [Freighter](https://www.freighter.app) on TESTNET with `C` and
