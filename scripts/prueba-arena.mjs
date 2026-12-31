@@ -765,7 +765,13 @@ async function runStake() {
       log(`  sin foto ${name}: ${error.message}`)
     }
   }
+  // Todo en chico: sin placa de video el mundo entero va a un cuadro por segundo
+  // y cruzar el Coliseo tarda minutos. Con fotos, solo la pelea.
+  const small = { width: 360, height: 220, deviceScaleFactor: 1, mobile: false }
+  const shrink = () =>
+    Promise.all([a, b].map(({ page }) => page.send('Emulation.setDeviceMetricsOverride', small)))
   try {
+    if (!SHOTS) await shrink()
     // V abre la wallet y C la conecta, como lo hace una persona con Freighter.
     for (const player of [a, b]) {
       await player.page.press('v')
@@ -817,10 +823,7 @@ async function runStake() {
     await sleep(800)
     await shot(a, '4-coliseo')
 
-    // La pelea en chico: sin placa de video el mundo entero va a un cuadro por
-    // segundo y cruzar el Coliseo tarda minutos.
-    const small = { width: 360, height: 220, deviceScaleFactor: 1, mobile: false }
-    for (const { page } of [a, b]) await page.send('Emulation.setDeviceMetricsOverride', small)
+    if (SHOTS) await shrink()
     const walk = Date.now()
     await a.page.key('ArrowUp', 'keyDown')
     // Cuanto tarda depende de la maquina: solo falla si deja de acercarse.

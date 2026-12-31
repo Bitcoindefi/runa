@@ -121,3 +121,37 @@ test('sin cadena, el campo igual cambia con el jugador', (t) => {
   const b = fieldSignature(local(40, 12))
   t.not(a, b, 'otro jugador, otro campo')
 })
+
+test('una consulta se repite si la red falla, y una transaccion se envia una sola vez', async (t) => {
+  const make = (...answers) => {
+    const asked = []
+    const chain = new Chain({
+      pause: () => Promise.resolve(),
+      post: (hostname, path, payload) => {
+        asked.push(payload && payload.method)
+        const answer = answers.shift()
+        return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer)
+      }
+    })
+    return { chain, asked }
+  }
+  const cut = () => new Error('el RPC no contesto en 12000ms')
+  const ok = { status: 200, body: { result: { status: 'SUCCESS' } } }
+
+  const flaky = make(cut(), { status: 429, body: 'despacio' }, ok)
+  t.alike(await flaky.chain.rpc('getTransaction', { hash: 'a' }), { status: 'SUCCESS' })
+  t.is(flaky.asked.length, 3)
+
+  const down = make(cut(), cut(), cut(), ok)
+  await t.exception(down.chain.rpc('getTransaction', { hash: 'a' }), /no contesto/)
+  t.is(down.asked.length, 3, 'tampoco insiste para siempre')
+
+  const send = make(cut(), ok)
+  await t.exception(send.chain.rpc('sendTransaction', { transaction: 'x' }), /no contesto/)
+  t.is(send.asked.length, 1, 'sin respuesta pudo haber entrado igual')
+
+  const missing = make({ status: 404, body: {} }, ok)
+  const { address } = new Chain({ secret: new Chain().create() })
+  await t.exception(missing.chain.account(address), /no existe/)
+  t.is(missing.asked.length, 1, 'un no es una respuesta')
+})

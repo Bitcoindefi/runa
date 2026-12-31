@@ -413,6 +413,28 @@ test('apuesta: si el que pierde no firma, el que gana reclama y cobra igual', as
   t.is(s.ledger.balance(s.beto.address), 95)
 })
 
+test('apuesta: con plata en juego se le aguanta mas silencio al rival, y despues no', async (t) => {
+  const s = pair()
+  const usual = s.ana.presence.goneMs
+  await s.challenge(5)
+  s.beto.game.answerDuel(true)
+  await s.turn()
+  t.ok(stake.BET_GONE_MS > 2 * usual)
+  t.is(s.ana.presence.goneMs, stake.BET_GONE_MS)
+  t.is(s.beto.presence.goneMs, stake.BET_GONE_MS)
+  // El invitado cuenta sus ticks sin noticias del host con la misma paciencia.
+  const quiet = s.beto.game.duelSilenceTicks()
+  t.ok(quiet > 300 && quiet < 512, `${quiet} pasos, que entran en la cola`)
+  for (let i = 0; i < 200; i++) s.beto.game.onTick()
+  t.ok(s.beto.game.duel, 'trece segundos callado no cortan la pelea')
+  await s.turn()
+  s.beto.game.sendDuelInput({ surrender: true })
+  await s.turn()
+  t.absent(s.ana.game.duel)
+  t.is(s.ana.presence.goneMs, usual)
+  t.is(s.beto.presence.goneMs, usual)
+})
+
 test('apuesta: un duelo cortado no tiene ganador y cada uno recupera lo suyo', async (t) => {
   const s = pair()
   await s.challenge(5)
