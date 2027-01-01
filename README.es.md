@@ -22,7 +22,7 @@ escudo y el yelmo se ven en el que elijas.
 
 ![Siete héroes: viajero, arquera, bárbaro, forjadora, enano, elfo y mago](docs/screens/siete-heroes.jpg)
 
-![El creador de personaje](docs/screens/creador.jpg)
+<img src="docs/screens/creador.jpg" width="460" alt="El creador de personaje" />
 
 - **Contestá a tu manera.** El rey Aldren tiene una historia para vos, y la gente de los dos
   reinos habla según tu partida: si te conoce, si estás herido, qué llevás puesto.

@@ -21,7 +21,7 @@ Your weapon, your shield and your helmet show on whoever you pick.
 
 ![Seven heroes: traveller, archer, barbarian, smith, dwarf, elf and mage](docs/screens/siete-heroes.jpg)
 
-![The hero creator](docs/screens/creador.jpg)
+<img src="docs/screens/creador.jpg" width="460" alt="The hero creator" />
 
 - **Answer your way.** King Aldren has a story for you, and the people of both kingdoms talk
   according to your game: whether they know you, whether you are hurt, what you wear.
