@@ -1971,6 +1971,7 @@
       import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
       import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js'
       import { buildWorld, label, labels, seeView, CX, CZ } from './mundo.js'
+      import { loadPlants } from './plantas.js'
       import { arrivalSpot, arrivalsFor } from './lugares.js'
       // Capitulo Cero: Hiperborea por partes y los siete pisos de babel, y sus
       // peleas en el combate 3D de la pradera (chapterZeroPlaces).
@@ -3592,9 +3593,14 @@
         bossLift = 0
       }
 
+      // Las plantas pintadas van antes que el primer mapa, que se arma con ellas.
+      const plantsReady = loadPlants((file) => retry(() => loader.loadAsync(file)), {
+        light: MODEL_SET === '512'
+      })
       // Los mapas no cambian mientras la pagina corre: cada uno se pide una vez.
       const maps = new Map()
-      function mapData(id) {
+      const mapData = (id) => plantsReady.then(() => findMap(id))
+      function findMap(id) {
         // Un mapa que arma la pagina (la pradera, de pradera.js) no se pide al visor.
         const local = meadow && meadow.provide(id)
         if (local) return Promise.resolve(local)

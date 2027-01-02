@@ -24,3 +24,4 @@ vendor/three/
 # El juego empaquetado para la pagina 2.5D: lo arma scripts/build-juego.js.
 vendor/runa-juego.js
 vendor/cadena.js
+__pycache__/

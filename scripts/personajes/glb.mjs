@@ -42,7 +42,7 @@ export function abrirGltf() {
   try {
     const { Document, NodeIO, Logger } = load('@gltf-transform/core')
     const io = new NodeIO().setLogger(new Logger(Logger.Verbosity.ERROR))
-    return { io, Document, sharp: load('sharp') }
+    return { io, Document, sharp: load('sharp'), extensiones: load('@gltf-transform/extensions') }
   } catch (error) {
     const { TOOLS } = require('../glb-ligero.js')
     throw new Error(`Falta gltf-transform en ${TOOLS}: se instala como dice glb-ligero.js`, {
