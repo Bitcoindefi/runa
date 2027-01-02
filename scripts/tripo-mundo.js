@@ -11,6 +11,7 @@ import { hash, lighterOf, plantKit, plantMaterial, plantMeshes } from './plantas
 import { townsfolk } from './gente.js'
 import { lookOf, modelOf, PICTURE_PX } from './vecinos.js'
 import { beyondEdge, crowded } from './lugares.js'
+import { conPintura, MATERIAL, materialDeCasa, pintar, pintarCara } from './pintura.js'
 
 // La pagina mueve la altura del calado (ver seeThrough en murallas.js).
 export { seeView } from './murallas.js'
@@ -138,7 +139,7 @@ const LOOSE = {
   body: { h: 2.2, color: 0x77726a },
   frame: { h: 2, color: 0x5b564e },
   fountain: { h: 0.7, color: 0x5aa0c8, glow: 0.35 },
-  sign: { h: 1.4, color: 0xe0c060, glyph: true },
+  sign: { h: 1.4, color: 0xe2b276, glyph: true, board: 0.3 },
   door: { h: 0.12, color: 0xe0c060, glow: 1, glyph: true },
   water: { h: 0.08, color: 0x2f6f9f, glow: 0.25, sink: 0.05 },
   lava: { h: 0.12, color: 0xff5a1a, glow: 1.6, sink: 0.04 },
@@ -246,6 +247,7 @@ function material(spec) {
           '#include <uv_vertex>',
           '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = (vMapUv + glyphCell) * vec2(1.0 / 16.0, 1.0 / 8.0);\n#endif'
         )
+      if (spec.board) conPintura(shader)
     }
   }
   // Lo suelto que pasa de metro y medio se cala como las murallas si tapa al
@@ -257,6 +259,15 @@ function material(spec) {
 // Los arboles se abren mas que un muro, porque en la pelea hay dos y no uno, y en
 // todo el largo de la camara mas alejada (16 m): en el bosque son muchos seguidos.
 const TREE_CUT = { from: '1.1', to: '1.9', gone: '2.0', reach: '16.0' }
+
+// La tabla de un cartel: la letra va solo en las dos caras, y el canto toma un punto blanco
+// de la esquina de su celda.
+function boardGeometry(w, h, deep) {
+  const geometry = new THREE.BoxGeometry(w, h, deep).toNonIndexed()
+  const { uv, normal } = geometry.attributes
+  for (let i = 0; i < uv.count; i++) if (Math.abs(normal.getZ(i)) < 0.5) uv.setXY(i, 0.04, 0.04)
+  return pintar(geometry, 'PlaneGeometry', 0, MATERIAL.madera)
+}
 
 // Suma el calado de murallas.js al shader de un material, despues de lo que ya
 // tuviera. La clave del programa cambia para no compartirlo con el sin calar.
@@ -1728,17 +1739,23 @@ function vary(hex, k, hue, light) {
   return c.setHSL(h, hsl.s, Math.min(0.92, Math.max(0.03, l)), THREE.SRGBColorSpace)
 }
 
+// Un bloque de piedra de una pared, con su junta.
+const SILLAR = { kind: MATERIAL.sillar, straight: true }
+
 // Caras planas con color por vertice: todos los edificios de un mapa terminan
 // en una sola malla, o sea en un solo dibujado.
 function mason() {
   const position = []
   const normal = []
   const color = []
+  const paints = []
+  const rims = []
   const ab = new THREE.Vector3()
   const ac = new THREE.Vector3()
   // Un triangulo o un cuadrilatero convexo, de un color o de uno por punto. Con
   // `out` la cara se da vuelta hasta mirar hacia ese lado: no importa el orden.
-  function face(points, tint, out) {
+  // Es del material que diga su color, o de `kind`; `straight`, con los filos gastados.
+  function face(points, tint, out, { kind = null, straight = false } = {}) {
     const [a, b, c, d] = points
     ab.set(b[0] - a[0], b[1] - a[1], b[2] - a[2])
     ac.set(c[0] - a[0], c[1] - a[1], c[2] - a[2])
@@ -1756,12 +1773,20 @@ function mason() {
       ab.negate()
     }
     ab.normalize()
+    const coat = pintarCara(
+      list,
+      ab,
+      kind === null ? materialDeCasa(tints ? tints[tints.length - 1] : tint) : kind,
+      straight
+    )
     for (const k of list.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) {
       const p = list[k]
       const t = tints ? tints[k] : tint
       position.push(p[0], p[1], p[2])
       normal.push(ab.x, ab.y, ab.z)
       color.push(t.r, t.g, t.b)
+      paints.push(...coat[k].paint)
+      rims.push(...coat[k].rim)
     }
   }
   // Caja alineada con los ejes. Sin piso: siempre apoya en algo. Cada esquina
@@ -1775,7 +1800,7 @@ function mason() {
       [0, 4, 6, 2],
       [6, 7, 3, 2]
     ]) {
-      face(quad.map(corner), tint)
+      face(quad.map(corner), tint, null, { straight: true })
     }
   }
   // Una viga de seccion cuadrada entre dos puntos: cumbreras, limatones y
@@ -1805,13 +1830,15 @@ function mason() {
       const s = turns[i][0] + turns[j][0]
       const u = turns[i][1] + turns[j][1]
       const o = [side.x * s + up.x * u, side.y * s + up.y * u, side.z * s + up.z * u]
-      face([A[i], A[j], B[j], B[i]], tint, o)
+      face([A[i], A[j], B[j], B[i]], tint, o, { straight: true })
     }
     face(A, tint, [-d.x, -d.y, -d.z])
     face(B, tint, [d.x, d.y, d.z])
   }
   // Una aguja de cuatro caras.
   function spike(x, y, z, size, height, tint) {
+    // Las grandes son techos de torre, con tejas.
+    const kind = size > 0.9 ? { kind: MATERIAL.teja } : undefined
     const tip = [x, y + height, z]
     const base = [
       [x - size, y, z - size],
@@ -1821,7 +1848,7 @@ function mason() {
     ]
     base.forEach((p, i) => {
       const q = base[(i + 1) % 4]
-      face([p, q, tip], tint, [(p[0] + q[0]) / 2 - x, 0, (p[2] + q[2]) / 2 - z])
+      face([p, q, tip], tint, [(p[0] + q[0]) / 2 - x, 0, (p[2] + q[2]) / 2 - z], kind)
     })
   }
   // Un faldon por hiladas paralelas al alero, con una linea oscura abajo de
@@ -1833,14 +1860,17 @@ function mason() {
       (t0[2] + t1[2] - e0[2] - e1[2]) / 2
     )
     const rows = Math.max(2, Math.round(run / 0.8))
-    const line = tint.clone().multiplyScalar(0.55)
+    // La pintura aclara las tejas: las de dia bajan un poco; las de NOX ya son oscuras.
+    const dim = Math.max(tint.r, tint.g, tint.b) < 0.12 ? 1 : 0.8
+    const line = tint.clone().multiplyScalar(0.72 * dim)
+    const kind = { kind: MATERIAL.teja }
     for (let i = 0; i < rows; i++) {
       const s0 = i / rows
       const s1 = (i + 1) / rows
       const s2 = s0 + 0.2 / rows
-      face([mix(e0, t0, s0), mix(e1, t1, s0), mix(e1, t1, s2), mix(e0, t0, s2)], line, UP)
-      const row = tint.clone().multiplyScalar(0.9 + 0.16 * hash(seed, i))
-      face([mix(e0, t0, s2), mix(e1, t1, s2), mix(e1, t1, s1), mix(e0, t0, s1)], row, UP)
+      face([mix(e0, t0, s0), mix(e1, t1, s0), mix(e1, t1, s2), mix(e0, t0, s2)], line, UP, kind)
+      const row = tint.clone().multiplyScalar(dim * (0.9 + 0.16 * hash(seed, i)))
+      face([mix(e0, t0, s2), mix(e1, t1, s2), mix(e1, t1, s1), mix(e0, t0, s1)], row, UP, kind)
     }
   }
   function geometry() {
@@ -1848,6 +1878,8 @@ function mason() {
     g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
     g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
     g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3))
+    g.setAttribute('paint', new THREE.Float32BufferAttribute(paints, 3))
+    g.setAttribute('rim', new THREE.Float32BufferAttribute(rims, 4))
     return g
   }
   return { face, box, beam, spike, slope, geometry, count: () => position.length / 3 }
@@ -2098,7 +2130,7 @@ function house(site, rect, opts) {
         const next = (Math.floor((p + shift) / joint + 1e-6) + 1) * joint - shift
         const q = Math.min(u1, next > p + 1e-3 ? next : p + joint)
         const tone = ashlar(s, row, (p + q) / 2, (a + b) / 2)
-        m.face([at(s, p, a), at(s, q, a), at(s, q, b), at(s, p, b)], tone, out(s))
+        m.face([at(s, p, a), at(s, q, a), at(s, q, b), at(s, p, b)], tone, out(s), SILLAR)
         p = q
       }
     })
@@ -2123,7 +2155,9 @@ function house(site, rect, opts) {
     )
     rows(first, H, (row, a, b) => {
       const tone = ashlar(s, row, mid, (a + b) / 2)
-      m.face([at(s, ua, a), at(s, ub, a), at(s, ub, b), at(s, ua, b)], tone, out(s))
+      m.face([at(s, ua, a), at(s, ub, a), at(s, ub, b), at(s, ua, b)], tone, out(s), {
+        kind: MATERIAL.sillar
+      })
     })
   }
 
@@ -2975,7 +3009,10 @@ export function buildWorld(data, extras = {}) {
   if (site.m.count()) {
     // Las casas se calan como las murallas si tapan al heroe.
     const houseMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })
-    houseMat.onBeforeCompile = (shader) => seeThrough(shader)
+    houseMat.onBeforeCompile = (shader) => {
+      conPintura(shader)
+      seeThrough(shader)
+    }
     const houses = new THREE.Mesh(site.m.geometry(), houseMat)
     houses.castShadow = true
     houses.receiveShadow = true
@@ -3000,8 +3037,16 @@ export function buildWorld(data, extras = {}) {
     )
     // El marco, el alfeizar y el parteluz, solo con las caras que se ven.
     const wood = palette.frame
+    const onWall = (g) => pintar(g, 'PlaneGeometry', wood, MATERIAL.madera)
+    const coated = (options) => {
+      const m = new THREE.MeshStandardMaterial({ roughness: 0.8, ...options })
+      m.onBeforeCompile = (shader) => conPintura(shader, { piso: false })
+      return m
+    }
     const plate = (w, h, x, y, z, tilt = 0, turn = 0) =>
-      paint(new THREE.PlaneGeometry(w, h).rotateX(tilt).rotateY(turn).translate(x, y, z), wood)
+      onWall(
+        paint(new THREE.PlaneGeometry(w, h).rotateX(tilt).rotateY(turn).translate(x, y, z), wood)
+      )
     const flat = -Math.PI / 2
     const frames = new THREE.InstancedMesh(
       mergeGeometries([
@@ -3016,7 +3061,7 @@ export function buildWorld(data, extras = {}) {
         plate(0.07, 1, 0, 0, 0.09),
         plate(0.6, 0.07, 0, 0.12, 0.092)
       ]),
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }),
+      coated({ vertexColors: true }),
       count
     )
     frames.receiveShadow = true
@@ -3025,10 +3070,10 @@ export function buildWorld(data, extras = {}) {
     const shutters = shut
       ? new THREE.InstancedMesh(
           mergeGeometries([
-            new THREE.PlaneGeometry(0.36, 1.2).translate(-0.64, 0, 0.05),
-            new THREE.PlaneGeometry(0.36, 1.2).translate(0.64, 0, 0.05)
+            onWall(new THREE.PlaneGeometry(0.36, 1.2).toNonIndexed().translate(-0.64, 0, 0.05)),
+            onWall(new THREE.PlaneGeometry(0.36, 1.2).toNonIndexed().translate(0.64, 0, 0.05))
           ]),
-          new THREE.MeshStandardMaterial({ roughness: 0.8 }),
+          coated(),
           shut
         )
       : null
@@ -3105,7 +3150,9 @@ export function buildWorld(data, extras = {}) {
   const q = new THREE.Quaternion()
   for (const [kind, list] of Object.entries(runs)) {
     const spec = LOOSE[kind]
-    const geometry = new THREE.BoxGeometry(CX, spec.h, CZ * 0.98)
+    const geometry = spec.board
+      ? boardGeometry(CX, spec.h, spec.board)
+      : new THREE.BoxGeometry(CX, spec.h, CZ * 0.98)
     if (spec.glyph) {
       const glyphs = new Float32Array(list.length * 2)
       list.forEach(([, , , ch], i) => glyphs.set(glyphCell(ch), i * 2))
@@ -3118,7 +3165,10 @@ export function buildWorld(data, extras = {}) {
         spec.h / 2 - (spec.sink || 0),
         y * CZ + CZ / 2
       )
-      mesh.setMatrixAt(i, m.compose(position, q, new THREE.Vector3(len * 0.98, 1, 1)))
+      mesh.setMatrixAt(
+        i,
+        m.compose(position, q, new THREE.Vector3(spec.board ? len : len * 0.98, 1, 1))
+      )
     })
     mesh.castShadow = spec.h > 1.5
     mesh.receiveShadow = true

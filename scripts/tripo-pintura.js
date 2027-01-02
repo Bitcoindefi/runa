@@ -5,7 +5,7 @@
 //
 //  - Cada pieza dice de que es con su color (materialDe) y lleva la veta a lo largo.
 //  - Los filos de las cajas van gastados y claros, y lo que toca el piso, mas oscuro.
-//  - Seis dibujos en dos texturas que se repiten: uno por canal.
+//  - Ocho dibujos en tres texturas que se repiten: uno por canal.
 import * as THREE from 'three'
 
 // Este modulo corre en el navegador; el lint del repo lo revisa como codigo de Node.
@@ -19,7 +19,10 @@ export const MATERIAL = {
   paja: 4,
   tela: 5,
   ladrillo: 6,
-  liso: 7
+  liso: 7,
+  teja: 8,
+  revoque: 9,
+  sillar: 10
 }
 
 // Cuantos metros mide el dibujo antes de repetirse: a lo ancho y a lo largo de la veta.
@@ -31,6 +34,9 @@ const MEDIDA = [
   [1.3, 1.3],
   [1.1, 1.1],
   [2.4, 2.4],
+  [1.7, 1.7],
+  [2.2, 1.9],
+  [3.4, 3.4],
   [1.7, 1.7]
 ]
 
@@ -289,6 +295,65 @@ function ladrillo() {
   return g
 }
 
+function teja() {
+  const g = lienzo(70)
+  const r = azar(2203)
+  const filas = 4
+  const columnas = 7
+  const alto = LADO / filas
+  const ancho = LADO / columnas
+  const tonos = Array.from({ length: filas * columnas }, () => r(100, 178))
+  // De abajo hacia arriba, porque cada hilada pisa a la que sigue. Con una de mas en cada
+  // punta, el dibujo se repite sin costura.
+  for (let fila = filas; fila >= -1; fila--) {
+    const propia = (fila + filas) % filas
+    const corre = propia % 2 ? ancho / 2 : 0
+    for (let k = -1; k <= columnas; k++) {
+      const tono = Math.round(tonos[propia * columnas + ((k + columnas) % columnas)])
+      const [x, y, h] = [k * ancho + corre, fila * alto, alto + 26]
+      g.beginPath()
+      g.roundRect(x + 2, y - 10, ancho - 4, h, [0, 0, 30, 30])
+      g.fillStyle = gris(38)
+      g.fill()
+      g.beginPath()
+      g.roundRect(x + 4, y - 10, ancho - 8, h - 7, [0, 0, 27, 27])
+      const luz = g.createLinearGradient(0, y, 0, y + h)
+      luz.addColorStop(0, gris(Math.round(tono * 0.55)))
+      luz.addColorStop(0.35, gris(tono))
+      luz.addColorStop(1, gris(Math.min(236, tono + 46)))
+      g.fillStyle = luz
+      g.fill()
+      g.fillStyle = gris(232, 0.28)
+      g.fillRect(x + 12, y + 22, 9, h - 62)
+      g.fillStyle = gris(40, 0.22)
+      g.fillRect(x + ancho - 21, y + 10, 11, h - 48)
+    }
+  }
+  return g
+}
+
+function revoque() {
+  const g = lienzo(128)
+  const r = azar(3301)
+  // Brochazos anchos y suaves, y alguna mancha donde se salto la cal.
+  pinceladas(g, r, 120, {
+    largo: [40, 130],
+    ancho: [16, 46],
+    tonos: [104, 156],
+    giro: 1.1,
+    fuerza: 0.4
+  })
+  pinceladas(g, r, 150, {
+    largo: [12, 40],
+    ancho: [3, 8],
+    tonos: [92, 166],
+    giro: 1.1,
+    fuerza: 0.35
+  })
+  pinceladas(g, r, 7, { largo: [14, 34], ancho: [9, 20], tonos: [74, 92], giro: 1.5, fuerza: 0.5 })
+  return g
+}
+
 // Tres dibujos en grises en los tres canales de una textura.
 function juntar(lista) {
   const fuentes = lista.map((draw) => draw().getImageData(0, 0, LADO, LADO).data)
@@ -310,15 +375,25 @@ function juntar(lista) {
 /** Un dibujo en grises, de 512 de lado, para pintar otra textura con el (cripta.js). */
 export const dibujo = (cual) => ({ piedra, ladrillo })[cual]().canvas
 
+/** Las pinceladas de la madera o la piedra como numeros de 0 a 1, en filas de LADO (512). */
+export function trazos(cual) {
+  const { data } = { madera, piedra }[cual]().getImageData(0, 0, LADO, LADO)
+  return Float32Array.from({ length: LADO * LADO }, (_, i) => data[i * 4] / 255)
+}
+
 // Lo oscuro va frio y lo claro, calido, como en la ropa del heroe.
 export const FRIO = 'vec3( 0.44, 0.43, 0.52 )'
 export const CALIDO = 'vec3( 1.66, 1.56, 1.38 )'
 
 let pintadas = null
-/** Las dos texturas, pintadas la primera vez. Son de todos los mapas: no se sueltan. */
+/** Las tres texturas, pintadas la primera vez. Son de todos los mapas: no se sueltan. */
 export function pinturas() {
   if (!pintadas) {
-    pintadas = [juntar([madera, piedra, cuero]), juntar([paja, tela, ladrillo])]
+    pintadas = [
+      juntar([madera, piedra, cuero]),
+      juntar([paja, tela, ladrillo]),
+      juntar([teja, revoque, tela])
+    ]
   }
   return pintadas
 }
@@ -413,6 +488,37 @@ export function pintar(geometry, tipo, hex, material = materialDe(hex)) {
   return geometry
 }
 
+const ARRIBA = new THREE.Vector3(0, 1, 0)
+const U = new THREE.Vector3()
+const V = new THREE.Vector3()
+/**
+ * La pintura de una cara plana ya ubicada (las casas, mason en mundo.js): para cada punto,
+ * [u, v, material] y [los cuatro filos]. Los filos gastados son para las caras `recta`s.
+ */
+export function pintarCara(points, normal, material, recta = false) {
+  U.crossVectors(ARRIBA, normal)
+  if (U.lengthSq() < 1e-4) U.set(1, 0, 0)
+  V.crossVectors(normal, U.normalize())
+  const at = points.map((p) => [A.fromArray(p).dot(U), A.dot(V)])
+  const [lo, hi] = [Math.min, Math.max].map((f) => [0, 1].map((k) => f(...at.map((q) => q[k]))))
+  // La veta de la madera va por el lado mas largo.
+  const gira = material === MATERIAL.madera && hi[0] - lo[0] > hi[1] - lo[1]
+  const [w, l] = MEDIDA[material]
+  return at.map(([x, y]) => ({
+    paint: [(gira ? y : x) / w, (gira ? x : y) / l, material],
+    rim: recta ? [x - lo[0], hi[0] - x, y - lo[1], hi[1] - y] : [LEJOS, LEJOS, LEJOS, LEJOS]
+  }))
+}
+
+/** El material de un color de las casas: el tono de cada una cambia un poco (vary). */
+export function materialDeCasa(color) {
+  const { h, s, l } = color.getHSL(HSL, THREE.SRGBColorSpace)
+  if (l < 0.07) return MATERIAL.liso
+  if (s < 0.17) return MATERIAL.piedra
+  if (l > 0.52) return MATERIAL.revoque
+  return h > 0.5 && h < 0.9 && s < 0.4 ? MATERIAL.piedra : MATERIAL.madera
+}
+
 const VERTICE = `
 attribute vec3 paint;
 attribute vec4 rim;
@@ -423,6 +529,7 @@ varying float vLow;
 const FRAGMENTO = `
 uniform sampler2D paintA;
 uniform sampler2D paintB;
+uniform sampler2D paintC;
 varying vec3 vPaint;
 varying vec4 vRim;
 varying float vLow;
@@ -435,27 +542,38 @@ const COLOR = `
   float kind = floor( vPaint.z + 0.5 );
   float stroke = kind < 1.5 ? first.r : kind < 2.5 ? first.g : kind < 3.5 ? first.b
     : kind < 4.5 ? second.r : kind < 5.5 ? second.g : kind < 6.5 ? second.b
-    : mix( 0.52, first.g, 0.35 );
+    : kind < 7.5 ? mix( 0.52, first.g, 0.35 )
+    : kind < 8.5 ? texture2D( paintC, vPaint.xy ).r
+    : kind < 9.5 ? texture2D( paintC, vPaint.xy ).g : first.g;
   if ( kind > 0.5 ) {
     float edge = min( min( vRim.x, vRim.y ), min( vRim.z, vRim.w ) );
     float worn = 1.0 - smoothstep( 0.0, 0.012 + 0.05 * stroke, edge );
     diffuseColor.rgb *= mix( ${FRIO}, ${CALIDO}, stroke );
     diffuseColor.rgb *= 1.0 + 0.5 * worn;
     diffuseColor.rgb *= mix( 0.6, 1.0, vLow );
+    // El sillar lleva la junta oscura en vez del filo claro.
+    if ( kind > 9.5 ) diffuseColor.rgb *= mix( 0.5, 1.0, smoothstep( 0.015, 0.05, edge ) );
   }
 }
 `
 
-/** Suma la pintura a un material de piezas, desde su onBeforeCompile. */
-export function conPintura(shader) {
-  const [a, b] = pinturas()
+/**
+ * Suma la pintura a un material de piezas, desde su onBeforeCompile. Con `piso`, lo que toca
+ * la altura 0 va mas oscuro; sin el, la malla no se apoya ahi (las ventanas).
+ */
+export function conPintura(shader, { piso = true } = {}) {
+  const [a, b, c] = pinturas()
+  shader.uniforms.paintC = { value: c }
   shader.uniforms.paintA = { value: a }
   shader.uniforms.paintB = { value: b }
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>' + VERTICE)
     .replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\nvPaint = paint;\nvRim = rim;\nvLow = smoothstep( -0.05, 0.75, transformed.y );'
+      `#include <begin_vertex>
+      vPaint = paint;
+      vRim = rim;
+      vLow = ${piso ? 'smoothstep( -0.05, 0.75, transformed.y )' : '1.0'};`
     )
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', '#include <common>' + FRAGMENTO)
