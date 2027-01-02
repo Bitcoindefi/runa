@@ -43,6 +43,7 @@
 // por trozo del mapa y lo demas en una malla por material, con texturas de
 // canvas (sillares, tablas, tejas) que se arman una vez y quedan en memoria.
 import * as THREE from 'three'
+import { trazos } from './pintura.js'
 
 // Este modulo corre en el navegador; el lint del repo lo revisa como codigo de Node.
 const { document } = globalThis
@@ -240,9 +241,9 @@ function paintGray(values, w, h, warmth) {
   return c
 }
 
-// Sillares: hiladas de 30 a 50 cm, bloques de 45 cm a 1,25 m, juntas de
-// mortero hundidas y biseladas, cada bloque con su tono y su grano, y manchas
-// grandes de piedra gastada. La textura es casi blanca: el color lo pone cada
+// Sillares: hiladas de 40 a 60 cm, bloques de 60 cm a 1,5 m, juntas de mortero hundidas y
+// biseladas, cada bloque con su tono y sus pinceladas (pintura.js), la luz arriba y la sombra
+// abajo, y manchas grandes de piedra gastada. La textura es casi blanca: el color lo pone cada
 // mapa. Ademas devuelve donde estan las juntas, para las venas encendidas.
 let stoneSet = null
 function stoneTextures() {
@@ -254,42 +255,39 @@ function stoneTextures() {
   const warmth = new Float32Array(n * n)
   const joints = new Float32Array(n * n)
   const stain = wrappedNoise(n, 6, 3)
-  const fine = wrappedNoise(n, 48, 5)
+  const brush = trazos('piedra')
   let k = 1
   const rnd = () => hash(k++, 7919)
   let y0 = 0
   while (y0 < n) {
-    let ch = Math.round(px * (0.26 + rnd() * 0.16))
-    if (n - y0 - ch < px * 0.26) ch = n - y0
+    let ch = Math.round(px * (0.38 + rnd() * 0.2))
+    if (n - y0 - ch < px * 0.38) ch = n - y0
     const shift = Math.floor(rnd() * n)
     let x0 = 0
     while (x0 < n) {
-      let w = Math.round(px * (0.38 + rnd() * 0.62))
-      if (n - x0 - w < px * 0.34) w = n - x0
+      let w = Math.round(px * (0.6 + rnd() * 0.85))
+      if (n - x0 - w < px * 0.5) w = n - x0
       // Cada bloque con su tono; uno de cada tantos, mas oscuro o mas calido.
       const odd = rnd()
       const tone = odd < 0.12 ? 0.72 + rnd() * 0.08 : 0.86 + rnd() * 0.14
       const warm = (rnd() - 0.5) * (odd > 0.9 ? 0.2 : 0.08)
-      const rough = 0.5 + rnd()
       for (let j = 0; j < ch; j++) {
         for (let i = 0; i < w; i++) {
           const X = (x0 + i + shift) % n
           const p = (y0 + j) * n + X
-          const e = Math.min(i, w - 1 - i, j, ch - 1 - j)
-          const joint = clamp(1.7 - e, 0, 1)
-          const bevel = smooth(0.8, 4.5, e)
-          const grain = hash(X * 3 + 1, (y0 + j) * 5 + 2)
-          height[p] = 0.25 + 0.75 * bevel - grain * 0.05 * rough - fine[p] * 0.1
+          // La punta redonda: en la esquina, el filo es la distancia al centro de su arco.
+          const ex = Math.min(i, w - 1 - i)
+          const ey = Math.min(j, ch - 1 - j)
+          const e = ex < 9 && ey < 9 ? 9 - Math.hypot(9 - ex, 9 - ey) : Math.min(ex, ey)
+          const joint = clamp(2.6 - e, 0, 1)
+          const bevel = smooth(1.5, 8, e)
+          const lit = 1 + 0.2 * (1 - smooth(2, 8, j)) - 0.26 * (1 - smooth(2, 10, ch - 1 - j))
+          height[p] = 0.2 + 0.8 * bevel - 0.1 * (1 - brush[p])
           joints[p] = joint
-          const worn = 0.84 + 0.26 * stain[p]
-          value[p] =
-            tone *
-            (0.94 + 0.06 * grain) *
-            (0.94 + 0.12 * fine[p]) *
-            worn *
-            (1 - joint * 0.32) *
-            (0.9 + 0.1 * bevel)
-          warmth[p] = warm
+          const worn = 0.88 + 0.2 * stain[p]
+          value[p] = tone * (0.66 + 0.5 * brush[p]) * worn * lit * (1 - joint * 0.5)
+          // Lo claro, calido y lo oscuro, frio.
+          warmth[p] = warm + (brush[p] - 0.5) * 0.22 - joint * 0.06
         }
       }
       x0 += w
@@ -378,6 +376,7 @@ function woodTextures() {
   const height = new Float32Array(n * n)
   const value = new Float32Array(n * n)
   const warmth = new Float32Array(n * n)
+  const brush = trazos('madera')
   let k = 5
   const rnd = () => hash(k++, 3571)
   let x0 = 0
@@ -385,22 +384,22 @@ function woodTextures() {
     let w = Math.round(n * (0.14 + rnd() * 0.08))
     if (n - x0 - w < n * 0.1) w = n - x0
     const tone = 0.75 + rnd() * 0.25
-    const phase = rnd() * 40
     const knot = rnd() < 0.5 ? [x0 + w * (0.3 + rnd() * 0.4), rnd() * n] : null
     for (let i = 0; i < w; i++) {
       for (let y = 0; y < n; y++) {
         const p = y * n + x0 + i
         const e = Math.min(i, w - 1 - i)
         const gap = clamp(2 - e, 0, 1)
-        const streak = Math.sin((i + Math.sin(y * 0.05 + phase) * 3) * 0.9 + phase) * 0.5 + 0.5
-        let v = tone * (0.82 + 0.18 * streak) * (1 - gap * 0.7)
+        const streak = brush[y * 2 * 512 + (x0 + i) * 2]
+        const worn = 1 + 0.25 * (1 - smooth(2, 6, e))
+        let v = tone * (0.55 + 0.72 * streak) * worn * (1 - gap * 0.75)
         if (knot) {
           const d = Math.hypot((x0 + i - knot[0]) * 1.6, y - knot[1])
           v *= 0.7 + 0.3 * smooth(3, 9, d)
         }
         value[p] = v
         warmth[p] = 0.12
-        height[p] = (1 - gap) * (0.9 + 0.1 * streak)
+        height[p] = (1 - gap) * (0.85 + 0.15 * streak)
       }
     }
     x0 += w
@@ -412,7 +411,7 @@ function woodTextures() {
   return woodSet
 }
 
-// Tejas en escama para los techos de las torres: hiladas de 20 cm, cada teja
+// Tejas en escama para los techos de las torres: hiladas de 40 cm, cada teja
 // con la punta redonda y la sombra de la de arriba. 1,6 m por lado.
 let roofSet = null
 function roofTextures() {
@@ -420,8 +419,10 @@ function roofTextures() {
   const n = 256
   const height = new Float32Array(n * n)
   const value = new Float32Array(n * n)
-  const row = 32
-  const wide = 28
+  const warmth = new Float32Array(n * n)
+  const brush = trazos('piedra')
+  const row = 64
+  const wide = 42.667
   for (let y = 0; y < n; y++) {
     const r = Math.floor(y / row)
     const ty = (y % row) / row
@@ -432,15 +433,18 @@ function roofTextures() {
       // La punta de la teja es un arco: abajo de el ya es la hilada siguiente.
       const tip = 0.78 + Math.sqrt(Math.max(0, 0.25 - tx * tx)) * 0.44
       const inside = ty < tip ? 1 : 0
-      const tone = 0.78 + hash(c, r) * 0.22
+      const tone = (0.74 + hash(c % 6, r) * 0.26) * (0.8 + 0.4 * brush[y * 512 + x])
       const shade = 0.62 + 0.38 * smooth(0, 0.85, ty)
       const p = y * n + x
-      value[p] = inside ? tone * shade : 0.45
+      // El filo de abajo de cada teja, gastado.
+      const worn = 1 + 0.3 * smooth(tip - 0.14, tip - 0.03, ty)
+      value[p] = inside ? tone * shade * worn : 0.38
+      warmth[p] = inside ? 0.1 * (shade * worn - 0.9) : -0.08
       height[p] = inside ? 0.3 + 0.7 * ty : 0.1
     }
   }
   roofSet = {
-    map: tiled(paintGray(value, n, n), true),
+    map: tiled(paintGray(value, n, n, warmth), true),
     normalMap: normalsFrom(height, n, n, 1.4)
   }
   return roofSet
@@ -2511,23 +2515,18 @@ function findSigns(world, s) {
 
 // Un cartel: los corchetes pasan a ser dos postes de madera con su remate,
 // pegados a las puntas de la tabla, y los espacios entre palabras se rellenan
-// con la misma tabla amarilla de las letras (las cajas de tripo-mundo.js:
-// 1,4 m de alto, casi una celda de ancho y de hondo).
+// con la misma tabla de las letras (las de tripo-mundo.js: 1,4 m de alto y
+// 30 cm de hondo).
 function signGeometry(world, shop, sign, colors) {
   const { kinds, CX, CZ } = world
   const W = world.data.width
   const { y, a, b } = sign
-  const z0 = y * CZ + 0.01
-  const z1 = (y + 1) * CZ - 0.01
   const zc = (y + 0.5) * CZ
-  const board = shop.at('paint', a * CX, zc)
+  const wood = shop.at('wood', a * CX, zc)
   for (let x = a + 1; x < b; x++) {
     if (kinds[y * W + x] !== 'body') continue
-    board.box(x * CX + 0.005, 0, z0, (x + 1) * CX - 0.005, 1.4, z1, colors.board, {
-      grime: false
-    })
+    wood.box(x * CX, 0, zc - 0.15, (x + 1) * CX, 1.4, zc + 0.15, colors.board, { grime: false })
   }
-  const wood = shop.at('wood', a * CX, zc)
   const post = colors.wood.clone().multiplyScalar(0.75)
   for (const [x0, x1] of [
     [(a + 1) * CX - 0.2, (a + 1) * CX + 0.01],
@@ -4008,7 +4007,7 @@ function colorsFor(style, look) {
     voussoir: c(style.voussoir || style.stone),
     // La tabla de los carteles: el color de las letras (LOOSE.sign en
     // tripo-mundo.js).
-    board: c(0xe0c060)
+    board: c(0xe2b276)
   }
 }
 

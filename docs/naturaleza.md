@@ -88,9 +88,14 @@ horneado. `scripts/tripo-objetos.js` baja el archivo la primera vez que un lugar
 
 Las empalizadas, la casa del caudillo, los portones y las ruinas son bloques (`Kit`, en
 `tripo-pradera.js`). `scripts/tripo-pintura.js` les da pinceladas de madera, piedra, cuero, paja,
-tela o ladrillo, con los filos gastados. No baja nada: dibuja dos texturas en un canvas la primera
+tela o ladrillo, con los filos gastados. No baja nada: dibuja tres texturas en un canvas la primera
 vez.
 
 El material sale del color de cada pieza: los pardos son madera, los grises piedra y el resto
 tela. Para los que no se adivinan está `esDe('paja', 0x9a8250)`. Las paredes y el piso de la
 cripta usan los mismos dibujos (`cryptAtlas` en `tripo-cripta.js`).
+
+Las casas y el castillo por fuera (`mason`, en `tripo-mundo.js`) usan la misma pintura: tejas en los
+techos, revoque en las paredes claras, sillares en los muros de piedra y madera en vigas, puertas,
+postigos y carteles. Las murallas, las torres y el Coliseo (`tripo-murallas.js`) tienen sus propias
+texturas con relieve, hechas con las mismas pinceladas (`trazos`).
