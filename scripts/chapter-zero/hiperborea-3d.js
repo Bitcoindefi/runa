@@ -1210,7 +1210,8 @@ export function buildHyperborea(juego, opts = {}) {
       // To the nearest side of the zone, 0 inside it.
       const gap = (away) => Math.max(0, Math.abs(away) - zone.half)
       const d = Math.hypot(gap(x + zone.x - h.x), gap(z + zone.z - h.z))
-      const part = plantDensity(d, zone.kind, { few, dense: zone.full > DENSE })
+      const dense = zone.full > DENSE * (zone.half / 16) ** 2
+      const part = plantDensity(d, zone.kind, { few, dense })
       mesh.count = Math.ceil(zone.full * part)
       mesh.visible = mesh.count > 0
       mesh.castShadow = zone.shadow && d < 26

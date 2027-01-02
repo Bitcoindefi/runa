@@ -13,7 +13,7 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
-ARGS = sys.argv[sys.argv.index('--') + 1 :]
+ARGS = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
 LADO = 1024
 
 
@@ -508,6 +508,8 @@ def slime():
     guardar('slime')
 
 
-for cual in ARGS[1:] or ['mosquito', 'slime']:
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    {'mosquito': mosquito, 'slime': slime}[cual]()
+# plantas.py usa lo de arriba sin hacer bichos.
+if __name__ == '__main__':
+    for cual in ARGS[1:] or ['mosquito', 'slime']:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        {'mosquito': mosquito, 'slime': slime}[cual]()

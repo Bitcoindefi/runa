@@ -36,6 +36,7 @@ const MODULES = {
   'hiperborea.js': path.join(__dirname, 'chapter-zero', 'hiperborea-3d.js'),
   'murallas.js': path.join(__dirname, 'tripo-murallas.js'),
   'terreno.js': path.join(__dirname, 'tripo-terreno.js'),
+  'plantas.js': path.join(__dirname, 'tripo-plantas.js'),
   'titulo.js': path.join(__dirname, 'tripo-titulo.js'),
   'efectos.js': path.join(__dirname, 'tripo-efectos.js'),
   'pradera.js': path.join(__dirname, 'tripo-pradera.js'),
@@ -297,6 +298,10 @@ const COSMETICOS_FILE = /^[a-z0-9_]+\.glb$/
 const ANIMACIONES = path.join(root, 'assets/animaciones')
 const ANIMACIONES_PREFIX = '/assets/animaciones/'
 const ANIMACIONES_FILE = /^[a-z0-9-]+\.glb$/
+// Los arboles, las piedras y las flores (scripts/naturaleza/, tripo-plantas.js).
+const NATURALEZA = path.join(root, 'assets/naturaleza')
+const NATURALEZA_PREFIX = '/assets/naturaleza/'
+const NATURALEZA_FILE = /^[a-z0-9-]+\.glb$/
 // Static props made with Spellcast3D and brought in by
 // scripts/spellcast3d/import.js: <pack>/<model>.glb (docs/tools/spellcast3d-guide.md).
 const SPELLCAST3D = path.join(root, 'assets/spellcast3d')
@@ -815,6 +820,12 @@ function serve() {
       if (ANIMACIONES_FILE.test(clips)) {
         return send(res, path.join(ANIMACIONES, clips), 'model/gltf-binary')
       }
+      const plants = urlPath.startsWith(NATURALEZA_PREFIX)
+        ? urlPath.slice(NATURALEZA_PREFIX.length)
+        : ''
+      if (NATURALEZA_FILE.test(plants)) {
+        return send(res, path.join(NATURALEZA, plants), 'model/gltf-binary')
+      }
       const cast = urlPath.startsWith(SPELLCAST3D_PREFIX)
         ? urlPath.slice(SPELLCAST3D_PREFIX.length)
         : ''
@@ -894,6 +905,8 @@ module.exports = {
   COSMETICOS_FILE,
   ANIMACIONES,
   ANIMACIONES_FILE,
+  NATURALEZA,
+  NATURALEZA_FILE,
   listModels,
   worldMap
 }

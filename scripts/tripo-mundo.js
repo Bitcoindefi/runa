@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { buildRamparts, seeThrough } from './murallas.js'
 import { buildTerrain } from './terreno.js'
+import { hash, lighterOf, plantKit, plantMaterial, plantMeshes } from './plantas.js'
 import { townsfolk } from './gente.js'
 import { lookOf, modelOf, PICTURE_PX } from './vecinos.js'
 import { beyondEdge, crowded } from './lugares.js'
@@ -323,12 +324,6 @@ export function label(text, color = '#e0c060', estilo = null) {
   return sprite
 }
 
-function hash(x, y) {
-  let h = (x * 374761393 + y * 668265263) | 0
-  h = Math.imul(h ^ (h >>> 13), 1274126177)
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967295
-}
-
 // Terreno: el suelo con textura fina y lo que crece encima.
 
 // Lo que lleva cada suelo de GROUND ademas de su color: su grano suelto, el
@@ -422,6 +417,10 @@ const moodOf = (data) =>
 const soilOf = (data) => (data.soil ? { ...SOIL, ...data.soil } : SOIL)
 const bloomsOf = (data) => data.blooms || BLOOM[data.id] || BLOOM.city
 const leavesOf = (data) => data.leaves || LEAVES[data.id] || LEAVES.city
+
+// El musgo de las piedras; si un mapa no dice, el tono de sus alamos. En las ruinas es
+// ceniza.
+const MOSS = { city: 0x7d9648, castle: 0x7d9648, nox: 0x35605c, coliseum: 0x8f9350, boss: 0x4a3d34 }
 
 const smooth01 = (t) => t * t * (3 - 2 * t)
 
@@ -1270,313 +1269,6 @@ function soilMaterial(texture, data, w, d, { clock = { value: 0 }, glow = null }
   return material
 }
 
-// Las partes de una planta o piedra, listas para juntarse en una forma: sin uv,
-// con normales planas (el look de pocos poligonos), su color y `tint`, cuanto
-// toma del color de cada copia (el tronco 0, la copa 1). `shade` oscurece la
-// parte de abajo: una sombra propia barata.
-function plantPart(geometry, shade = 0, hex = 0xffffff, tint = 1) {
-  const flat = geometry.index ? geometry.toNonIndexed() : geometry
-  if (flat.attributes.uv) flat.deleteAttribute('uv')
-  flat.computeVertexNormals()
-  flat.computeBoundingBox()
-  const { min, max } = flat.boundingBox
-  const span = max.y - min.y || 1
-  const position = flat.attributes.position
-  const color = new THREE.Color(hex)
-  const colors = new Float32Array(position.count * 3)
-  for (let i = 0; i < position.count; i++) {
-    const k = 1 - shade * (1 - (position.getY(i) - min.y) / span)
-    colors.set([color.r * k, color.g * k, color.b * k], i * 3)
-  }
-  flat.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  flat.setAttribute(
-    'tint',
-    new THREE.BufferAttribute(new Float32Array(position.count).fill(tint), 1)
-  )
-  return flat
-}
-
-// Mueve cada vertice de un poliedro segun su lugar, siempre igual para el mismo
-// punto: asi las caras vecinas no se separan y la piedra sale irregular.
-function lumpy(geometry, amount, squash) {
-  const position = geometry.attributes.position
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i)
-    const y = position.getY(i)
-    const z = position.getZ(i)
-    const k =
-      1 -
-      amount +
-      hash(Math.round(x * 997), Math.round(y * 991) * 7 + Math.round(z * 983)) * amount * 2
-    position.setXYZ(i, x * k, y * k * squash, z * k)
-  }
-  return geometry
-}
-
-// Pino, roble y alamo de pocos poligonos, de unos 3 de alto (el heroe mide 2,1).
-// El tronco no toma el color de la copia; la copa si, mas clara arriba.
-function treeGeometries() {
-  const gray = (k) => new THREE.Color(k, k, k)
-  const trunk = (r, h) => {
-    const bark = new THREE.CylinderGeometry(r * 0.65, r, h, 6, 1, true)
-    return plantPart(bark.translate(0, h / 2, 0), 0, 0x5b3d24, 0)
-  }
-  // Pino: tres conos, mas oscuros abajo. [radio, alto, base, gris]
-  const pine = [
-    [0.66, 1.3, 0.55, 0.78],
-    [0.52, 1.15, 1.25, 0.9],
-    [0.36, 1.0, 1.9, 1]
-  ].map(([r, h, y, k]) =>
-    plantPart(new THREE.ConeGeometry(r, h, 7).translate(0, y + h / 2, 0), 0.25, gray(k))
-  )
-  // Roble: una copa de cuatro bolas facetadas. [radio, x, y, z, gris]
-  const oak = [
-    [0.78, 0, 2, 0, 0.9],
-    [0.56, 0.44, 1.72, 0.2, 0.74],
-    [0.56, -0.4, 1.78, -0.22, 0.74],
-    [0.5, 0.06, 2.58, 0.04, 1]
-  ].map(([r, x, y, z, k]) =>
-    plantPart(new THREE.IcosahedronGeometry(r).translate(x, y, z), 0.3, gray(k))
-  )
-  // Alamo: una copa alta y angosta.
-  const poplar = new THREE.IcosahedronGeometry(0.5).scale(1, 2.1, 1).translate(0, 1.95, 0)
-  return [
-    [trunk(0.12, 0.9), ...pine],
-    [trunk(0.15, 1.5), ...oak],
-    [trunk(0.1, 0.9), plantPart(poplar, 0.45)]
-  ].map((parts) => mergeGeometries(parts))
-}
-
-// Una mata baja que no pasa del ancho de su celda (media unidad). [radio, x, y, z]
-function bushGeometry() {
-  const lumps = [
-    [0.22, 0, 0.15, 0],
-    [0.16, 0.08, 0.12, 0.1],
-    [0.16, -0.08, 0.11, -0.09]
-  ]
-  return mergeGeometries(
-    lumps.map(([r, x, y, z]) =>
-      plantPart(lumpy(new THREE.IcosahedronGeometry(r), 0.12, 0.8).translate(x, y, z), 0.45)
-    )
-  )
-}
-
-// Una piedra irregular con dos chicas delante y detras, a lo largo de su celda,
-// que mide media unidad de ancho y una de largo. [forma, deformacion, x, y, z]
-function rockGeometry() {
-  const parts = [
-    [new THREE.DodecahedronGeometry(0.2), 0.2, 0, 0.1, 0],
-    [new THREE.OctahedronGeometry(0.09), 0.25, 0.05, 0.03, 0.3],
-    [new THREE.OctahedronGeometry(0.08), 0.25, -0.04, 0.03, -0.3]
-  ]
-  return mergeGeometries(
-    parts.map(([shape, amount, x, y, z]) =>
-      plantPart(lumpy(shape, amount, 0.7).translate(x, y, z), 0.35)
-    )
-  )
-}
-
-// Una piedrita suelta, chata.
-function pebbleGeometry() {
-  return plantPart(
-    lumpy(new THREE.OctahedronGeometry(0.075), 0.3, 0.55).translate(0, 0.015, 0),
-    0.3
-  )
-}
-
-// Una mata de pasto: hojas angostas que se abren desde el centro, oscuras al pie
-// y claras en la punta. Las normales miran al cielo, como el suelo, asi la mata
-// no se ve negra del lado de atras.
-function tuftGeometry() {
-  const position = []
-  const color = []
-  const foot = new THREE.Color(0x2c4a1c)
-  const tip = new THREE.Color(0x8db552)
-  const blades = 7
-  for (let k = 0; k < blades; k++) {
-    const angle = (k / blades) * Math.PI * 2 + hash(k, 1) * 0.7
-    const c = Math.cos(angle)
-    const s = Math.sin(angle)
-    const out = 0.04 + hash(k, 2) * 0.05
-    const lean = out + 0.1 + hash(k, 3) * 0.14
-    const tall = 0.32 + hash(k, 4) * 0.28
-    const half = 0.035 + hash(k, 5) * 0.015
-    position.push(c * out - s * half, 0, s * out + c * half)
-    position.push(c * out + s * half, 0, s * out - c * half)
-    position.push(c * lean, tall, s * lean)
-    color.push(foot.r, foot.g, foot.b, foot.r, foot.g, foot.b, tip.r, tip.g, tip.b)
-  }
-  const count = position.length / 3
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
-  const up = new Float32Array(count * 3).map((_, i) => (i % 3 === 1 ? 1 : 0))
-  geometry.setAttribute('normal', new THREE.BufferAttribute(up, 3))
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(color, 3))
-  geometry.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(count).fill(1), 1))
-  return geometry
-}
-
-// Triangulos sueltos como geometria: [x, y, z] por vertice, tres por cara.
-function triangles(points) {
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3))
-  return geometry
-}
-
-// Una flor: tallo fino con dos hojas y una corola de cinco petalos que mira al
-// cielo, para que se lea desde la camara alta, con el centro amarillo. Los
-// petalos toman el color de la copia; el tallo, las hojas y el centro, no.
-function flowerGeometry() {
-  const stem = (turn) => {
-    const strip = new THREE.PlaneGeometry(0.03, 0.34).translate(0, 0.17, 0).rotateY(turn)
-    return plantPart(strip, 0, 0x3f6a2a, 0)
-  }
-  const leaf = (turn) =>
-    plantPart(
-      triangles([
-        [0, 0.05, 0],
-        [0.13, 0.15, 0.02],
-        [0.015, 0.19, 0]
-      ]).rotateY(turn),
-      0.3,
-      0x4c7c30,
-      0
-    )
-  // La corola: una estrella de cinco puntas apenas ahuecada, en triangulos que
-  // salen del centro (en ese orden la cara mira hacia arriba).
-  const petals = []
-  const at = (k) => {
-    const a = (k / 10) * Math.PI * 2
-    const [r, y] = k % 2 ? [0.05, 0.36] : [0.15, 0.385]
-    return [Math.cos(a) * r, y, Math.sin(a) * r]
-  }
-  for (let k = 0; k < 10; k++) petals.push([0, 0.35, 0], at(k + 1), at(k))
-  const heart = new THREE.CircleGeometry(0.04, 6).rotateX(-Math.PI / 2).translate(0, 0.37, 0)
-  return mergeGeometries([
-    stem(0),
-    stem(Math.PI / 2),
-    leaf(0.4),
-    leaf(3.6),
-    plantPart(triangles(petals)),
-    plantPart(heart, 0, 0xf2c43a, 0)
-  ])
-}
-
-// Un hongo de NOX: pie palido, sombrero chato y laminas debajo. El sombrero
-// brilla con el color de la copia; el pie apenas.
-function mushroomGeometry() {
-  const stem = new THREE.CylinderGeometry(0.017, 0.026, 0.1, 5, 1, true).translate(0, 0.05, 0)
-  const cap = new THREE.ConeGeometry(0.068, 0.05, 7, 1, true).translate(0, 0.115, 0)
-  const gills = new THREE.CircleGeometry(0.068, 7).rotateX(Math.PI / 2).translate(0, 0.09, 0)
-  return mergeGeometries([
-    plantPart(stem, 0, 0xd8d2e6, 0.22),
-    plantPart(cap, 0.25),
-    plantPart(gills, 0, 0x6a5a88, 0.6)
-  ])
-}
-
-// Material de las plantas: el color de cada copia pesa segun `tint`, la punta se
-// mece con el viento (clock, en segundos) y con `glow` lo tenido brilla solo,
-// como las flores de NOX. Con dos caras, la normal no se da vuelta atras.
-function plantMaterial(clock, { sway = 0, glow = 0, side = THREE.FrontSide } = {}) {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side })
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.clock = clock
-    shader.uniforms.sway = { value: sway }
-    shader.uniforms.glow = { value: glow }
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nattribute float tint;\nuniform float clock;\nuniform float sway;\nvarying float vTint;'
-      )
-      .replace(
-        '#include <color_vertex>',
-        `vColor = vec4( 1.0 );
-        vColor.rgb *= color;
-        #ifdef USE_INSTANCING_COLOR
-          vColor.rgb *= mix( vec3( 1.0 ), instanceColor.rgb, tint );
-        #endif
-        vTint = tint;`
-      )
-      .replace(
-        '#include <project_vertex>',
-        `vec4 mvPosition = vec4( transformed, 1.0 );
-        #ifdef USE_INSTANCING
-          mvPosition = instanceMatrix * mvPosition;
-        #endif
-        float bend = sway * transformed.y * transformed.y;
-        mvPosition.x += sin( clock * 1.9 + mvPosition.x * 0.7 + mvPosition.z * 0.45 ) * bend;
-        mvPosition.z += sin( clock * 1.4 + mvPosition.z * 0.6 - mvPosition.x * 0.3 ) * bend * 0.6;
-        mvPosition = modelViewMatrix * mvPosition;
-        gl_Position = projectionMatrix * mvPosition;`
-      )
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float glow;\nvarying float vTint;')
-      .replace(
-        '#include <normal_fragment_begin>',
-        '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\nnormal = normalize( vNormal );\n#endif'
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * vTint * glow;'
-      )
-  }
-  return material
-}
-
-const FEW_PLANTS = 200
-
-// Muchas copias de una forma. Con `zone` van en mallas por zona del mapa: la
-// camara ve pocas a la vez y three.js descarta las que quedan fuera de cuadro.
-// Cada item: [x, z, giro, escala, alto, color, variacion, inclinacion].
-// `fade` (tree, bush o rock) deja la malla lista para dibujar menos copias de
-// lejos: van mezcladas, asi las primeras de la lista cubren la zona parejo, y
-// userData.plants dice cuantas son y que cuadrado ocupa la zona: { x, z } es el
-// centro y half, medio lado. Si son pocas va una sola zona del doble de lado:
-// partirlas costaria mas llamadas que las copias que ahorra.
-function plantMeshes(geometry, material, items, { zone = 0, shadow = false, fade = '' } = {}) {
-  if (fade && items.length < FEW_PLANTS) zone *= 2
-  const zones = new Map()
-  for (const item of items) {
-    const key = zone ? Math.floor(item[0] / zone) * 4096 + Math.floor(item[1] / zone) : 0
-    if (!zones.has(key)) zones.set(key, [])
-    zones.get(key).push(item)
-  }
-  const m = new THREE.Matrix4()
-  const q = new THREE.Quaternion()
-  const e = new THREE.Euler()
-  const p = new THREE.Vector3()
-  const s = new THREE.Vector3()
-  const c = new THREE.Color()
-  return [...zones.values()].map((list) => {
-    if (fade) {
-      const turn = ([x, z]) => hash(Math.round(x * 100), Math.round(z * 100))
-      list = list.map((item) => [turn(item), item]).sort((a, b) => a[0] - b[0])
-      list = list.map(([, item]) => item)
-    }
-    const mesh = new THREE.InstancedMesh(geometry, material, list.length)
-    list.forEach(([x, z, yaw, size, tall, hex, vary, tilt = 0], i) => {
-      e.set(tilt * Math.cos(vary * 40), yaw, tilt * Math.sin(vary * 40))
-      mesh.setMatrixAt(
-        i,
-        m.compose(p.set(x, 0, z), q.setFromEuler(e), s.set(size, size * tall, size))
-      )
-      mesh.setColorAt(i, c.setHex(hex).offsetHSL((vary - 0.5) * 0.05, 0, (vary - 0.5) * 0.1))
-    })
-    mesh.castShadow = shadow
-    mesh.receiveShadow = true
-    if (fade) {
-      const middle = (v) => (Math.floor(v / zone) + 0.5) * zone
-      const [x, z] = [middle(list[0][0]), middle(list[0][1])]
-      mesh.userData.plants = { kind: fade, full: list.length, x, z, half: zone / 2, shadow }
-      // La esfera que mira la camara, con todas las copias: three.js la mide una
-      // sola vez, y si toca cuando se dibujan pocas despues faltan plantas.
-      mesh.computeBoundingSphere()
-    }
-    return mesh
-  })
-}
-
 // Cuantos metros hay de cada esquina de celda hasta la orilla, sin pasar de
 // `reach`: 0 en las esquinas de la orilla. Una entrada por esquina, (width + 1)
 // por (height + 1). `wet(x, z)` dice si la celda es del liquido; la orilla son
@@ -1848,6 +1540,9 @@ const LAVA = {
 // `fungi`, de fungusSpots). Lo que se ve solido (arbol, mata, piedra) va solo en
 // celdas que no se pisan; en las que se pisan, flores, hongos y piedritas. El
 // pasto lo pone terreno.js. Las que se repiten mucho van por zonas.
+const mossOf = (data) =>
+  data.moss || MOSS[data.id] || (data.kind === 'boss' ? MOSS.boss : leavesOf(data)[2][0])
+
 function natureMeshes(data, kinds, clock, fungi = []) {
   const { width, height, rows } = data
   const boss = data.kind === 'boss'
@@ -1975,29 +1670,30 @@ function natureMeshes(data, kinds, clock, fungi = []) {
   }
   // Las copas se calan como las murallas: un arbol entre la camara y el heroe
   // tapaba la pelea entera (el piso 4 de babel).
-  const leafy = seeThroughMaterial(plantMaterial(clock, { sway: 0.004 }), TREE_CUT)
-  const stone = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 })
+  const kit = plantKit()
+  const moss = mossOf(data)
+  const plant = (options) => plantMaterial(clock, { map: kit.map, moss, ...options })
+  const leafy = seeThroughMaterial(plant({ sway: 0.004 }), TREE_CUT)
+  const stone = plant({ roughness: 0.92 })
   const both = THREE.DoubleSide
-  const petals = plantMaterial(clock, { sway: 0.5, glow: night ? 0.9 : 0.12, side: both })
-  const blades = plantMaterial(clock, { sway: 0.25, side: both })
-  const [pine, oak, poplar] = treeGeometries()
+  const petals = plant({ sway: 0.5, glow: night ? 0.9 : 0.12, side: both })
+  const blades = plant({ sway: 0.25, side: both })
   const water = { color: 0xffffff, roughness: 0.3, metalness: 0, envMapIntensity: 0.2 }
   const look = data.liquid
   const sky = night ? 0x3a3566 : (look && look.sky) || 0x9fb6cc
-  const big = (fade, shadow = true) => (thin ? { shadow, zone: 32, fade } : { shadow: true })
+  const big = (fade, lighter, shadow = true) =>
+    thin ? { shadow, zone: 32, fade, lighter } : { shadow: true }
   return [
-    ...plantMeshes(pine, leafy, trees[0], big('tree')),
-    ...plantMeshes(oak, leafy, trees[1], big('tree')),
-    ...plantMeshes(poplar, leafy, trees[2], big('tree')),
+    ...plantMeshes(kit.pine, leafy, trees[0], big('tree', lighterOf('pine'))),
+    ...plantMeshes(kit.oak, leafy, trees[1], big('tree', lighterOf('oak'))),
+    ...plantMeshes(kit.poplar, leafy, trees[2], big('tree', lighterOf('poplar'))),
     // La sombra redonda de la copa ya esta pintada en el suelo.
-    ...plantMeshes(bushGeometry(), plantMaterial(clock), bushes, big('bush', false)),
-    ...plantMeshes(rockGeometry(), stone, rocks, big('rock')),
-    ...plantMeshes(pebbleGeometry(), stone, pebbles, { zone: 48 }),
-    ...plantMeshes(flowerGeometry(), petals, flowers, { zone: 48 }),
-    ...plantMeshes(tuftGeometry(), blades, tufts, { zone: 48 }),
-    ...plantMeshes(mushroomGeometry(), plantMaterial(clock, { glow: 1.25 }), mushrooms, {
-      zone: 48
-    }),
+    ...plantMeshes(kit.bush, plant(), bushes, big('bush', lighterOf('bush'), false)),
+    ...plantMeshes(kit.rock, stone, rocks, big('rock')),
+    ...plantMeshes(kit.pebble, stone, pebbles, { zone: 48 }),
+    ...plantMeshes(kit.flower, petals, flowers, { zone: 48 }),
+    ...plantMeshes(kit.tuft, blades, tufts, { zone: 48 }),
+    ...plantMeshes(kit.mushroom, plant({ glow: 1.25 }), mushrooms, { zone: 48 }),
     liquidMesh(data, kinds, 'water', 0.045, liquidMaterial(clock, water, { ...WATER, sky, look })),
     liquidMesh(data, kinds, 'lava', 0.095, liquidMaterial(clock, { roughness: 0.8 }, LAVA))
   ].filter(Boolean)
@@ -3451,6 +3147,8 @@ export function buildWorld(data, extras = {}) {
           ground,
           clock,
           group,
+          moss: mossOf(data),
+          leafy: (material) => seeThroughMaterial(material, TREE_CUT),
           detail: soilDetail(),
           mood: moodOf(data)
         })
@@ -4262,9 +3960,11 @@ export function buildWorld(data, extras = {}) {
         if (node.userData.shared) return
         // Las instancias tienen sus propios buffers de posiciones y colores.
         if (node.isInstancedMesh) node.dispose()
-        if (node.geometry) node.geometry.dispose()
+        // Las plantas (plantas.js) son las mismas en todos los mapas: esas quedan.
+        const own = (one) => one && !one.userData.shared
+        if (own(node.geometry)) node.geometry.dispose()
         for (const mat of node.material ? [node.material].flat() : []) {
-          if (mat.map && mat.map !== atlas) mat.map.dispose()
+          if (own(mat.map) && mat.map !== atlas) mat.map.dispose()
           mat.dispose()
         }
         for (const child of node.children) free(child)

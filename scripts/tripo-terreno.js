@@ -30,6 +30,18 @@
 // Devuelve { update(time), dispose() } (los dos opcionales) o null.
 import * as THREE from 'three'
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import {
+  hash,
+  lighterOf,
+  looseShape,
+  MOSSY,
+  PAINT_GAIN,
+  paintedPlants,
+  plantMaterial,
+  plantMeshes,
+  plantReach
+} from './plantas.js'
 
 // Este modulo corre en el navegador; el lint del repo lo revisa como codigo de Node.
 const { matchMedia } = globalThis
@@ -38,12 +50,6 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 const smooth = (a, b, x) => {
   const t = clamp((x - a) / (b - a), 0, 1)
   return t * t * (3 - 2 * t)
-}
-
-function hash(x, y) {
-  let h = (x * 374761393 + y * 668265263) | 0
-  h = Math.imul(h ^ (h >>> 13), 1274126177)
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967295
 }
 
 // Hasta donde llega el paisaje, en metros desde el borde del mapa: la niebla de
@@ -327,7 +333,42 @@ function perimeter(W, D, step, arc) {
 // de lejos tienen menos caras.
 let shapes = null
 function landShapes() {
-  if (shapes) return shapes
+  if (!shapes) shapes = paintedPlants() ? paintedShapes(paintedPlants()) : simpleShapes()
+  return shapes
+}
+
+// Las pintadas: las de media distancia, las de lejos y las piedras.
+function paintedShapes(kit) {
+  const fungus = ([r, h, x, z], i) => {
+    const wide = r / 0.072
+    return kit.mushroom
+      .clone()
+      .rotateY(i * 1.3)
+      .scale(wide, h / 0.1, wide)
+      .translate(x, 0, z)
+  }
+  return {
+    pine: looseShape(kit.midPine),
+    oak: looseShape(kit.midOak),
+    cypress: looseShape(kit.midPoplar),
+    farPine: looseShape(kit.farPine),
+    farOak: looseShape(kit.farOak),
+    rock: looseShape(kit.boulder),
+    fungi: looseShape(mergeGeometries(FUNGI.map(fungus)))
+  }
+}
+
+// Una ronda de hongos de NOX, grandes como para verse desde la camara alta: [radio,
+// alto, x, z] de cada uno.
+const FUNGI = [
+  [0.42, 0.55, 0, 0],
+  [0.3, 0.4, 0.62, 0.25],
+  [0.24, 0.3, -0.45, 0.5],
+  [0.2, 0.26, 0.15, -0.6],
+  [0.16, 0.2, -0.55, -0.35]
+]
+
+function simpleShapes() {
   const part = (geometry, leaf, shade, shine = 0) => {
     const flat = geometry.index ? geometry.toNonIndexed() : geometry
     flat.computeVertexNormals()
@@ -371,7 +412,7 @@ function landShapes() {
     const k = 0.72 + hash(Math.round(x * 97), Math.round(y * 89) * 3 + Math.round(z * 83)) * 0.5
     sp.setXYZ(i, x * k, y * k * 0.62, z * k)
   }
-  shapes = {
+  return {
     pine: join([trunk(0.16, 1.1), cone(1.05, 2.1, 0.7, 6), cone(0.74, 1.7, 1.9, 6)]),
     oak: join([
       trunk(0.2, 1.6),
@@ -381,18 +422,8 @@ function landShapes() {
     farPine: cone(0.95, 3.2, 0.2, 5),
     farOak: part(new THREE.OctahedronGeometry(1.3).scale(1, 0.9, 1).translate(0, 2, 0), 1, 0.4),
     rock: part(stone, 0, 0.35),
-    // Una ronda de hongos de NOX, grandes como para verse desde la camara alta.
-    fungi: join(
-      [
-        [0.42, 0.55, 0, 0],
-        [0.3, 0.4, 0.62, 0.25],
-        [0.24, 0.3, -0.45, 0.5],
-        [0.2, 0.26, 0.15, -0.6],
-        [0.16, 0.2, -0.55, -0.35]
-      ].flatMap(mushroom)
-    )
+    fungi: join(FUNGI.flatMap(mushroom))
   }
-  return shapes
 }
 
 // El material del paisaje: el color de cada vertice con el mismo grano y las
@@ -668,19 +699,27 @@ function landColors(world, land, grid, texel, fbm, woods) {
 // las de tronco con `bark`. `r` es su distancia al mapa y `glow` cuanto brilla
 // lo que brilla, para el shader.
 const paint = new THREE.Color()
-function placeShape(out, shape, [x, y, z], { yaw, size, tall = 1, leaf, bark, r, glow = 0 }) {
+function placeShape(out, shape, [x, y, z], { yaw, size, tall = 1, leaf, bark, moss, r, glow = 0 }) {
   const cs = Math.cos(yaw)
   const sn = Math.sin(yaw)
-  for (let j = 0; j < shape.leaf.length; j++) {
-    const [lx, ly, lz] = shape.position.slice(j * 3, j * 3 + 3)
-    const [ax, ay, az] = shape.normal.slice(j * 3, j * 3 + 3)
+  const { position, normal } = shape
+  for (let j = 0, v = 0; j < shape.leaf.length; j++, v += 3) {
+    const [lx, lz] = [position[v], position[v + 2]]
+    const [ax, az] = [normal[v], normal[v + 2]]
     out.position.push(
       x + (lx * cs + lz * sn) * size,
-      y + ly * size * tall,
+      y + position[v + 1] * size * tall,
       z + (lz * cs - lx * sn) * size
     )
-    out.normal.push(ax * cs + az * sn, ay, az * cs - ax * sn)
-    paint.copy(shape.leaf[j] ? leaf : bark).multiplyScalar(shape.dark[j])
+    out.normal.push(ax * cs + az * sn, normal[v + 1], az * cs - ax * sn)
+    if (shape.paint) {
+      // La misma cuenta que plantMaterial, que pinta las de cerca.
+      const own = Math.min(shape.leaf[j], 1)
+      const hue = shape.leaf[j] > MOSSY && moss ? moss : leaf
+      const dye = (c) => 1 - own + own * c * PAINT_GAIN
+      paint.fromArray(shape.paint, v)
+      paint.setRGB(paint.r * dye(hue.r), paint.g * dye(hue.g), paint.b * dye(hue.b))
+    } else paint.copy(shape.leaf[j] ? leaf : bark).multiplyScalar(shape.dark[j])
     out.color.push(paint.r, paint.g, paint.b)
     out.land.push(r, shape.shine[j] * glow)
   }
@@ -690,11 +729,14 @@ function placeShape(out, shape, [x, y, z], { yaw, size, tall = 1, leaf, bark, r,
 // al azar sobre el triangulo que les toca: asi quedan apoyados en la malla y no
 // en el ruido, que tiene mas detalle. Cerca del mapa hay mas arboles y con mas
 // caras; nada junto al borde, sobre los caminos, en lo muy empinado ni en la
-// nieve. Las piedras sueltas abundan en lo empinado.
-function landObjects(land, roads, grid, woods) {
+// nieve. Las piedras sueltas abundan en lo empinado. Con las plantas pintadas, los arboles
+// de junto al mapa van enteros, en `whole` y no en la malla: una lista por especie para
+// plantMeshes.
+function landObjects(land, roads, grid, woods, moss) {
   const { rings, n, position, normal } = grid
   const kit = landShapes()
   const out = { position: [], normal: [], color: [], land: [] }
+  const whole = { pine: [], oak: [], poplar: [] }
   const rock = new THREE.Color(land.rock)
   const top = new THREE.Color(land.top)
   const bark = new THREE.Color(land.trunk)
@@ -742,12 +784,22 @@ function landObjects(land, roads, grid, woods) {
           const size = (near ? 0.45 : 0.8) + hash(seed, 7) * (near ? 0.9 : 1.6)
           at[1] -= size * 0.34
           const tall = 1 - Math.min(0.35, size * 0.12)
-          placeShape(out, kit.rock, at, { yaw, size, tall, leaf: tint, bark: tint, r })
+          placeShape(out, kit.rock, at, { yaw, size, tall, leaf: tint, bark: tint, moss, r })
           continue
         }
         const oak = land.oak > hash(seed, 8)
         const list = oak ? land.oaks : land.pines
-        leaf.setHex(list[Math.floor(hash(seed, 9) * list.length)])
+        const hex = list[Math.floor(hash(seed, 9) * list.length)]
+        const size = (near ? 1.6 : 2.1) * (0.85 + hash(seed, 4) * 0.5)
+        const tall = 1 + hash(seed, 11) * 0.25
+        at[1] -= 0.2
+        if (r < plantReach.around && paintedPlants()) {
+          const species = oak ? 'oak' : land.cypress ? 'poplar' : 'pine'
+          const vary = hash(seed, 10)
+          whole[species].push([at[0], at[2], yaw, size, tall, hex, vary, 0.04, at[1]])
+          continue
+        }
+        leaf.setHex(hex)
         leaf.offsetHSL(0, 0, (hash(seed, 10) - 0.5) * 0.06)
         let shape = near ? kit.pine : kit.farPine
         if (oak) shape = near ? kit.oak : kit.farOak
@@ -755,9 +807,6 @@ function landObjects(land, roads, grid, woods) {
         // Lejos la copa toma el tono de la ladera, como todo lo que hay detras de
         // tanto aire: mas oscura o mas clara que ella parece que flota.
         leaf.lerp(slope, smooth(60, 120, r) * 0.6)
-        const size = (near ? 1.6 : 2.1) * (0.85 + hash(seed, 4) * 0.5)
-        at[1] -= 0.2
-        const tall = 1 + hash(seed, 11) * 0.25
         placeShape(out, shape, at, { yaw, size, tall, leaf, bark, r })
       }
       if (land.fungi && r < 46 && steep < 0.6) {
@@ -765,7 +814,7 @@ function landObjects(land, roads, grid, woods) {
       }
     }
   }
-  return out
+  return { out, whole }
 }
 
 // Las rondas de hongos que brillan junto al mapa (en NOX): mas en el bosque y
@@ -814,7 +863,8 @@ function joinLand(grid, color, extra) {
 }
 
 // El paisaje de afuera: el campo de alturas sobre los anillos, pintado por
-// altura y pendiente, con los arboles y las piedras en la misma malla. Los
+// altura y pendiente, con los arboles y las piedras en la misma malla; los arboles
+// enteros de junto al mapa cuelgan de ella. Los
 // caminos toman el color del camino del mapa en su porton.
 function landscape(world, land, roads) {
   const W = world.data.width * world.CX
@@ -825,12 +875,24 @@ function landscape(world, land, roads) {
   const grid = ringGrid(W, D, height)
   const texel = groundTexel(world.ground, W, D)
   const color = landColors(world, land, grid, texel, height.fbm, woods)
-  const geometry = joinLand(grid, color, landObjects(land, roads, grid, woods))
+  const moss = new THREE.Color(world.moss || land.meadow[1])
+  const { out, whole } = landObjects(land, roads, grid, woods, moss)
+  const geometry = joinLand(grid, color, out)
   const gate = roads[0] && texel(roads[0].ox - roads[0].dx * 1.75, roads[0].oz - roads[0].dz * 1.75)
   const road = gate ? gate.color.clone() : new THREE.Color(0x8c7b5c)
   const mesh = new THREE.Mesh(geometry, landMaterial(world, land, roads, road))
   mesh.receiveShadow = true
   mesh.userData.height = height
+  const plants = paintedPlants()
+  if (plants) {
+    const bark = plantMaterial(world.clock || { value: 0 }, { map: plants.map, sway: 0.002 })
+    const material = world.leafy ? world.leafy(bark) : bark
+    for (const [species, list] of Object.entries(whole)) {
+      if (!list.length) continue
+      const options = { zone: 48, shadow: true, lighter: lighterOf(species) }
+      mesh.add(...plantMeshes(plants[species], material, list, options))
+    }
+  }
   return mesh
 }
 
