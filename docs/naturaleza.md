@@ -61,3 +61,36 @@ Triángulos por cuadro en la PC, a 1280 x 720, con las plantas de antes y con es
 | Hiperbórea      | 304.000   | 417.000   | 310.000              |
 
 La columna del teléfono es la página con `?modelos=512` en la misma PC, no un teléfono real.
+
+## Los objetos de los campamentos y la cripta
+
+Carpas, escudos, tótems, calaveras, cofres, barriles, pilares, antorchas y estandartes salen de
+`assets/naturaleza/objetos.glb` (1 MB, 22 formas, una textura de 1024). También los hace este
+repo en Blender:
+
+```sh
+node scripts/naturaleza/plantas.mjs objetos             # pisa el del juego
+node scripts/naturaleza/plantas.mjs objetos prueba.glb  # para probar
+```
+
+`objetos.py` arma las formas y `taller.py` es lo que comparte con `plantas.py`: las pinturas y el
+horneado. `scripts/tripo-objetos.js` baja el archivo la primera vez que un lugar lo pide.
+
+- `placeObjects(group, props, ...)` cuelga las copias, una malla por forma. Lo usan el
+  campamento, su fachada en la pradera y la cripta.
+- El cuero toma un tono por carpa, y los escudos y las plumas, el color del campamento. En la
+  cripta la piedra toma el color de la pared y cada copia lleva su luz horneada.
+- Si el archivo no llega, quedan las carpas y los tótems hechos en código; lo demás no se ve.
+- En un campamento suman unos 25.000 triángulos. El tiempo por cuadro en la PC no cambió (18 ms,
+  medido sin ventana); en un teléfono real no se midió.
+
+## La madera y la piedra de lo que se arma en código
+
+Las empalizadas, la casa del caudillo, los portones y las ruinas son bloques (`Kit`, en
+`tripo-pradera.js`). `scripts/tripo-pintura.js` les da pinceladas de madera, piedra, cuero, paja,
+tela o ladrillo, con los filos gastados. No baja nada: dibuja dos texturas en un canvas la primera
+vez.
+
+El material sale del color de cada pieza: los pardos son madera, los grises piedra y el resto
+tela. Para los que no se adivinan está `esDe('paja', 0x9a8250)`. Las paredes y el piso de la
+cripta usan los mismos dibujos (`cryptAtlas` en `tripo-cripta.js`).

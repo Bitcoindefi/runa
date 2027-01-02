@@ -11,7 +11,7 @@
 //   la empalizada del borde y las cuatro cajas de empalizada (estacas en un
 //   InstancedMesh, las cajas rellenas de tierra con torres de guardia), los
 //   caballos de frisa del norte, la casa del caudillo (hecha en codigo), las
-//   carpas de Kenney (kenney-nature) con lo que guarda cada una, el fuego con
+//   carpas y los objetos pintados (objetos.js) con lo que guarda cada una, el fuego con
 //   su llama, una luz y humo, el porton con sus hojas y estandartes, la forja,
 //   el corral, el cartel del nombre y los carteles de la terminal
 //
@@ -26,13 +26,12 @@
 import * as THREE from 'three'
 import { campData } from './lugares.js'
 import { labels, seeThroughMaterial } from './mundo.js'
+import { objectMaterial, placeObjects } from './objetos.js'
+import { esDe } from './pintura.js'
 
 // Este modulo corre en el navegador; el lint del repo lo revisa como codigo de Node.
 const { document, performance } = globalThis
 
-const KENNEY = 'kenney-nature/'
-// Las carpas de Kenney miden 0.88 m de ancho: asi quedan de unos 3.8 m.
-const TENT_SCALE = 4.3
 const STONE = 0x6a6660
 const HIDE = 0xc8a878
 const HIDE_DARK = 0x8a6a48
@@ -40,6 +39,11 @@ const THATCH = 0x7a6040
 const GOLD = 0xf2c94a
 const EARTH = 0x5a4632
 const COAL = 0xff7a2a
+// De que es lo que su color no dice solo (pintura.js materialDe).
+esDe('cuero', HIDE, HIDE_DARK, 0x8a6040, 0xc8b080)
+esDe('paja', THATCH, 0x8c7048, 0x6c5434, 0x846a44, 0x5e4a2e, 0x4e3a22, 0xc8a850, 0xb89a48)
+esDe('piedra', EARTH, 0x7a6248)
+esDe('liso', GOLD, 0x2a2a2a, 0x2a3a40, 0x3a5a6a)
 
 // Los nombres de las carpas en ingles (en castellano van como en la terminal).
 const TENT_NAMES = {
@@ -172,7 +176,6 @@ function buildCamp(world, ctx, field, parts) {
   const WOOD = parts.WOOD
   const WOOD_DARK = parts.WOOD_DARK
   const IRON = parts.IRON
-  const BONE = parts.BONE
 
   const group = new THREE.Group()
   group.name = 'camp-' + plan.id
@@ -203,6 +206,12 @@ function buildCamp(world, ctx, field, parts) {
   const flames = []
   const clock = { value: 0 }
   const stakes = []
+  // Los objetos pintados: nombre y lista de { x, y, z, ry, rx, s }.
+  const props = new Map()
+  const prop = (name, item) => {
+    if (!props.has(name)) props.set(name, [])
+    props.get(name).push(item)
+  }
   // El alto de lo solido en cada celda, para la camara.
   const tops = new Float32Array(width * height)
   const raise = (x0, y0, x1, y1, top) => {
@@ -291,7 +300,7 @@ function buildCamp(world, ctx, field, parts) {
     for (let i = 0; i < posts; i++) {
       const x = ax + ((bx - ax) * i) / (posts - 1)
       solid.box(0.16, 1.9, 0.16, x, 0.95, z, WOOD_DARK)
-      solid.ball(0.13, x, 2.0, z, BONE, { detail: 0 })
+      prop('calavera', { x, y: 2.05, z, s: 0.95 })
     }
     raise(t.x0, t.y, t.x1, t.y, 2.1)
   }
@@ -305,8 +314,7 @@ function buildCamp(world, ctx, field, parts) {
     pieces.lowFence(solid, wx(sign.x0), wx(sign.x1), z)
     // Escudos del color del campamento colgados del cerco.
     for (let x = wx(sign.x0) + 1.3; x < wx(sign.x1) - 0.8; x += 2.6) {
-      solid.cyl(0.32, 0.32, 0.06, 10, x, 0.62, z + 0.08, color, { rx: Math.PI / 2 })
-      solid.ball(0.07, x, 0.62, z + 0.12, IRON, { detail: 0 })
+      prop('escudo', { x, y: 0.62, z: z + 0.07, s: 0.95 })
     }
     raise(sign.x0, sign.y, sign.x1, sign.y, 1)
   }
@@ -393,15 +401,7 @@ function buildCamp(world, ctx, field, parts) {
     flames.push([fx + 0.3, 0.1, fz - 0.1, 1.0, null])
     // El tripode con la olla, sobre la fila /||\ que esta al sur del fuego.
     const tz = fz + 1.6
-    for (const [dx, dz] of [
-      [-0.55, -0.3],
-      [0.55, -0.3],
-      [0, 0.45]
-    ]) {
-      solid.stick([fx + dx, 0, tz + dz], [fx, 1.6, tz], 0.04, WOOD_DARK)
-    }
-    solid.stick([fx, 1.6, tz], [fx, 0.85, tz], 0.012, IRON)
-    solid.ball(0.3, fx, 0.7, tz, 0x2a2a2a, { sy: 0.8 })
+    prop('olla', { x: fx, z: tz, s: 0.9 })
     // Los bancos de troncos (la fila --- fuego ---).
     const benchZ = fz + 2.6
     for (const [a, b] of [
@@ -420,15 +420,9 @@ function buildCamp(world, ctx, field, parts) {
   }
 
   // Las carpas: la mas ancha es la casa del caudillo (hecha en codigo); las
-  // otras cuatro llevan tres carpas de Kenney cada una, con lo que guardan.
+  // otras cuatro llevan tres carpas cada una, con lo que guardan.
   const tents = [...plan.tents]
   const hall = tents.reduce((a, b) => (b.x1 - b.x0 > a.x1 - a.x0 ? b : a), tents[0])
-  const props = new Map()
-  const tentSpots = []
-  const prop = (name, x, z, ry, s) => {
-    if (!props.has(name)) props.set(name, [])
-    props.get(name).push({ x, z, ry, s })
-  }
   for (const tent of tents) {
     const x0 = wx(tent.x0) - CX / 2
     const x1 = wx(tent.x1) + CX / 2
@@ -445,22 +439,26 @@ function buildCamp(world, ctx, field, parts) {
     for (let i = 0; i < 3; i++) {
       const x = x0 + (wide * (i * 2 + 1)) / 6
       const z = zc - 0.25
-      prop(i === 1 ? 'tent_detailedOpen' : 'tent_detailedClosed', x, z, 0, TENT_SCALE)
-      tentSpots.push({ name: i === 1 ? 'tent_detailedOpen' : 'tent_detailedClosed', x, z })
+      prop(i === 1 ? 'carpa-abierta' : 'carpa', { x, z, s: 0.96, ry: (hash(x, z) - 0.5) * 0.12 })
     }
     raise(tent.x0, tent.y0, tent.x1, tent.y1, 2.4)
     // Lo que guarda cada carpa, al frente (en la fila del piso, que no se pisa).
     const fz0 = z1 - 0.35
     const what = tent.label
     if (what === 'botin robado') {
-      solid.box(0.7, 0.45, 0.45, mid + 0.4, 0.23, fz0, 0x7a4a24)
-      solid.box(0.74, 0.08, 0.49, mid + 0.4, 0.47, fz0, 0xd8b050)
-      solid.ball(0.32, mid - 0.6, 0.12, fz0, GOLD, { detail: 1, sy: 0.4, glow: 0.25 })
-      solid.ball(0.2, mid - 1.2, 0.08, fz0 + 0.05, GOLD, { detail: 1, sy: 0.4, glow: 0.25 })
-      prop('pot_large', x1 - 1.3, fz0, 0.4, 1.6)
+      prop('cofre-oro', { x: mid + 0.4, z: fz0, s: 0.52 })
+      prop('cofre', { x: mid - 0.8, z: fz0 - 0.1, s: 0.44, ry: 0.35 })
+      solid.ball(0.2, mid - 0.2, 0.05, fz0 + 0.15, GOLD, { detail: 1, sy: 0.35, glow: 0.25 })
+      prop('vasija', { x: x1 - 1.3, z: fz0, s: 1.05 })
+      prop('vasija', { x: x1 - 1.95, z: fz0 - 0.1, s: 0.75, ry: 2 })
     } else if (what === 'pieles y grano') {
       for (let i = 0; i < 4; i++) {
-        solid.ball(0.26, mid - 0.9 + i * 0.5, 0.24, fz0, 0xc8b080, { detail: 1, sy: 1.2 })
+        prop('saco', {
+          x: mid - 0.9 + i * 0.52,
+          z: fz0 - (i % 2) * 0.15,
+          s: 0.85 + hash(i, 5) * 0.2,
+          ry: i * 2
+        })
       }
       // Un bastidor con una piel estirada.
       solid.box(0.08, 1.5, 0.08, x0 + 1.0, 0.75, fz0, WOOD_DARK)
@@ -477,14 +475,12 @@ function buildCamp(world, ctx, field, parts) {
     } else {
       // Guerreros: escudos del campamento apoyados y un leno de hachar.
       for (let i = 0; i < 3; i++) {
-        solid.cyl(0.34, 0.34, 0.06, 10, mid - 0.8 + i * 0.8, 0.36, fz0, i === 1 ? WOOD : color, {
-          rx: Math.PI / 2 - 0.25
-        })
+        prop('escudo', { x: mid - 0.8 + i * 0.8, y: 0.37, z: fz0, rx: -0.25 })
       }
       solid.cyl(0.3, 0.34, 0.5, 8, x1 - 1.4, 0.25, fz0, WOOD)
       solid.box(0.05, 0.5, 0.2, x1 - 1.4, 0.65, fz0, IRON, { rz: 0.4 })
     }
-    if (what !== 'botin robado') prop('log_stack', x1 - 0.6, fz0 - 0.5, Math.PI / 2, 1.8)
+    if (what !== 'botin robado') prop('lenos', { x: x1 - 0.6, z: fz0 - 0.5, s: 0.8 })
   }
 
   // La casa del caudillo: paredes de troncos, techo de dos aguas con la
@@ -582,7 +578,13 @@ function buildCamp(world, ctx, field, parts) {
           }
         )
       }
-      kit.ball(0.16, x + out * 0.2, ridge + 0.95, zc, BONE, { detail: 0 })
+      prop('calavera-cuernos', {
+        x: x + out * 0.2,
+        y: ridge + 0.5,
+        z: zc,
+        ry: (out * Math.PI) / 2,
+        s: 1.5
+      })
     }
     // El agujero del humo.
     kit.box(0.8, 0.45, 0.8, (ax + bx) / 2 + 3, ridge + 0.05, zc, WOOD_DARK)
@@ -590,24 +592,22 @@ function buildCamp(world, ctx, field, parts) {
     kit.box(1.5, 1.85, 0.12, doorX, 0.93, bz + 0.05, 0x1a120c)
     for (const dx of [-0.85, 0.85]) kit.box(0.22, 2.05, 0.22, doorX + dx, 1.03, bz + 0.2, WOOD_DARK)
     kit.box(2.1, 0.24, 0.28, doorX, 1.95, bz + 0.22, WOOD_DARK)
-    for (const dx of [-0.5, 0, 0.5]) kit.ball(0.12, doorX + dx, 1.95, bz + 0.4, BONE, { detail: 0 })
-    kit.cone(0.1, 0.45, 4, doorX - 1.0, 2.05, bz + 0.3, BONE, { rz: 1.0 })
-    kit.cone(0.1, 0.45, 4, doorX + 1.0, 2.05, bz + 0.3, BONE, { rz: -1.0 })
+    prop('calavera-cuernos', { x: doorX, y: 2.0, z: bz + 0.42, s: 1.5 })
+    for (const dx of [-0.78, 0.78]) {
+      prop('calavera', { x: doorX + dx, y: 1.95, z: bz + 0.4, s: 0.8 })
+    }
     // Escudos a lo largo del frente.
     for (let x = ax + 1.1; x < bx - 0.6; x += 1.4) {
       if (Math.abs(x - doorX) < 1.6) continue
-      const k = Math.round((x - ax) / 1.4)
-      kit.cyl(0.36, 0.36, 0.06, 10, x, 1.15, bz + 0.2, k % 2 ? color : 0x8a6a42, {
-        rx: Math.PI / 2
-      })
-      kit.ball(0.08, x, 1.15, bz + 0.24, IRON, { detail: 0 })
+      prop('escudo', { x, y: 1.15, z: bz + 0.22, s: 1.05, rx: 0 })
     }
     // Los totems y los estandartes a los lados de la puerta, fuera del alero.
     const front = z1 - 0.25
-    pieces.totem(kit, doorX - 2.6, front)
-    pieces.totem(kit, doorX + 2.6, front)
-    pieces.banner(kit, doorX - 4.4, front - 0.1, color)
-    pieces.banner(kit, doorX + 4.4, front - 0.1, color)
+    for (const s of [-1, 1]) {
+      prop('totem', { x: doorX + s * 2.6, z: front })
+      pieces.banner(kit, doorX + s * 4.4, front - 0.1, color)
+      prop('calavera', { x: doorX + s * 4.4, y: 4.35, z: front - 0.1 })
+    }
   }
 
   // El porton: el marco de la terminal (/----.----\ arriba, |    .    | y
@@ -637,13 +637,13 @@ function buildCamp(world, ctx, field, parts) {
     for (const s of [-1, 1]) {
       const x = exitX + s * postX
       solid.box(0.26, 4.65, 0.26, x, 2.33, z, WOOD_DARK)
-      solid.ball(0.15, x, 4.78, z, BONE, { detail: 0 })
+      prop('calavera', { x, y: 4.82, z })
     }
     solid.box(postX * 2 + 0.4, 0.26, 0.3, exitX, 4.32, z, WOOD_DARK)
   }
   // Una tabla con calaveras sobre el dintel de afuera.
   solid.box(pass * 2 + 0.5, 0.36, 0.08, exitX, 4.68, gz1 + 0.05, WOOD)
-  for (const dx of [-0.3, 0.3]) solid.ball(0.11, exitX + dx, 4.68, gz1 + 0.13, BONE, { detail: 0 })
+  prop('calavera-cuernos', { x: exitX, y: 4.66, z: gz1 + 0.16, s: 1.3 })
   // El camino de tierra que sale por el hueco de la empalizada.
   solid.box(1.6, 0.02, 4, exitX, 0.01, wz(height - 1) + 1.2, 0x7a6248)
   raise(gate.x0, gate.y0, gate.x1, gate.y1, 1.5)
@@ -651,7 +651,7 @@ function buildCamp(world, ctx, field, parts) {
     flags.box(0.05, 1.5, 0.9, x + 0.05, 2.9, gz1 + 0.5, color)
     flags.box(0.06, 0.12, 0.95, x + 0.05, 3.66, gz1 + 0.5, WOOD_DARK)
     solid.box(0.12, 4.4, 0.12, x, 2.2, gz1 + 0.05, WOOD_DARK)
-    solid.ball(0.15, x, 4.5, gz1 + 0.05, BONE, { detail: 0 })
+    prop('calavera', { x, y: 4.56, z: gz1 + 0.05 })
   }
   // Las hojas del porton: una malla cada una, girando en su bisagra.
   const leaf = kit()
@@ -660,7 +660,7 @@ function buildCamp(world, ctx, field, parts) {
   for (const y of [0.45, 1.65]) leaf.box(leafW, 0.14, 0.16, leafW / 2, y, 0.05, WOOD_DARK)
   leaf.stick([0.04, 0.5, 0.1], [leafW - 0.04, 1.6, 0.1], 0.05, WOOD_DARK)
   const leafGeometry = cached ? cached.leaf : leaf.geometry()
-  const solidMaterial = glowMaterial({ roughness: 0.88 })
+  const solidMaterial = glowMaterial({ roughness: 0.88, pintado: true })
   owned.materials.push(solidMaterial)
   const doors = [-1, 1].map((s) => {
     const mesh = new THREE.Mesh(leafGeometry, solidMaterial)
@@ -689,7 +689,7 @@ function buildCamp(world, ctx, field, parts) {
   if (!cached) SHAPES.set(shapeKey, shapes)
   // Se calan entre la camara y el heroe, como las murallas: al entrar por el
   // porton la empalizada queda en el medio.
-  const stakeMaterial = seeThroughMaterial(glowMaterial({ roughness: 0.88 }))
+  const stakeMaterial = seeThroughMaterial(glowMaterial({ roughness: 0.88, pintado: true }))
   owned.materials.push(stakeMaterial)
   const stakeMesh = new THREE.InstancedMesh(shapes.stake, stakeMaterial, stakes.length)
   {
@@ -740,15 +740,13 @@ function buildCamp(world, ctx, field, parts) {
     mesh.userData.shared = true
   }
 
-  // Las carpas de pieles hechas en codigo en el lugar de las de Kenney que no
-  // lleguen (o si no hay cc0).
-  function standIn(name) {
-    // El campamento ya se fue (el modelo fallo despues): no se arma nada.
-    if (disposed) return
+  // Si los objetos no llegan: las carpas y los totems hechos en codigo.
+  function standIn() {
     const kit = new Kit()
-    for (const spot of tentSpots) {
-      if (!name || spot.name === name) pieces.hideTent(kit, spot.x, spot.z, HIDE)
+    for (const name of ['carpa', 'carpa-abierta']) {
+      for (const { x, z } of props.get(name) || []) pieces.hideTent(kit, x, z, HIDE)
     }
+    for (const { x, z } of props.get('totem') || []) pieces.totem(kit, x, z)
     const geometry = kit.geometry()
     if (!geometry) return
     const mesh = new THREE.Mesh(geometry, solidMaterial)
@@ -794,60 +792,24 @@ function buildCamp(world, ctx, field, parts) {
     )
   }
 
-  // Los modelos de Kenney, uno por InstancedMesh por material. Si un modelo no
-  // llega, el campamento sigue sin el (las carpas, con las de reemplazo).
-  const cc0 = ctx.cc0
+  // Los objetos pintados: el cuero, cada carpa de un tono; lo demas que se tine, del color
+  // del campamento.
   let disposed = false
-  const loads = []
-  const M = new THREE.Matrix4()
-  const Q = new THREE.Quaternion()
-  const P = new THREE.Vector3()
-  const S = new THREE.Vector3()
-  const TONE = new THREE.Color()
-  if (!cc0 || !cc0.parts) standIn(null)
-  for (const [name, items] of props) {
-    if (!cc0 || !cc0.parts) break
-    const path = KENNEY + name + '.glb'
-    loads.push(
-      cc0
-        .parts(path)
-        .then((found) => {
-          if (disposed) return
-          for (const part of found) {
-            // La lona roja de Kenney pasa a cuero curtido, cada carpa de un tono.
-            const canvas = /^colorRed/.test(part.material.name || '')
-            let material = part.material
-            if (canvas) {
-              material = part.material.clone()
-              material.color.setHex(/Dark$/.test(part.material.name) ? HIDE_DARK : HIDE)
-              owned.materials.push(material)
-            }
-            const mesh = new THREE.InstancedMesh(part.geometry, material, items.length)
-            mesh.userData.shared = true
-            items.forEach((it, i) => {
-              Q.setFromAxisAngle(P.set(0, 1, 0), it.ry || 0)
-              M.compose(P.set(it.x, 0, it.z), Q, S.setScalar(it.s))
-              mesh.setMatrixAt(i, M)
-              if (canvas) {
-                const k = 0.82 + hash(i, 23) * 0.3
-                mesh.setColorAt(i, TONE.setRGB(k, k * (0.94 + hash(i, 29) * 0.08), k * 0.9))
-              }
-            })
-            if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-            mesh.instanceMatrix.needsUpdate = true
-            mesh.computeBoundingSphere()
-            mesh.castShadow = true
-            mesh.receiveShadow = true
-            mesh.name = 'camp-' + name
-            group.add(mesh)
-          }
-        })
-        .catch((error) => {
-          console.warn('campamento: sin ' + path, error)
-          if (name.startsWith('tent_')) standIn(name)
-        })
-    )
-  }
+  const loading = placeObjects(group, props, {
+    prefix: 'camp-',
+    alive: () => !disposed,
+    spare: standIn,
+    dress(map) {
+      const material = objectMaterial(map)
+      owned.materials.push(material)
+      return material
+    },
+    tone(tone, item, i, name) {
+      if (!name.startsWith('carpa')) return tone.setHex(color)
+      const k = 0.82 + hash(i, 23) * 0.3
+      return tone.setHex(i % 2 ? HIDE : HIDE_DARK).multiplyScalar(k)
+    }
+  })
 
   // La camara: los rectangulos de lo que no se alcanza a pie (y el borde), con
   // el alto de lo que hay encima.
@@ -881,7 +843,7 @@ function buildCamp(world, ctx, field, parts) {
   return {
     group,
     blocks,
-    loading: Promise.all(loads),
+    loading,
     camp: { light, doors, flagMesh, fx, fz, exitX, gz1, color, buildMs, stakes: stakes.length },
     update(time) {
       clock.value = time
@@ -895,7 +857,7 @@ function buildCamp(world, ctx, field, parts) {
       for (const g of owned.geometries) g.dispose()
       for (const m of owned.materials) m.dispose()
       for (const t of owned.textures) t.dispose()
-      // Lo compartido con cc0 no se libera con el mapa.
+      // Lo que queda guardado no se libera con el mapa.
       group.traverse((node) => {
         if (node.isMesh && !node.userData.shared) node.userData.shared = true
       })

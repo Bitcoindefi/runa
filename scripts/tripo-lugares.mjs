@@ -719,6 +719,7 @@ export function campData(field, names = {}) {
       tiles: campTiles(names),
       npcs: [],
       landmarks: [],
+      bare: true,
       start: [layout.spawn.x, layout.spawn.y],
       // Al entrar, la camara de tercera persona va al sur del heroe, del lado
       // del porton (lo ve por el hueco), y mira al norte, hacia el campamento.
