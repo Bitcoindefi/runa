@@ -276,9 +276,9 @@ const PORT = process.env.PORT ? Number(process.env.PORT) : 4173
 const PREFIX = '/assets/tripo/'
 // El nombre tambien protege las rutas: solo se sirve lo que cumple esto.
 const GLB = /^[\w-]+\.glb$/
-// Los NPC pintados de la vista 2.5D: un PNG por tipo, con el mismo cuidado.
+// Los vecinos dibujados, un WebP por persona, con el mismo cuidado.
 const NPC_PREFIX = '/assets/npcs/'
-const NPC_ART = /^[a-z]+\.webp$/
+const NPC_ART = /^[a-z-]+\.webp$/
 // El arte de la interfaz (el logo y el marco del menu, hechos con Higgsfield).
 const UI_PREFIX = '/assets/ui/'
 const UI_ART = /^[a-z0-9-]+\.(png|webp)$/

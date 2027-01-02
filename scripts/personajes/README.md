@@ -84,7 +84,28 @@ Después de hornear cualquier enemigo hay que rehacer los dobles livianos, todos
 `foes-ligeros.glb`. También usa Blender: el de `../tools/blender` o el de `RUNA_BLENDER`.
 
 ```sh
-node scripts/personajes/ligeros.mjs
+node scripts/personajes/ligeros.mjs foes-ligeros
+```
+
+## El público del Coliseo
+
+`pj-publico.glb` son ocho vecinos muy livianos, quietos, con una sola textura; cinco alientan
+con los brazos en alto. Salen de sus archivos ya horneados, con el mismo comando que los dobles
+de los enemigos. Sin nombre, hace los dos archivos.
+
+```sh
+node scripts/personajes/ligeros.mjs pj-publico
+```
+
+## Los dibujos de los vecinos
+
+`assets/npcs/<id>.webp` es cada vecino de cuerpo entero, sacado de su modelo ya horneado. Se ve
+mientras el modelo baja y en los equipos que no dan para los modelos. Estos sí van a git. Cuando
+cambia el cuerpo de alguien hay que rehacer el suyo; también usa Blender.
+
+```sh
+node scripts/personajes/dibujos.mjs            # todos
+node scripts/personajes/dibujos.mjs teo yara   # solo esos
 ```
 
 ## Los archivos
@@ -96,7 +117,9 @@ node scripts/personajes/ligeros.mjs
 | `enemigos.mjs` | Lo mismo para los enemigos del reino                                     |
 | `bichos.py`    | En Blender: hace y pinta el mosquito y el slime                          |
 | `bichos.mjs`   | Los movimientos de esos dos                                              |
-| `ligeros.mjs`  | Los dobles livianos de los enemigos (con `ligeros.py`, en Blender)       |
+| `ligeros.mjs`  | Los dobles de los enemigos y el público (con `ligeros.py`, en Blender)   |
+| `dibujos.mjs`  | El dibujo de cada vecino (con `dibujos.py`, en Blender)                  |
+| `quietos.mjs`  | Lo común a esos dos: dejar un cuerpo en una pose y llamar a Blender      |
 | `posar.mjs`    | Deja un cuerpo quieto en una pose, para dibujarlo en letras              |
 | `hornear.mjs`  | El comando: lee, arregla, pasa los clips y escribe                       |
 | `adelgazar.py` | En Blender: rehace liviano un personaje de OpenGame                      |

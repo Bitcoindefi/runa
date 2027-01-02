@@ -3851,9 +3851,9 @@ function amphitheater(shop, plan, style, colors, decor) {
   }
 }
 
-// El publico: una figura sentada en cada "o" de las gradas del dibujo,
-// mirando a la arena, con la ropa de muchos colores.
-function crowd(world, s, shop, plan) {
+// El publico: uno en cada "o" de las gradas del dibujo, mirando a la arena. Devuelve donde
+// va cada uno, hacia donde mira (x, z) y tres numeros de 0 a 1 que lo hacen distinto.
+function seatsOf(world, s, plan) {
   const { kinds, CX, CZ } = world
   const { W, H } = s
   const { X0, Z0, ax, az, qB, qC, boxes } = plan
@@ -3861,10 +3861,7 @@ function crowd(world, s, shop, plan) {
   const stepQ = (qC - qB) / tiers
   const Hp = 2.7
   const rise = (8.2 - Hp - 0.35) / tiers
-  const cloth = [
-    0xb8362a, 0x2f5f9e, 0x3f7a3a, 0xc9a245, 0xe8e0d0, 0x7a3fa0, 0xd87a2a, 0x2a8a8a
-  ].map((c) => new THREE.Color(c))
-  const skin = [0xe8b896, 0xc68a62, 0x8a5a3a].map((c) => new THREE.Color(c))
+  const seats = []
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       if (kinds[y * W + x] !== 'rock') continue
@@ -3879,27 +3876,106 @@ function crowd(world, s, shop, plan) {
       const qm = qB + stepQ * (t + 0.55)
       const px = X0 + qm * ax * Math.cos(angle)
       const pz = Z0 + qm * az * Math.sin(angle)
-      const h = Hp + rise * (t + 1) + (t >= tiers / 2 ? 0.35 : 0)
-      const fx = X0 - px
-      const fz = Z0 - pz
-      const fl = Math.hypot(fx, fz) || 1
-      const k = shop.at('paint', px, pz)
-      const tint = cloth[Math.floor(hash(x, y) * cloth.length)]
-      k.obox(px, pz, -fz / fl, fx / fl, 0.36, 0.26, h, h + 0.5, tint, { grime: false })
-      const hx = px + (fx / fl) * 0.03
-      const hz = pz + (fz / fl) * 0.03
-      k.obox(
-        hx,
-        hz,
-        -fz / fl,
-        fx / fl,
-        0.21,
-        0.21,
-        h + 0.5,
-        h + 0.72,
-        skin[Math.floor(hash(y, x) * skin.length)],
-        { grime: false }
+      const far = Math.hypot(X0 - px, Z0 - pz) || 1
+      seats.push({
+        x: px,
+        y: Hp + rise * (t + 1) + (t >= tiers / 2 ? 0.35 : 0),
+        z: pz,
+        fx: (X0 - px) / far,
+        fz: (Z0 - pz) / far,
+        dice: [hash(x, y), hash(y, x), hash(x + 31, y + 7)]
+      })
+    }
+  }
+  return seats
+}
+
+const CLOTH = [0xb8362a, 0x2f5f9e, 0x3f7a3a, 0xc9a245, 0xe8e0d0, 0x7a3fa0, 0xd87a2a, 0x2a8a8a]
+
+// El publico sin modelos: un cuerpo y una cabeza de color liso por lugar.
+function plainCrowd(shop, seats) {
+  const cloth = CLOTH.map((c) => new THREE.Color(c))
+  const skin = [0xe8b896, 0xc68a62, 0x8a5a3a].map((c) => new THREE.Color(c))
+  const pick = (list, k) => list[Math.floor(k * list.length)]
+  for (const { x, y, z, fx, fz, dice } of seats) {
+    const k = shop.at('paint', x, z)
+    const plain = { grime: false }
+    k.obox(x, z, -fz, fx, 0.36, 0.26, y, y + 0.5, pick(cloth, dice[0]), plain)
+    const [hx, hz] = [x + fx * 0.03, z + fz * 0.03]
+    k.obox(hx, hz, -fz, fx, 0.21, 0.21, y + 0.5, y + 0.72, pick(skin, dice[1]), plain)
+  }
+}
+
+// Las figuras pintadas del publico (personajes/ligeros.mjs), una malla por persona y quietas:
+// las que alientan, con los brazos en alto, saltan en su lugar.
+const CROWD_FILE = 'pj-publico.glb'
+const CHEER = new Set(['ines', 'bruno', 'sira', 'iris', 'brom'])
+function paintedCrowd(model, seats, clock) {
+  const root = new THREE.Group()
+  // Las mallas y la textura son las del archivo en cache: el mapa no las libera.
+  root.userData.shared = true
+  const materials = []
+  const people = []
+  model.updateMatrixWorld(true)
+  model.traverse((node) => node.isMesh && people.push(node))
+  const materialOf = (from, hop) => {
+    const material = from.clone()
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.crowdTime = clock
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float crowdTime;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          float beat = instanceMatrix[ 3 ].x * 2.3 + instanceMatrix[ 3 ].z * 1.7;
+          transformed.y += ${hop} * max( 0.0, sin( crowdTime * ( 6.0 + sin( beat ) ) + beat ) );`
+        )
+      // Las telas verdes, azules y violetas van del color de cada uno; la piel, el cuero, el
+      // pelo y las canas quedan como son.
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `vec3 worn = diffuseColor.rgb;
+        float shade = dot( worn, vec3( 0.3, 0.5, 0.2 ) );
+        float top = max( worn.r, max( worn.g, worn.b ) );
+        float dyed = smoothstep( 0.004, 0.03, max( worn.g, worn.b ) - worn.r ) *
+          smoothstep( 0.3, 0.55, 1.0 - min( worn.r, min( worn.g, worn.b ) ) / max( top, 0.001 ) );
+        diffuseColor.rgb = mix( worn, vColor.rgb * ( shade * 3.0 + 0.04 ), dyed );`
       )
+      seeThrough(shader)
+    }
+    material.customProgramCacheKey = () => 'publico' + hop
+    materials.push(material)
+    return material
+  }
+  const looks = new Map()
+  const [at, turn, size, up] = [
+    new THREE.Vector3(),
+    new THREE.Quaternion(),
+    new THREE.Vector3(),
+    new THREE.Vector3(0, 1, 0)
+  ]
+  const [place, tint] = [new THREE.Matrix4(), new THREE.Color()]
+  people.forEach((person, n) => {
+    const mine = seats.filter(({ dice }) => Math.floor(dice[0] * people.length) === n)
+    if (!mine.length) return
+    const hop = CHEER.has(person.name) ? '0.07' : '0.0'
+    if (!looks.has(hop)) looks.set(hop, materialOf(person.material, hop))
+    const mesh = new THREE.InstancedMesh(person.geometry, looks.get(hop), mine.length)
+    mine.forEach(({ x, y, z, fx, fz, dice }, i) => {
+      turn.setFromAxisAngle(up, Math.atan2(fx, fz) + (dice[1] - 0.5) * 0.7)
+      place.compose(at.set(x, y, z), turn, size.setScalar(1.55 + dice[2] * 0.25))
+      mesh.setMatrixAt(i, place.multiply(person.matrixWorld))
+      mesh.setColorAt(i, tint.setHex(CLOTH[Math.floor(dice[1] * CLOTH.length)]))
+    })
+    mesh.name = 'publico:' + person.name
+    mesh.receiveShadow = true
+    root.add(mesh)
+  })
+  return {
+    root,
+    dispose() {
+      for (const mesh of root.children) mesh.dispose()
+      for (const material of materials) material.dispose()
     }
   }
 }
@@ -4369,7 +4445,6 @@ export function buildRamparts(world) {
   }
   if (plan) {
     amphitheater(shop, plan, style, colors, decor)
-    crowd(world, s, shop, plan)
   }
   for (const b of [...decor.banners, ...flags]) banner(shop, b, colors)
 
@@ -4382,13 +4457,36 @@ export function buildRamparts(world) {
   const root = new THREE.Group()
   root.userData.shared = true
   const shadows = new Set(['stone', 'roof', 'wood'])
-  for (const { material, kit: k } of shop.bins.values()) {
-    if (!k.count()) continue
-    const mesh = new THREE.Mesh(k.build(), materials[material])
-    mesh.name = 'murallas:' + material
-    mesh.castShadow = shadows.has(material)
-    mesh.receiveShadow = material !== 'glow'
-    root.add(mesh)
+  const raise = ({ bins }) => {
+    for (const { material, kit: k } of bins.values()) {
+      if (!k.count()) continue
+      const mesh = new THREE.Mesh(k.build(), materials[material])
+      mesh.name = 'murallas:' + material
+      mesh.castShadow = shadows.has(material)
+      mesh.receiveShadow = material !== 'glow'
+      root.add(mesh)
+    }
+  }
+  raise(shop)
+  // El publico llega despues: el pintado si el sitio lo trae y, si no, el de color liso.
+  let crowd = null
+  let gone = false
+  if (plan) {
+    const seats = seatsOf(world, s, plan)
+    const asked = world.glb ? world.glb(CROWD_FILE) : Promise.resolve(null)
+    asked
+      .catch(() => null)
+      .then((model) => {
+        if (gone) return
+        if (model) {
+          crowd = paintedCrowd(model, seats, clock)
+          group.add(crowd.root)
+          return
+        }
+        const plain = workshop(data.width * world.CX, data.height * world.CZ)
+        plainCrowd(plain, seats)
+        raise(plain)
+      })
   }
   const flames = flameMesh(decor.flames, style, clock)
   if (flames) root.add(flames)
@@ -4434,6 +4532,8 @@ export function buildRamparts(world) {
       clock.value = time
     },
     dispose() {
+      gone = true
+      if (crowd) crowd.dispose()
       root.traverse((node) => {
         if (node.geometry) node.geometry.dispose()
       })

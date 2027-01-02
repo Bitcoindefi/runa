@@ -1,140 +1,86 @@
 #!/usr/bin/env node
-// Los dobles de los enemigos: una figura quieta y liviana de cada uno, todas en un archivo
-// y con una sola textura, assets/tripo/foes-ligeros.glb. La pradera las muestra (una malla
-// por tipo) cuando ya hay muchas figuras con esqueleto, sobre todo en los telefonos.
+// Figuras quietas y livianas, para cuando son muchas: cada juego en un archivo y con una sola
+// textura, asi cada figura cuesta una llamada de dibujo por mas que se repita.
 //
-//   node scripts/personajes/ligeros.mjs      despues de hornear los foe-*.glb
-import { spawnSync } from 'node:child_process'
+//   node scripts/personajes/ligeros.mjs                 despues de hornear
+//   node scripts/personajes/ligeros.mjs foes-ligeros    solo ese juego
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import * as THREE from '../../vendor/three/three.core.js'
 import { BICHOS } from './bichos.mjs'
 import { ENEMIGOS } from './enemigos.mjs'
-import { abrirGltf, RAIZ } from './glb.mjs'
+import { enBlender, juntar, TRIPO } from './quietos.mjs'
 
-const CARPETA = path.join(RAIZ, 'assets', 'tripo')
-const SALIDA = path.join(CARPETA, 'foes-ligeros.glb')
-const BLENDER = process.env.RUNA_BLENDER || path.join(RAIZ, '..', 'tools', 'blender', 'blender.exe')
-const TRIANGULOS = 1400
-// El lado de la celda de cada uno en la textura.
-const CELDA = 256
-// El cuadro del clip en que queda parado.
-const POSE = { clip: 'Guard', at: 0.2 }
+// Gira un hueso para que apunte hacia `hacia`, en el espacio de la escena.
+function apuntar(nodos, hueso, punta, hacia) {
+  const node = nodos.get(hueso)
+  const at = (one) => new THREE.Vector3().setFromMatrixPosition(mundo(one))
+  const mundo = (one) => new THREE.Matrix4().fromArray(one.getWorldMatrix())
+  const padre = new THREE.Quaternion()
+  mundo(node.getParentNode()).decompose(new THREE.Vector3(), padre, new THREE.Vector3())
+  const va = at(nodos.get(punta)).sub(at(node)).normalize()
+  const giro = new THREE.Quaternion().setFromUnitVectors(
+    va,
+    new THREE.Vector3(...hacia).normalize()
+  )
+  const local = padre.clone().invert().multiply(giro).multiply(padre)
+  node.setRotation(local.multiply(new THREE.Quaternion(...node.getRotation())).toArray())
+}
 
-// Deja los nodos como estan en ese momento del clip.
-function posar(doc) {
-  const clip = doc
-    .getRoot()
-    .listAnimations()
-    .find((one) => one.getName() === POSE.clip)
-  for (const channel of clip.listChannels()) {
-    const times = channel.getSampler().getInput().getArray()
-    const values = channel.getSampler().getOutput()
-    const t = times[times.length - 1] * POSE.at
-    const next = Math.max(
-      1,
-      times.findIndex((at) => at >= t)
+// El que alienta: un brazo o los dos en alto. La izquierda del cuerpo es +x.
+const alienta =
+  (...lados) =>
+  (nodos) => {
+    for (const [lado, x, y = 1, z = 0.1] of lados) {
+      apuntar(nodos, lado + 'Arm', lado + 'ForeArm', [x, y, z])
+      apuntar(nodos, lado + 'ForeArm', lado + 'Hand', [x * 0.35, 1, z * 2])
+    }
+  }
+
+const JUEGOS = {
+  // Los dobles de los enemigos, que la pradera muestra cuando ya hay muchas figuras con
+  // esqueleto, sobre todo en los telefonos.
+  'foes-ligeros': {
+    triangulos: 1400,
+    celda: 256,
+    figuras: Object.fromEntries(
+      [...Object.keys(ENEMIGOS), ...Object.keys(BICHOS)].map((kind) => [
+        kind,
+        { archivo: `foe-${kind}.glb`, clip: 'Guard', at: 0.2 }
+      ])
     )
-    const k = (t - times[next - 1]) / (times[next] - times[next - 1])
-    const [a, b] = [next - 1, next].map((i) => values.getElement(i, []))
-    const node = channel.getTargetNode()
-    if (channel.getTargetPath() === 'rotation') {
-      const turn = new THREE.Quaternion(...a).slerp(new THREE.Quaternion(...b), k)
-      node.setRotation(turn.normalize().toArray())
-    } else {
-      const at = a.map((v, i) => v + (b[i] - v) * k)
-      if (channel.getTargetPath() === 'scale') node.setScale(at)
-      else node.setTranslation(at)
-    }
+  },
+  // El publico del Coliseo, que se ve de lejos.
+  'pj-publico': {
+    triangulos: 460,
+    celda: 128,
+    figuras: Object.fromEntries(
+      [
+        ['lina', null],
+        ['tadeo', null],
+        ['ines', alienta(['Left', 0.5], ['Right', -0.5])],
+        ['bruno', alienta(['Left', 0.7, 1], ['Right', -0.7, 1])],
+        ['sira', alienta(['Left', 0.3], ['Right', -0.6])],
+        ['iris', alienta(['Left', 0.4])],
+        ['olmo', null],
+        ['brom', alienta(['Left', 0.55], ['Right', -0.4])]
+      ].map(([quien, acomodar]) => [
+        quien,
+        { archivo: `pj-${quien}.glb`, clip: 'Idle', at: 0.3, acomodar }
+      ])
+    )
   }
 }
 
-// Las mallas de la figura en esa pose, juntas: lugares, normales y textura. Lo translucido
-// (la tela de las alas) no va: queda el dibujo de sus nervios.
-function aplanar(doc) {
-  const out = { p: [], n: [], uv: [], tri: [] }
-  const [v, w, m] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Matrix4()]
-  const world = (node) => new THREE.Matrix4().fromArray(node.getWorldMatrix())
-  for (const node of doc.getRoot().listNodes()) {
-    for (const part of node.getMesh() ? node.getMesh().listPrimitives() : []) {
-      if (part.getMaterial().getAlphaMode() === 'BLEND') continue
-      const get = (name) => part.getAttribute(name)
-      const skin = node.getSkin()
-      const binds = skin && skin.getInverseBindMatrices()
-      const bones =
-        skin &&
-        skin
-          .listJoints()
-          .map((joint, i) =>
-            world(joint).multiply(new THREE.Matrix4().fromArray(binds.getElement(i, [])))
-          )
-      const first = out.p.length / 3
-      for (let i = 0; i < get('POSITION').getCount(); i++) {
-        m.copy(world(node))
-        if (skin) {
-          m.elements.fill(0)
-          const [joints, weights] = ['JOINTS_0', 'WEIGHTS_0'].map((name) =>
-            get(name).getElement(i, [])
-          )
-          joints.forEach((joint, k) => {
-            for (let e = 0; e < 16; e++) m.elements[e] += bones[joint].elements[e] * weights[k]
-          })
-        }
-        out.p.push(...v.fromArray(get('POSITION').getElement(i, [])).applyMatrix4(m))
-        out.n.push(...w.fromArray(get('NORMAL').getElement(i, [])).transformDirection(m))
-        out.uv.push(...get('TEXCOORD_0').getElement(i, []))
-      }
-      out.tri.push(...Array.from(part.getIndices().getArray(), (i) => i + first))
-    }
-  }
-  return out
+const pedidos = process.argv.slice(2)
+for (const nombre of pedidos.length ? pedidos : Object.keys(JUEGOS)) {
+  const { figuras, triangulos, celda } = JUEGOS[nombre]
+  const salida = path.join(TRIPO, nombre + '.glb')
+  const lines = await enBlender('./ligeros.py', await juntar(figuras), () => [
+    salida,
+    triangulos,
+    celda
+  ])
+  console.log(lines.filter((line) => /: \d+ triangulos/.test(line)).join('\n'))
+  console.log(`${salida}: ${Math.round(fs.statSync(salida).size / 1024)} KB`)
 }
-
-const { io, Document, sharp } = abrirGltf()
-const doc = new Document()
-const buffer = doc.createBuffer()
-const scene = doc.createScene('enteros')
-const accessor = (type, array) =>
-  doc.createAccessor().setType(type).setArray(array).setBuffer(buffer)
-for (const kind of [...Object.keys(ENEMIGOS), ...Object.keys(BICHOS)]) {
-  const from = await io.read(path.join(CARPETA, `foe-${kind}.glb`))
-  posar(from)
-  const { p, n, uv, tri } = aplanar(from)
-  const material = from
-    .getRoot()
-    .listMaterials()
-    .find((one) => one.getBaseColorTexture())
-  // El color con lo que da luz ya sumado: el doble no brilla.
-  const side = 1024
-  const small = (texture) => sharp(texture.getImage()).removeAlpha().resize(side, side).toBuffer()
-  let image = sharp(await small(material.getBaseColorTexture()))
-  const luces = material.getEmissiveTexture()
-  if (luces) image = image.composite([{ input: await small(luces), blend: 'add' }])
-  const texture = doc.createTexture(kind).setMimeType('image/png')
-  texture.setImage(await image.png().toBuffer())
-  const part = doc
-    .createPrimitive()
-    .setMaterial(doc.createMaterial(kind).setBaseColorTexture(texture))
-    .setIndices(accessor('SCALAR', Uint32Array.from(tri)))
-    .setAttribute('POSITION', accessor('VEC3', Float32Array.from(p)))
-    .setAttribute('NORMAL', accessor('VEC3', Float32Array.from(n)))
-    .setAttribute('TEXCOORD_0', accessor('VEC2', Float32Array.from(uv)))
-  scene.addChild(doc.createNode(kind).setMesh(doc.createMesh(kind).addPrimitive(part)))
-}
-const temp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'runa-ligeros-')), 'enteros.glb')
-fs.writeFileSync(temp, await io.writeBinary(doc))
-const script = fileURLToPath(new URL('./ligeros.py', import.meta.url))
-const { status, stdout, stderr } = spawnSync(
-  BLENDER,
-  ['-b', '--factory-startup', '-P', script, '--', temp, SALIDA, TRIANGULOS, CELDA].map(String),
-  { encoding: 'utf8', maxBuffer: 1 << 26 }
-)
-fs.rmSync(path.dirname(temp), { recursive: true })
-const lines = (stdout || '').split(/\r?\n/)
-console.log(lines.filter((line) => /: \d+ triangulos/.test(line)).join('\n'))
-if (status !== 0 || /Traceback/.test(stdout + stderr)) {
-  console.error((stderr || stdout || 'no se pudo abrir ' + BLENDER).slice(-2000))
-  process.exitCode = 1
-} else console.log(`${SALIDA}: ${Math.round(fs.statSync(SALIDA).size / 1024)} KB`)

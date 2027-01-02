@@ -117,9 +117,9 @@ async function main() {
       lightBytes += bytes.length
     }
   }
-  // Los NPC pintados de la vista 2.5D, un WebP por tipo.
+  // Los vecinos dibujados, un WebP por persona.
   const npcArt = path.join(__dirname, '..', 'assets', 'npcs')
-  for (const name of fs.readdirSync(npcArt).filter((file) => /^[a-z]+\.webp$/.test(file))) {
+  for (const name of fs.readdirSync(npcArt).filter((file) => /^[a-z-]+\.webp$/.test(file))) {
     write(`assets/npcs/${name}`, fs.readFileSync(path.join(npcArt, name)))
   }
   // El arte de la interfaz: el logo y el marco del menu, hechos con Higgsfield, y
@@ -254,6 +254,11 @@ async function main() {
   if (plain.length) {
     console.warn(
       `AVISO: faltan ${plain.join(', ')} en assets/tripo. El sitio sale igual, con esos enemigos de formas simples.`
+    )
+  }
+  if (!models.some((model) => model.name === 'pj-publico.glb')) {
+    console.warn(
+      'AVISO: falta pj-publico.glb en assets/tripo. El sitio sale igual, con el publico del Coliseo de formas simples.'
     )
   }
   // Sin Jekyll, GitHub Pages sirve cada archivo tal cual.

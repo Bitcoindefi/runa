@@ -99,8 +99,8 @@ calle, atendiendo su tienda y de compañeros.
 - **Si el archivo falta o no carga**, esa persona va con el cuerpo del héroe y la consola
   lo avisa. `assets/tripo/` no está en git, así que en otra copia del repo es lo normal;
   `scripts/build-web.js` dice cuáles faltan al armar el sitio.
-- **Se bajan de a tres**, el más cercano al héroe primero. Mientras tanto queda el dibujo
-  o la figura simple. El compañero no tiene dibujo: si su modelo tarda, va la figura.
+- **Se bajan de a tres**, el más cercano al héroe primero. Mientras tanto queda su dibujo
+  (`assets/npcs/<id>.webp`, sacado del mismo cuerpo) o la figura simple. El compañero no tiene dibujo: si su modelo tarda, va la figura.
 - `runaNpcs()`, en la consola, dice `own` del que va con su modelo y `3d` del que va con el
   cuerpo del héroe.
 

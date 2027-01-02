@@ -271,8 +271,9 @@ pisos de babel, de la partida abierta (`tripo-pradera.js`, `tripo-lugares.mjs` y
   market" en el mismo lugar.
 - El suelo lleva el color y la textura de su caracter: calle, pasto, adoquines,
   grava. Hay arboles, matas, piedras, flores, agua y, en la arena, rios de lava.
-- Cada puerta tiene una columna de luz y su nombre. Los NPC son dibujos de su
-  tipo hechos con Higgsfield (`assets/npcs/`), con su nombre.
+- Cada puerta tiene una columna de luz y su nombre. Los vecinos van con
+  su nombre y su modelo; mientras el modelo baja, y en los equipos que no dan para
+  mas, va su dibujo (`assets/npcs/<id>.webp`), sacado de ese mismo modelo.
 - El monumento de los heroes, donde se consulta el ranking, ya no es un edificio:
   el viajero, gigante y con la espada en alto (`estatua` en `tripo-heroes.js`; sin su
   archivo, `heroe.glb`), mira a la plaza desde tres gradas de piedra con una banda de runas doradas y la placa "runa heroes". Las gradas

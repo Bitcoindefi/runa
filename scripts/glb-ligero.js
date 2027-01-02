@@ -50,8 +50,8 @@ const GLB = /^[\w-]+\.glb$/
 // El lado mas largo de las texturas en cada juego.
 const SETS = [1024, 512]
 // Estos no se achican mas que en el primer juego: en su textura entran muchas figuras (los
-// dobles de los enemigos, personajes/ligeros.mjs).
-const SHARED = /^foes-ligeros\.glb$/
+// dobles de los enemigos y el publico del Coliseo, personajes/ligeros.mjs).
+const SHARED = /^(foes-ligeros|pj-publico)\.glb$/
 // WebP con perdida guarda el color a media resolucion (4:2:0), y en un mapa de
 // normales eso tuerce la luz. Medido en la daga y el Coloso contra la textura
 // achicada sin comprimir: WebP calidad 90 deja el 1% peor de los texeles a mas

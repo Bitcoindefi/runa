@@ -397,6 +397,20 @@ test('vecinos: who has a model of their own, and who does not', (t) => {
   t.absent(vecinos.PERSON.test('npc-ilse.glb') || vecinos.PERSON.test('heroe-anim.glb'))
 })
 
+test('vecinos: whoever has a body has its own drawing, and nobody is left from before', (t) => {
+  const dir = path.join(__dirname, '..', 'assets', 'npcs')
+  const drawn = fs.readdirSync(dir).sort()
+  t.alike(
+    drawn,
+    Object.keys(vecinos.MODELS)
+      .map((id) => id + '.webp')
+      .sort()
+  )
+  // El visor y el armado del sitio dejan pasar estos nombres: minusculas y guiones.
+  t.ok(drawn.every((file) => /^[a-z-]+\.webp$/.test(file)))
+  t.ok(drawn.every((file) => fs.statSync(path.join(dir, file)).size < 40000))
+})
+
 test('vecinos: a model of their own walks at the pace its file says', (t) => {
   const near = (a, b) => Math.abs(a - b) < 1e-9
   const mine = vecinos.paceOf({ version: 1, paso: 0.5, carrera: 1.4, arma: 'right' })
