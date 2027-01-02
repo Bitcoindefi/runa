@@ -8,7 +8,7 @@ import sys
 import bpy
 
 ENTRADA, SALIDA, TRIANGULOS, LADO = sys.argv[sys.argv.index('--') + 1 :]
-COLUMNAS, FILAS = 4, 3
+COLUMNAS = 4
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=ENTRADA)
@@ -22,6 +22,7 @@ bake.max_ray_distance = 0.09
 bake.margin = 3
 
 lado = int(LADO)
+FILAS = math.ceil(sum(o.type == 'MESH' for o in bpy.data.objects) / COLUMNAS)
 atlas = bpy.data.images.new('ligeros', lado * COLUMNAS, lado * FILAS)
 final = bpy.data.materials.new('ligeros')
 final.use_nodes = True

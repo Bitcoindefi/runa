@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { buildRamparts, seeThrough } from './murallas.js'
 import { buildTerrain } from './terreno.js'
 import { townsfolk } from './gente.js'
+import { lookOf, modelOf, PICTURE_PX } from './vecinos.js'
 import { beyondEdge, crowded } from './lugares.js'
 
 // La pagina mueve la altura del calado (ver seeThrough en murallas.js).
@@ -3052,31 +3053,18 @@ function nameOf(rows, box) {
   return best.length >= 3 ? best : ''
 }
 
-// NPC pintados: un WebP por tipo en assets/npcs, recortado de una hoja hecha con
-// Higgsfield en el estilo del heroe de Tripo. Los tipos salen de NPC_SPRITES
-// (lib/map.js); uno sin dibujo usa la figura de la pagina.
-const NPC_ART = new Set([
-  'priest',
-  'resident',
-  'tavern',
-  'alchemist',
-  'smith',
-  'armorer',
-  'guard',
-  'king',
-  'villager'
-])
-// La figura mediana mide 256 px y 1,8 en el mundo. El cartel no se achica al
-// mirar desde arriba: asi se ve de la altura del heroe con la camara 2.5D.
-const NPC_PX = 1.8 / 256
+// Los vecinos dibujados: assets/npcs/<id>.webp, el cuerpo entero de cada uno sacado de su
+// modelo (personajes/dibujos.mjs). Se ven mientras el modelo carga y en los equipos que no
+// dan para los modelos; el que no tiene cuerpo propio usa la figura de la pagina. El cartel
+// no se achica al mirar desde arriba: asi se ve de la altura del heroe con la camara 2.5D.
 
-// Una textura y un material por tipo, compartidos por todos los mapas. Si el dibujo
+// Una textura y un material por vecino, compartidos por todos los mapas. Si el dibujo
 // no llega, se olvida para volver a pedirlo en el proximo mapa.
 const npcLooks = new Map()
-function npcLook(kind) {
-  if (!npcLooks.has(kind)) {
+function npcLook(id) {
+  if (!npcLooks.has(id)) {
     const look = new THREE.TextureLoader()
-      .loadAsync('assets/npcs/' + kind + '.webp')
+      .loadAsync('assets/npcs/' + id + '.webp')
       .then((texture) => {
         texture.colorSpace = THREE.SRGBColorSpace
         const material = new THREE.SpriteMaterial({ map: texture, alphaTest: 0.05 })
@@ -3084,12 +3072,12 @@ function npcLook(kind) {
         return material
       })
       .catch(() => {
-        npcLooks.delete(kind)
+        npcLooks.delete(id)
         return null
       })
-    npcLooks.set(kind, look)
+    npcLooks.set(id, look)
   }
-  return npcLooks.get(kind)
+  return npcLooks.get(id)
 }
 
 // Un cartel que mira a la camara queda entero a la profundidad de sus pies: desde
@@ -3385,7 +3373,8 @@ export function buildWorld(data, extras = {}) {
     letters,
     group,
     text,
-    label
+    label,
+    glb: extras.glb
   })
   const skip = (ramparts && ramparts.skip) || new Set()
   const taken = (ramparts && ramparts.cells) || new Uint8Array(width * height)
@@ -3522,7 +3511,8 @@ export function buildWorld(data, extras = {}) {
     const p = toWorld(npc.x, npc.y)
     // Un aventurero lleva el nombre en verde, para distinguirlo de un vecino.
     const tag = label(text(npc.name), npc.kind === 'adventurer' ? '#a9e8a0' : '#d8d8d0')
-    tag.position.set(p.x, over(NPC_PX * 256), p.z)
+    const tall = (modelOf(npc) || {}).height || lookOf(data.id, npc).height
+    tag.position.set(p.x, over(tall), p.z)
     group.add(tag)
     const entry = { npc, home: p, tag, sprite: null, body: null, rig: null, talk: 0 }
     folks.push(entry)
@@ -3537,21 +3527,20 @@ export function buildWorld(data, extras = {}) {
       group.add(body)
       entry.body = body
     }
-    if (!NPC_ART.has(npc.kind)) {
+    if (!modelOf(npc)) {
       figure()
       continue
     }
-    npcLook(npc.kind).then((material) => {
+    npcLook(npc.id).then((material) => {
       // El modelo 3D pudo llegar antes que el dibujo.
       if (entry.rig) return
       if (!material) return figure()
-      // Dos NPC del mismo tipo no miden exactamente lo mismo.
-      const size = NPC_PX * (0.96 + hash(npc.y, npc.x) * 0.08)
+      const size = tall / PICTURE_PX
       const sprite = new THREE.Sprite(material)
       sprite.center.set(0.5, 0)
       sprite.position.set(tag.position.x, p.y, tag.position.z)
       sprite.scale.set(material.map.image.width * size, material.map.image.height * size, 1)
-      // Comparte textura y material con los demas NPC de su tipo.
+      // La textura y el material quedan para el proximo mapa.
       sprite.userData.shared = true
       group.add(sprite)
       entry.sprite = sprite

@@ -905,6 +905,11 @@ export const MODELS = {
   // Un enano: mas bajo que lo que dice lookOf.
   odo: { file: 'pj-odo.glb', height: 1.62 }
 }
+/**
+ * Cuantos px mide el cuerpo en su dibujo (assets/npcs/<id>.webp, que hace
+ * personajes/dibujos.mjs): todos igual, y la pagina le da a cada uno su altura.
+ */
+export const PICTURE_PX = 256
 // Como se llaman esos GLB: la vitrina no los pone en un pedestal.
 export const PERSON = /^pj-[\w-]+\.glb$/
 
