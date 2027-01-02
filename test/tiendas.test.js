@@ -1,4 +1,6 @@
 const { test } = require('brittle')
+const fs = require('bare-fs')
+const path = require('bare-path')
 const { Runa } = require('../lib/game.js')
 const { MAPS } = require('../lib/map.js')
 const { Player, shops, browse, ECONOMY } = require('../lib/shop.js')
@@ -307,6 +309,18 @@ test('tiendas datos: who keeps each shop in RUNA and NOX', (t) => {
   t.is(datos.KEEPER_KIND.weapons, 'smith')
   t.is(datos.themeOf('weapons', 'nox').glow !== datos.themeOf('weapons', 'city').glow, true)
   t.ok(datos.themeOf('potions', 'city').props.length > 0)
+  const objects = fs.readFileSync(path.join(__dirname, '..', 'assets/naturaleza/objetos.glb'))
+  const shapes = JSON.parse(objects.subarray(20, 20 + objects.readUInt32LE(12)).toString()).nodes
+  for (const id of ['weapons', 'armor', 'potions']) {
+    for (const { name } of datos.themeOf(id, 'city').props) {
+      t.ok(
+        shapes.some((shape) => shape.name === name),
+        `${id}: ${name} is one of our painted objects`
+      )
+    }
+  }
+  const crowned = (map) => datos.themeOf('armor', map).props.some((p) => p.name === 'estandarte')
+  t.ok(crowned('city') && !crowned('nox'), 'the crown of RUNA does not hang in NOX')
   t.ok(datos.themeOf('nope', 'city').props.length > 0, 'an unknown shop still gets a room')
 })
 

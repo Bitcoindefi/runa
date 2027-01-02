@@ -29,7 +29,8 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { townsfolk } from './gente.js'
 import { newLine } from './grupo-datos.js'
-import { cc0Library } from './pradera.js'
+import { placeObjects } from './objetos.js'
+import { conPintura, MATERIAL, pintar, trazos } from './pintura.js'
 import {
   KEEPER_KIND,
   RANK,
@@ -334,12 +335,20 @@ function shade(hex, k) {
   return '#' + c.getHexString()
 }
 
-function painted(w, h, draw, repeat = [1, 1]) {
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  draw(canvas.getContext('2d'), w, h)
-  const texture = new THREE.CanvasTexture(canvas)
+// Una textura de la sala: lienzos de 512 ya pintados, uno encima del otro.
+const LADO = 512
+// Cada pared y cada piso se dibuja una vez y queda: entrar de nuevo a la tienda no espera.
+const DRAWN = new Map()
+function once(draw, ...colors) {
+  const key = [draw.name, ...colors].join()
+  if (!DRAWN.has(key)) DRAWN.set(key, draw(...colors))
+  return DRAWN.get(key)
+}
+
+function tiled(layers, repeat) {
+  const [base, ...rest] = layers
+  for (const layer of rest) base.getContext('2d').drawImage(layer, 0, 0)
+  const texture = new THREE.CanvasTexture(base)
   texture.colorSpace = THREE.SRGBColorSpace
   texture.wrapS = THREE.RepeatWrapping
   texture.wrapT = THREE.RepeatWrapping
@@ -348,94 +357,155 @@ function painted(w, h, draw, repeat = [1, 1]) {
   return texture
 }
 
+// Dibuja un lienzo y le pasa las pinceladas de pintura.js: lo oscuro frio y lo claro calido,
+// como la ropa del heroe. Con `across` la veta corre a lo ancho.
+const COOL = [0.69, 0.68, 0.74]
+const WARM = [1.27, 1.23, 1.15]
+function brushed(kind, draw, across = false) {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = LADO
+  const g = canvas.getContext('2d')
+  draw(g)
+  const image = g.getImageData(0, 0, LADO, LADO)
+  const { data } = image
+  const strokes = trazos(kind)
+  for (let y = 0; y < LADO; y++) {
+    for (let x = 0; x < LADO; x++) {
+      const i = y * LADO + x
+      const k = strokes[across ? x * LADO + y : i]
+      for (let c = 0; c < 3; c++) data[i * 4 + c] *= COOL[c] + (WARM[c] - COOL[c]) * k
+    }
+  }
+  g.putImageData(image, 0, 0)
+  return canvas
+}
+
+// El canto claro de arriba y la sombra de abajo de una tabla o una piedra.
+function bevel(g, x, y, w, h, size = 5) {
+  g.fillStyle = 'rgba(255,236,200,0.2)'
+  g.fillRect(x, y, w, size)
+  g.fillStyle = 'rgba(8,4,16,0.28)'
+  g.fillRect(x, y + h - size, w, size)
+}
+
 function planks(color) {
-  return painted(
-    512,
-    512,
-    (g, w, h) => {
+  const floor = brushed(
+    'madera',
+    (g) => {
       const rand = seeded(7)
-      const rows = 8
-      for (let r = 0; r < rows; r++) {
-        const y = (r * h) / rows
+      const high = LADO / 8
+      for (let y = 0; y < LADO; y += high) {
         let x = -rand() * 200
-        while (x < w) {
+        while (x < LADO) {
           const len = 160 + rand() * 220
-          g.fillStyle = shade(color, 0.75 + rand() * 0.5)
-          g.fillRect(x, y, len, h / rows)
-          // Las vetas.
-          g.strokeStyle = 'rgba(0,0,0,0.18)'
-          g.lineWidth = 1
-          for (let k = 0; k < 3; k++) {
-            const gy = y + 6 + rand() * (h / rows - 12)
-            g.beginPath()
-            g.moveTo(x, gy)
-            g.bezierCurveTo(x + len * 0.3, gy + 3, x + len * 0.6, gy - 3, x + len, gy)
-            g.stroke()
+          g.fillStyle = shade(color, 0.85 + rand() * 0.5)
+          g.fillRect(x, y, len, high)
+          bevel(g, x, y + 3, len, high - 3, 3)
+          g.fillStyle = 'rgba(0,0,0,0.6)'
+          g.fillRect(x, y, 3, high)
+          // Los clavos de cada punta.
+          for (const nail of [x + 12, x + len - 10]) {
+            for (const dy of [16, high - 14]) g.fillRect(nail, y + dy, 4, 4)
           }
-          g.fillStyle = 'rgba(0,0,0,0.55)'
-          g.fillRect(x, y, 3, h / rows)
           x += len
         }
-        g.fillStyle = 'rgba(0,0,0,0.6)'
-        g.fillRect(0, y, w, 3)
+        g.fillStyle = 'rgba(0,0,0,0.65)'
+        g.fillRect(0, y, LADO, 3)
       }
     },
-    [3, 3]
+    true
   )
+  return tiled([floor], [3, 3])
 }
 
 function stones(color) {
-  return painted(
-    512,
-    512,
-    (g, w, h) => {
-      const rand = seeded(11)
-      g.fillStyle = shade(color, 0.45)
-      g.fillRect(0, 0, w, h)
-      const rows = 7
-      for (let r = 0; r < rows; r++) {
-        const y = (r * h) / rows
-        let x = r % 2 ? -60 : 0
-        while (x < w) {
-          const len = 90 + rand() * 70
-          g.fillStyle = shade(color, 0.7 + rand() * 0.55)
-          g.beginPath()
-          g.roundRect(x + 3, y + 3, len - 6, h / rows - 6, 8)
-          g.fill()
-          g.fillStyle = 'rgba(255,255,255,0.05)'
-          g.fillRect(x + 6, y + 5, len - 14, 4)
-          x += len
-        }
+  const wall = brushed('piedra', (g) => {
+    const rand = seeded(11)
+    g.fillStyle = shade(color, 0.35)
+    g.fillRect(0, 0, LADO, LADO)
+    const high = LADO / 7
+    for (let r = 0; r < 7; r++) {
+      let x = r % 2 ? -60 : 0
+      while (x < LADO) {
+        const len = 90 + rand() * 70
+        g.save()
+        g.beginPath()
+        g.roundRect(x + 3, r * high + 3, len - 6, high - 6, 12)
+        g.clip()
+        g.fillStyle = shade(color, 0.85 + rand() * 0.5)
+        g.fillRect(x, r * high, len, high)
+        bevel(g, x, r * high + 3, len, high - 6, 7)
+        g.restore()
+        x += len
       }
-    },
-    [3, 1.2]
-  )
+    }
+  })
+  return tiled([wall], [3, 1.2])
 }
 
 function plaster(color, trim) {
-  return painted(
-    512,
-    512,
-    (g, w, h) => {
-      const rand = seeded(5)
-      g.fillStyle = shade(color, 1.1)
-      g.fillRect(0, 0, w, h)
-      for (let i = 0; i < 900; i++) {
-        g.fillStyle = `rgba(0,0,0,${(rand() * 0.06).toFixed(3)})`
-        g.fillRect(rand() * w, rand() * h, 2 + rand() * 10, 2 + rand() * 10)
+  const wall = brushed('revoque', (g) => {
+    g.fillStyle = shade(color, 1.15)
+    g.fillRect(0, 0, LADO, LADO)
+  })
+  // Entramado de vigas, con su sombra sobre el revoque.
+  const wood = (g, across) => {
+    const beam = (x, y, w, h) => {
+      g.fillStyle = shade(trim, 1.25)
+      g.fillRect(x, y, w, h)
+      if (across) bevel(g, x, y, w, h, 4)
+      else {
+        g.fillStyle = 'rgba(255,236,200,0.16)'
+        g.fillRect(x, y, 3, h)
       }
-      // Entramado de vigas.
-      g.fillStyle = shade(trim, 1)
-      g.fillRect(0, h * 0.62, w, 22)
-      for (const x of [0, w / 2]) g.fillRect(x, 0, 22, h)
-      g.save()
-      g.translate(w / 4, h * 0.62)
-      g.rotate(-0.6)
-      g.fillRect(-4, -h * 0.4, 16, h * 0.75)
-      g.restore()
-    },
+    }
+    g.shadowColor = 'rgba(0,0,0,0.5)'
+    g.shadowBlur = 8
+    g.shadowOffsetY = 3
+    if (across) return beam(0, LADO * 0.62, LADO, 24)
+    g.save()
+    g.translate(LADO / 4, LADO * 0.62)
+    g.rotate(-0.6)
+    beam(-4, -LADO * 0.4, 18, LADO * 0.75)
+    g.restore()
+    for (const x of [0, LADO / 2]) beam(x, 0, 24, LADO)
+  }
+  return tiled(
+    [wall, brushed('madera', (g) => wood(g, false)), brushed('madera', (g) => wood(g, true), true)],
     [3, 1]
   )
+}
+
+// La malla de una cota: aros en hileras. Es de todas las salas: no se suelta.
+let rings = null
+function chainMap() {
+  if (rings) return rings
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 64
+  const g = canvas.getContext('2d')
+  g.fillStyle = '#4a4a54'
+  g.fillRect(0, 0, 64, 64)
+  for (let row = -1; row < 5; row++) {
+    for (let i = -1; i < 5; i++) {
+      const x = i * 16 + (row % 2 ? 8 : 0)
+      for (const [dy, color] of [
+        [1.5, '#26242e'],
+        [0, '#d8d4c8']
+      ]) {
+        g.strokeStyle = color
+        g.lineWidth = 3
+        g.beginPath()
+        g.arc(x, row * 16 + dy, 8, 0, Math.PI * 2)
+        g.stroke()
+      }
+    }
+  }
+  rings = new THREE.CanvasTexture(canvas)
+  rings.colorSpace = THREE.SRGBColorSpace
+  rings.wrapS = rings.wrapT = THREE.RepeatWrapping
+  rings.repeat.set(14, 7)
+  rings.anisotropy = 4
+  return rings
 }
 
 // La etiqueta de precio de cada exhibicion.
@@ -469,8 +539,30 @@ function drawTag(tag, text, tone, on) {
 
 // --- Piezas hechas a mano ------------------------------------------------------
 
+/** Un material con las pinceladas de pintura.js; `kind` es uno de sus MATERIAL. */
+function paintedMaterial(kind, options) {
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.85, ...options })
+  material.userData.paint = MATERIAL[kind]
+  material.onBeforeCompile = (shader) => conPintura(shader, { piso: false })
+  return material
+}
+
+const ROUND = ['CylinderGeometry', 'ConeGeometry', 'LatheGeometry', 'SphereGeometry']
+// Por donde va la pintura en una forma, una vez por material.
+function paintedShape(geometry, kind) {
+  const made = geometry.userData.made || (geometry.userData.made = {})
+  if (!made[kind]) {
+    const { type } = geometry
+    const shape = geometry.index ? geometry.toNonIndexed() : geometry.clone()
+    made[kind] = pintar(shape, ROUND.includes(type) ? 'CylinderGeometry' : type, 0, kind)
+  }
+  return made[kind]
+}
+
 function mesh(geometry, material, x = 0, y = 0, z = 0) {
-  const m = new THREE.Mesh(geometry, material)
+  const { paint } = material.userData
+  const shape = paint === undefined ? geometry : paintedShape(geometry, paint)
+  const m = new THREE.Mesh(shape, material)
   m.position.set(x, y, z)
   return m
 }
@@ -480,10 +572,10 @@ function chestPiece(id, mats) {
   const g = new THREE.Group()
   const armor =
     id === 'plate'
-      ? new THREE.MeshStandardMaterial({ color: 0xc8ccd2, metalness: 0.9, roughness: 0.28 })
+      ? paintedMaterial('liso', { color: 0xb4bac4, metalness: 0.7, roughness: 0.36 })
       : id === 'chainmail'
-        ? new THREE.MeshStandardMaterial({ color: 0x8a8f96, metalness: 0.75, roughness: 0.5 })
-        : new THREE.MeshStandardMaterial({ color: 0x7a4a26, roughness: 0.85 })
+        ? new THREE.MeshStandardMaterial({ map: chainMap(), metalness: 0.45, roughness: 0.5 })
+        : paintedMaterial('cuero', { color: 0x8a5630 })
   mats.push(armor)
   // El maniqui: pie, palo y torso.
   g.add(mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.06, 20), mats.wood, 0, 0.03, 0))
@@ -526,10 +618,35 @@ function chestPiece(id, mats) {
   return g
 }
 
+// La capucha de cuero: el casquete con su costura, el ruedo y las orejeras.
+function capPiece(mats) {
+  const g = new THREE.Group()
+  const leather = paintedMaterial('cuero', { color: 0x8a5630 })
+  const seam = paintedMaterial('cuero', { color: 0x4a2c18 })
+  mats.push(leather, seam)
+  const dome = new THREE.SphereGeometry(0.17, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.55)
+  const crown = mesh(dome, leather)
+  crown.scale.set(1, 1.1, 1.12)
+  g.add(crown)
+  const crest = mesh(new THREE.TorusGeometry(0.187, 0.014, 5, 20, Math.PI), seam)
+  crest.rotation.y = Math.PI / 2
+  g.add(crest)
+  const hem = mesh(new THREE.TorusGeometry(0.172, 0.018, 6, 24).rotateX(Math.PI / 2), seam)
+  hem.position.y = -0.02
+  hem.scale.z = 1.12
+  g.add(hem)
+  for (const side of [-1, 1]) {
+    const flap = mesh(new THREE.CapsuleGeometry(0.06, 0.09, 4, 10), leather, side * 0.155, -0.1, 0)
+    flap.scale.x = 0.35
+    g.add(flap, mesh(new THREE.SphereGeometry(0.014, 8, 6), mats.gold, side * 0.178, -0.12, 0))
+  }
+  return g
+}
+
 // Un par de botas de cuero con hebilla.
 function bootsPiece(mats) {
   const g = new THREE.Group()
-  const leather = new THREE.MeshStandardMaterial({ color: 0x5a3820, roughness: 0.8 })
+  const leather = paintedMaterial('cuero', { color: 0x6a4428 })
   mats.push(leather)
   for (const side of [-1, 1]) {
     const boot = new THREE.Group()
@@ -657,7 +774,6 @@ export function createShops(ctx) {
   let size = ''
   let view = null
   let heard = null
-  const cc0 = cc0Library()
 
   function setup() {
     if (renderer || broken) return !!renderer
@@ -699,8 +815,8 @@ export function createShops(ctx) {
       list.push(thing)
       return thing
     }
-    mats.wood = keep(mats, new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.8 }))
-    mats.dark = keep(mats, new THREE.MeshStandardMaterial({ color: theme.trim, roughness: 0.85 }))
+    mats.wood = keep(mats, paintedMaterial('madera', { color: 0x6b4a2e }))
+    mats.dark = keep(mats, paintedMaterial('madera', { color: theme.trim }))
     mats.gold = keep(
       mats,
       new THREE.MeshStandardMaterial({
@@ -710,12 +826,10 @@ export function createShops(ctx) {
         emissive: 0x3a2606
       })
     )
-    mats.stone = keep(mats, new THREE.MeshStandardMaterial({ color: 0x77706a, roughness: 0.9 }))
-    const floorMap = keep(textures, planks(theme.floor))
-    const wallMap = keep(
-      textures,
-      theme.stone ? stones(theme.wall) : plaster(theme.wall, theme.trim)
-    )
+    mats.iron = keep(mats, paintedMaterial('liso', { color: 0x34302f, metalness: 0.4 }))
+    mats.stone = keep(mats, paintedMaterial('piedra', { color: 0x77706a, roughness: 0.9 }))
+    const floorMap = once(planks, theme.floor)
+    const wallMap = theme.stone ? once(stones, theme.wall) : once(plaster, theme.wall, theme.trim)
     const floorMat = keep(mats, new THREE.MeshStandardMaterial({ map: floorMap, roughness: 0.85 }))
     const wallMat = keep(mats, new THREE.MeshStandardMaterial({ map: wallMap, roughness: 0.92 }))
     const W = ROOM.width
@@ -893,6 +1007,7 @@ export function createShops(ctx) {
     // Luces: el cielo de la sala, dos lamparas, el fuego y la del pedestal.
     const sky = new THREE.HemisphereLight(0xfff0d8, 0x2a1c10, 0.55)
     group.add(sky)
+    const glassMat = keep(mats, new THREE.MeshBasicMaterial({ color: theme.light }))
     for (const [x, z] of [
       [-1.6, -0.6],
       [1.6, -1.2]
@@ -900,23 +1015,16 @@ export function createShops(ctx) {
       const lamp = new THREE.PointLight(theme.light, 9, 9, 1.6)
       lamp.position.set(x, H - 0.55, z)
       group.add(lamp)
-      const bulb = mesh(
-        keep(geoms, new THREE.SphereGeometry(0.09, 12, 8)),
-        keep(mats, new THREE.MeshBasicMaterial({ color: theme.light })),
-        x,
-        H - 0.55,
-        z
-      )
-      group.add(bulb)
-      group.add(
-        mesh(
-          keep(geoms, new THREE.CylinderGeometry(0.006, 0.006, 0.45, 4)),
-          mats.dark,
-          x,
-          H - 0.3,
-          z
-        )
-      )
+      // El farol: el vidrio encendido entre cuatro varillas, con su tapa y su cadena.
+      const part = (geometry, y, dx = 0, dz = 0, material = mats.iron) =>
+        group.add(mesh(keep(geoms, geometry), material, x + dx, H - 0.55 + y, z + dz))
+      part(new THREE.CylinderGeometry(0.065, 0.055, 0.17, 8), 0, 0, 0, glassMat)
+      part(new THREE.ConeGeometry(0.13, 0.1, 6), 0.14)
+      part(new THREE.CylinderGeometry(0.1, 0.08, 0.03, 6), -0.1)
+      for (const dx of [-0.07, 0.07]) {
+        for (const dz of [-0.07, 0.07]) part(new THREE.BoxGeometry(0.014, 0.19, 0.014), 0, dx, dz)
+      }
+      part(new THREE.CylinderGeometry(0.01, 0.01, 0.4, 4), 0.36)
     }
     const spot = new THREE.SpotLight(0xfff2d0, 26, 7, 0.42, 0.6, 1.4)
     spot.position.set(ROOM.pedestal.x - 0.3, H - 0.2, ROOM.pedestal.z + 0.8)
@@ -974,21 +1082,19 @@ export function createShops(ctx) {
       coins.push({ mesh: c, v: new THREE.Vector3(), life: 0 })
     }
 
-    // Los modelos libres de la sala (barriles, antorchas, estandartes).
-    for (const prop of theme.props) {
-      cc0(prop.file)
-        .then((object) => {
-          if (!room || room.group !== group) return
-          const piece = sized(object, prop.size)
-          // Lo traido se apoya en el piso (o cuelga de la pared a su altura).
-          piece.updateMatrixWorld(true)
-          const box = new THREE.Box3().setFromObject(piece)
-          piece.position.set(prop.at[0], prop.at[1] - (prop.at[1] ? 0 : box.min.y), prop.at[2])
-          piece.rotation.y = prop.yaw || 0
-          group.add(piece)
-        })
-        .catch(() => {})
+    // Los objetos pintados de la sala (barriles, antorchas, estandartes), los de los campamentos.
+    const props = new Map()
+    for (const {
+      name,
+      at: [x, y, z],
+      s = 1,
+      ry = 0
+    } of theme.props) {
+      if (!props.has(name)) props.set(name, [])
+      props.get(name).push({ x, y, z, s, ry })
+      if (name === 'antorcha') torchFire(group, mats, geoms, textures, x, y, z, s)
     }
+    placeObjects(group, props, { shadow: false, alive: () => !!room && room.group === group })
 
     scene.background = new THREE.Color(theme.fog)
     scene.fog = new THREE.Fog(theme.fog, 9, 20)
@@ -1023,15 +1129,51 @@ export function createShops(ctx) {
     return built
   }
 
-  function glowTexture() {
-    return painted(128, 128, (g, w, h) => {
-      const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2)
-      r.addColorStop(0, 'rgba(255,255,255,0.9)')
-      r.addColorStop(0.35, 'rgba(255,255,255,0.25)')
-      r.addColorStop(1, 'rgba(255,255,255,0)')
-      g.fillStyle = r
-      g.fillRect(0, 0, w, h)
+  // La llama de una antorcha de la pared, con su halo.
+  function torchFire(group, mats, geoms, textures, x, y, z, s) {
+    const top = [x, y + 0.72 * s, z + 0.5 * s]
+    for (const [color, wide, high] of [
+      [0xff8a2a, 0.1, 0.34],
+      [0xffe08a, 0.055, 0.2]
+    ]) {
+      const flame = new THREE.SphereGeometry(wide * s, 8, 6)
+      const material = new THREE.MeshBasicMaterial({ color })
+      geoms.push(flame)
+      mats.push(material)
+      const m = mesh(flame, material, top[0], top[1], top[2] + (wide < 0.1 ? 0.05 * s : 0))
+      m.scale.y = high / wide / 2
+      group.add(m)
+    }
+    const map = glowTexture()
+    const halo = new THREE.SpriteMaterial({
+      map,
+      color: 0xff9a40,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
     })
+    textures.push(map)
+    mats.push(halo)
+    const sprite = new THREE.Sprite(halo)
+    sprite.position.set(...top)
+    sprite.scale.setScalar(1.1 * s)
+    group.add(sprite)
+  }
+
+  function glowTexture() {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 128
+    const g = canvas.getContext('2d')
+    const r = g.createRadialGradient(64, 64, 0, 64, 64, 64)
+    r.addColorStop(0, 'rgba(255,255,255,0.9)')
+    r.addColorStop(0.35, 'rgba(255,255,255,0.25)')
+    r.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = r
+    g.fillRect(0, 0, 128, 128)
+    const texture = new THREE.CanvasTexture(canvas)
+    texture.colorSpace = THREE.SRGBColorSpace
+    return texture
   }
 
   // La fragua (armas), el brasero (armaduras) o el caldero (botica): una luz que
@@ -1056,7 +1198,7 @@ export function createShops(ctx) {
       g.add(mesh(coals, coalMat, 0, 0.92, 0))
       const hood = new THREE.CylinderGeometry(0.3, 0.6, 1.9, 4, 1, true)
       geoms.push(hood)
-      const h = mesh(hood, mats.dark, 0, 2.85, 0)
+      const h = mesh(hood, mats.iron, 0, 2.85, 0)
       h.rotation.y = Math.PI / 4
       g.add(h)
       // El yunque al lado.
@@ -1065,7 +1207,7 @@ export function createShops(ctx) {
       const neck = new THREE.BoxGeometry(0.22, 0.3, 0.16)
       const horn = new THREE.ConeGeometry(0.08, 0.3, 10)
       geoms.push(top, neck, horn)
-      const iron = new THREE.MeshStandardMaterial({
+      const iron = paintedMaterial('liso', {
         color: 0x3a3c40,
         metalness: 0.85,
         roughness: 0.45
@@ -1090,7 +1232,7 @@ export function createShops(ctx) {
         Math.PI * 0.72
       )
       geoms.push(pot)
-      const iron = new THREE.MeshStandardMaterial({
+      const iron = paintedMaterial('liso', {
         color: 0x1c1c20,
         metalness: 0.6,
         roughness: 0.5,
@@ -1106,7 +1248,7 @@ export function createShops(ctx) {
     } else {
       const bowl = new THREE.CylinderGeometry(0.42, 0.22, 0.3, 16, 1, true)
       geoms.push(bowl)
-      const iron = new THREE.MeshStandardMaterial({
+      const iron = paintedMaterial('liso', {
         color: 0x2a2624,
         metalness: 0.7,
         roughness: 0.5,
@@ -1252,6 +1394,7 @@ export function createShops(ctx) {
       }
       if (mount === 'floor') return sized(bootsPiece(mats), size)
       if (mount === 'shelf') return sized(potionPiece(mats), size)
+      if (id === 'leather_cap') return sized(capPiece(mats), size)
       if (typeof ctx.piece === 'function') {
         const object = await ctx.piece(id, line.slot, far)
         if (object) {
@@ -1327,7 +1470,7 @@ export function createShops(ctx) {
     return built.skin
   }
 
-  // Lo que trae la pagina (los GLB de Tripo) o cc0 se comparte con su cache, y
+  // Lo que trae la pagina (los GLB de Tripo) se comparte con su cache, y
   // quien atiende comparte el heroe de Tripo: va marcado con userData.shared y
   // no se libera. El resto es de la sala.
   function sharedNode(node) {
@@ -1344,7 +1487,9 @@ export function createShops(ctx) {
     const materials = new Set(old.mats)
     old.group.traverse((node) => {
       if (!node.isMesh || sharedNode(node)) return
-      if (node.geometry) geometries.add(node.geometry)
+      // Las formas de objetos.js son de todos los lugares.
+      if (node.isInstancedMesh) node.dispose()
+      if (!node.geometry.userData.shared) geometries.add(node.geometry)
       for (const material of [node.material].flat()) {
         if (material && material !== hitMaterial) materials.add(material)
       }

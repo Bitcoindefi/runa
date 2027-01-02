@@ -375,10 +375,15 @@ function juntar(lista) {
 /** Un dibujo en grises, de 512 de lado, para pintar otra textura con el (cripta.js). */
 export const dibujo = (cual) => ({ piedra, ladrillo })[cual]().canvas
 
-/** Las pinceladas de la madera o la piedra como numeros de 0 a 1, en filas de LADO (512). */
+const hechos = {}
+/** Las pinceladas de la madera, la piedra o el revoque como numeros de 0 a 1, en filas de LADO (512). */
 export function trazos(cual) {
-  const { data } = { madera, piedra }[cual]().getImageData(0, 0, LADO, LADO)
-  return Float32Array.from({ length: LADO * LADO }, (_, i) => data[i * 4] / 255)
+  if (!hechos[cual]) {
+    const { data } = { madera, piedra, revoque }[cual]().getImageData(0, 0, LADO, LADO)
+    const grises = (hechos[cual] = new Float32Array(LADO * LADO))
+    for (let i = 0; i < grises.length; i++) grises[i] = data[i * 4] / 255
+  }
+  return hechos[cual]
 }
 
 // Lo oscuro va frio y lo claro, calido, como en la ropa del heroe.
@@ -438,9 +443,11 @@ export function pintar(geometry, tipo, hex, material = materialDe(hex)) {
   const size = hi.map((v, k) => v - lo[k])
   const redondo = tipo === 'CylinderGeometry' || tipo === 'ConeGeometry'
   const caja = tipo === 'BoxGeometry'
-  // La veta va por el lado mas largo; en un palo, siempre por el eje.
+  // La veta va por el lado mas largo; en un palo y en un muro de ladrillos, siempre para arriba.
   const orden = [0, 1, 2].sort((a, b) => size[b] - size[a])
-  if (redondo) orden.sort((a, b) => (b === 1) - (a === 1))
+  if (redondo || material === MATERIAL.ladrillo) orden.sort((a, b) => (b === 1) - (a === 1))
+  // Las hileras de tejas van a lo largo del alero.
+  if (material === MATERIAL.teja) orden.reverse()
   const [w, l] = MEDIDA[material]
   const radio = Math.max(size[0], size[2]) / 2
   // Cada pieza empieza en otro lugar del dibujo.

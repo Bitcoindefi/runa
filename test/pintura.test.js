@@ -15,9 +15,11 @@ test('every painted material has a size and a drawing', (t) => {
   const sizes = paint.match(/const MEDIDA = \[([\s\S]*?)\n\]/)[1].match(/\[[^\]]+\]/g)
   t.is(sizes.length, kinds.length)
   const names = kinds.map((m) => m[1])
-  for (const file of ['mundo', 'pradera', 'campamento', 'cripta']) {
+  for (const file of ['mundo', 'pradera', 'campamento', 'cripta', 'tiendas']) {
     const code = read(`tripo-${file}.js`)
-    const used = [...code.matchAll(/\bMATERIAL\.(\w+)|\besDe\('(\w+)'/g)].map((m) => m[1] || m[2])
+    const used = [...code.matchAll(/\bMATERIAL\.(\w+)|\b(?:esDe|paintedMaterial)\('(\w+)'/g)].map(
+      (m) => m[1] || m[2]
+    )
     for (const name of new Set(used)) t.ok(names.includes(name), `${file}: ${name}`)
   }
 })

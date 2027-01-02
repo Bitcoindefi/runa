@@ -47,7 +47,14 @@ export const objectMaterial = (map) => plantMaterial({ value: 0 }, { map, roughn
 export function placeObjects(
   group,
   props,
-  { tone, dress = objectMaterial, alive = () => true, spare = null, shadow = true, prefix = '' }
+  {
+    tone = () => null,
+    dress = objectMaterial,
+    alive = () => true,
+    spare = null,
+    shadow = true,
+    prefix = ''
+  }
 ) {
   const place = ({ shapes, map }) => {
     if (!alive()) return

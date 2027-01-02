@@ -99,3 +99,7 @@ Las casas y el castillo por fuera (`mason`, en `tripo-mundo.js`) usan la misma p
 techos, revoque en las paredes claras, sillares en los muros de piedra y madera en vigas, puertas,
 postigos y carteles. Las murallas, las torres y el Coliseo (`tripo-murallas.js`) tienen sus propias
 texturas con relieve, hechas con las mismas pinceladas (`trazos`).
+
+Las tiendas por dentro (`tripo-tiendas.js`) pintan el piso y las paredes con las mismas pinceladas y
+los muebles con `paintedMaterial`. Sus adornos (`props` de `tripo-tiendas.mjs`) son objetos de
+`objetos.glb`.
