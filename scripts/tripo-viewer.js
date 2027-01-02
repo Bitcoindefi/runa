@@ -101,6 +101,7 @@ const MODULES = {
   'golpes-player.js': path.join(__dirname, 'tripo-golpes-player.js'),
   // Los cuerpos del heroe: su material, su medida y lo que cuelga de ellos.
   'heroes.js': path.join(__dirname, 'tripo-heroes.js'),
+  'agarre.js': path.join(__dirname, 'tripo-agarre.js'),
   // El creador de personaje: elegir el cuerpo y sus colores.
   'creador.js': path.join(__dirname, 'tripo-creador.js'),
   'vecinos.js': path.join(__dirname, 'tripo-vecinos.mjs'),

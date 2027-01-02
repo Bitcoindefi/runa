@@ -1976,6 +1976,7 @@
       // Capitulo Cero: Hiperborea por partes y los siete pisos de babel, y sus
       // peleas en el combate 3D de la pradera (chapterZeroPlaces).
       import { buildHyperborea, buildBabel, chapterZeroPlaces, atlasPicture } from './hiperborea.js'
+      import { crearAgarre } from './agarre.js'
       import { hangHands } from './gente.js'
       import { createCompanion } from './companero.js'
       import { arcOf, styleOf } from './golpes.js'
@@ -2752,6 +2753,8 @@
       let avatarBody = null
       // Lo propio de un cuerpo nuevo (heroes.js vestirCuerpo); null con los de antes.
       let avatarDress = null
+      // Como lleva el arma y el escudo (agarre.js); null con los de antes.
+      let avatarGrip = null
       // Lo que esta bajando: { file, done }.
       let avatarLoading = null
       const avatarFailed = new Set()
@@ -2823,7 +2826,7 @@
         avatar.remove(avatarBody)
         dropRig(avatarBody)
         if (avatarDress) for (const material of avatarDress.materials) material.dispose()
-        avatarBody = avatarDress = null
+        avatarBody = avatarDress = avatarGrip = null
       }
 
       // Deja puesto el cuerpo que toca. Cambiar solo los colores no baja nada, y el de
@@ -2875,7 +2878,10 @@
               // dedos (`reach` del antebrazo desde el codo); el escudo, en el medio
               // del antebrazo.
               hangHands(object, avatar, avatarHands)
-              if (spec.own) tomarArma(object, avatarHands, spec.height)
+              if (spec.own) {
+                tomarArma(object, avatarHands, spec.height)
+                avatarGrip = crearAgarre(object, avatarHands, spec.height)
+              }
               mixer = new THREE.AnimationMixer(object)
               for (const name of ['Idle', 'Walk', 'Run']) {
                 const clip = THREE.AnimationClip.findByName(clips, name)
@@ -3384,8 +3390,8 @@
         if (!object) object = await piece(id, slot)
         const grip = new THREE.Group()
         grip.add(object)
-        // Los NPC reconocen la pieza ya agarrada (gente.js).
-        grip.userData.grip = true
+        // Los NPC reconocen la pieza ya agarrada (gente.js), y el heroe cual es (agarre.js).
+        grip.userData.grip = id
         const hold = (SKINS[id] && SKINS[id].hold) || ''
         if (slot === 'right_hand') {
           grip.rotation.y = -0.85
@@ -6018,7 +6024,10 @@
               const hands = { left_hand: new THREE.Group(), right_hand: new THREE.Group() }
               entry.holder.add(hands.left_hand, hands.right_hand)
               hangHands(object, entry.holder, hands)
-              if (spec.own) tomarArma(object, hands, spec.height)
+              if (spec.own) {
+                tomarArma(object, hands, spec.height)
+                entry.grip = crearAgarre(object, hands, spec.height)
+              }
               entry.hand = hands.left_hand
             }
             if (spec.rigged) {
@@ -6062,7 +6071,7 @@
         entry.clips = {}
         entry.clip = ''
         entry.rig = entry.dress = null
-        entry.hand = entry.weapon = entry.fighter = null
+        entry.hand = entry.weapon = entry.fighter = entry.grip = null
       }
 
       // El rival del duelo con su arma en la mano y los clips de pelea: en guardia,
@@ -6223,6 +6232,12 @@
           const slow = dt * duelStop.scale(performance.now() / 1000)
           sparPeer(entry, who, moving, slow, dt)
           entry.mixer.update(slow)
+          if (entry.grip) {
+            entry.grip.mover(slow, {
+              corre: entry.clip === 'Run',
+              fighter: entry.fighter
+            })
+          }
           boundRig(entry)
         }
         entry.bar.set(who.maxHp > 0 ? Math.max(0, who.hp) / who.maxHp : 0)
@@ -6778,6 +6793,12 @@
           // El dano del campo espera la pausa; el del duelo no.
           stance(dt * slow, dt * field)
           mixer.update(dt * slow)
+          if (avatarGrip) {
+            avatarGrip.mover(dt * slow, {
+              corre: gaitClip === 'Run',
+              fighter: heroFighter
+            })
+          }
         }
         // El Coloso animado: el del mapa (fightFrame elige sus clips) y el del
         // fondo.
