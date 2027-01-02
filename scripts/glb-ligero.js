@@ -49,6 +49,9 @@ const TOOLS = path.resolve(process.env.RUNA_GLTF_TOOLS || path.join(root, '..', 
 const GLB = /^[\w-]+\.glb$/
 // El lado mas largo de las texturas en cada juego.
 const SETS = [1024, 512]
+// Estos no se achican mas que en el primer juego: en su textura entran muchas figuras (los
+// dobles de los enemigos, personajes/ligeros.mjs).
+const SHARED = /^foes-ligeros\.glb$/
 // WebP con perdida guarda el color a media resolucion (4:2:0), y en un mapa de
 // normales eso tuerce la luz. Medido en la daga y el Coloso contra la textura
 // achicada sin comprimir: WebP calidad 90 deja el 1% peor de los texeles a mas
@@ -253,7 +256,7 @@ async function lighten(options = {}) {
     for (const size of SETS) {
       const doc = await io.read(file)
       doc.setLogger(logger)
-      await doc.transform(...recipe(tools, size))
+      await doc.transform(...recipe(tools, SHARED.test(name) ? SETS[0] : size))
       const got = shape(doc)
       if (!same(want, got)) {
         throw new Error(

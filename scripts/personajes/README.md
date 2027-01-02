@@ -61,18 +61,48 @@ blender -b --factory-startup -P scripts/personajes/adelgazar.py -- <bajado.glb> 
 Los que tienen muchas partes sueltas necesitan más: `rowan-ashford` y `tahnee-kahu` van con 26000. Su fila en `elenco.mjs` lleva `opengame` en vez de `tripo`, y el horno no les toca los
 pesos, que ya vienen bien. **La licencia no deja repartir los archivos**: no van a git.
 
+## Los enemigos
+
+Los monstruos del reino ([docs/enemigos.md](../../docs/enemigos.md)) salen del mismo horno, a
+`assets/tripo/foe-<tipo>.glb`, junto con los demás o por su nombre. Su lista es
+`enemigos.mjs`, que explica sus columnas. Cada uno queda de 1 de alto, parado en el piso, con
+sus clips y la hora en que da cada golpe.
+
+```sh
+node scripts/personajes/hornear.mjs foe-golem foe-skeleton_king
+```
+
+El mosquito y el slime no vienen de Tripo: los hace Blender, pintura incluida, y el horno les
+pone los movimientos de `bichos.mjs`.
+
+```sh
+blender -b --factory-startup -P scripts/personajes/bichos.py -- <originales> mosquito slime
+node scripts/personajes/hornear.mjs foe-mosquito foe-slime
+```
+
+Después de hornear cualquier enemigo hay que rehacer los dobles livianos, todos juntos en
+`foes-ligeros.glb`. También usa Blender: el de `../tools/blender` o el de `RUNA_BLENDER`.
+
+```sh
+node scripts/personajes/ligeros.mjs
+```
+
 ## Los archivos
 
 | Archivo        | Qué hace                                                                 |
 | -------------- | ------------------------------------------------------------------------ |
 | `elenco.mjs`   | Quién sale de qué modelo y qué hay que arreglarle                        |
 | `heroes.mjs`   | Lo mismo para los cuerpos del héroe, con las partes que se pintan        |
+| `enemigos.mjs` | Lo mismo para los enemigos del reino                                     |
+| `bichos.py`    | En Blender: hace y pinta el mosquito y el slime                          |
+| `bichos.mjs`   | Los movimientos de esos dos                                              |
+| `ligeros.mjs`  | Los dobles livianos de los enemigos (con `ligeros.py`, en Blender)       |
 | `posar.mjs`    | Deja un cuerpo quieto en una pose, para dibujarlo en letras              |
 | `hornear.mjs`  | El comando: lee, arregla, pasa los clips y escribe                       |
 | `adelgazar.py` | En Blender: rehace liviano un personaje de OpenGame                      |
 | `color.mjs`    | Cambia colores de la textura: la barba o la ropa, como en su retrato     |
 | `malla.mjs`    | La malla: piezas sueltas, manos que se cierran, pesos mal puestos        |
 | `pase.mjs`     | Los clips del héroe a otro cuerpo: el paso, la suela en el piso, el arma |
-| `forja.mjs`    | Hace una espada para el que pelea con espada y no trae ninguna           |
+| `forja.mjs`    | Hace una espada o una jabalina para el que no trae ninguna               |
 | `gestos.mjs`   | De qué animación sale cada gesto al hablar                               |
 | `glb.mjs`      | Leer y escribir el GLB                                                   |

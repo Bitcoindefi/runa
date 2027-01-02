@@ -116,6 +116,8 @@ function leerMalla(node) {
       const name = names[joint[k]]
       if (weight[k]) pesos.set(name, (pesos.get(name) || 0) + weight[k])
     }
+    // El hueso que Tripo suma para lo que no ato a ninguno: no se mueve con el cuerpo.
+    if (pesos.delete('neutral_bone') && !pesos.size) pesos.set('Spine', 1)
     malla.pesos.push(pesos)
   }
   return malla

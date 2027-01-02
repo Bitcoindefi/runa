@@ -247,6 +247,15 @@ async function main() {
       `AVISO: faltan ${absent.join(', ')} en assets/tripo. El sitio sale igual, con esa gente en el cuerpo del heroe (o sin gestos al hablar).`
     )
   }
+  // Lo mismo los enemigos: sin su GLB salen con formas simples.
+  const { FOE_BODIES } = await import('./tripo-combate.mjs')
+  const foes = [...Object.keys(FOE_BODIES).map((kind) => `foe-${kind}.glb`), 'foes-ligeros.glb']
+  const plain = foes.filter((file) => !models.some((model) => model.name === file))
+  if (plain.length) {
+    console.warn(
+      `AVISO: faltan ${plain.join(', ')} en assets/tripo. El sitio sale igual, con esos enemigos de formas simples.`
+    )
+  }
   // Sin Jekyll, GitHub Pages sirve cada archivo tal cual.
   write('.nojekyll', '')
   const kb = Math.round(game.bytes / 1024)

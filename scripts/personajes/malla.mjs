@@ -57,7 +57,7 @@ export function separar({ p, tri, pesos }) {
  * muchas partes (las alas, un escudo) va { dentro: caja }: todo lo que entra entero.
  */
 export function elegir(piezas, cajas) {
-  return cajas.flatMap((one) => {
+  const all = cajas.flatMap((one) => {
     if (one.dentro) {
       const zone = new THREE.Box3(...one.dentro.map((at) => V(...at)))
       const all = piezas.filter(({ caja }) => zone.containsBox(caja))
@@ -71,6 +71,8 @@ export function elegir(piezas, cajas) {
     if (!found) throw new Error('ninguna pieza tiene la caja ' + JSON.stringify([min, max]))
     return found
   })
+  // Dos cajas pueden tomar la misma.
+  return [...new Set(all)]
 }
 
 /** Ata piezas enteras a un hueso: no se doblan. */
@@ -187,6 +189,42 @@ export function ejesDe(huesos, side) {
   pulgar.addScaledVector(dedos, -pulgar.dot(dedos)).normalize()
   const palma = V().crossVectors(dedos, pulgar)
   return { dedos, pulgar, palma: side === 'Left' ? palma : palma.negate() }
+}
+
+// Los dedos de una mano abierta hacia adelante: lo que se corre cada uno hacia el pulgar y
+// hasta donde llega cada falange, en palmas.
+const MANO = {
+  Index: [0.42, [1, 1.45, 1.75, 2]],
+  Middle: [0.12, [1.02, 1.5, 1.85, 2.1]],
+  Ring: [-0.17, [0.98, 1.45, 1.75, 2]],
+  Pinky: [-0.45, [0.9, 1.25, 1.5, 1.7]],
+  Thumb: [0.55, [0.35, 0.65, 0.95, 1.2]]
+}
+
+/**
+ * En los guantes y los punos grandes el esqueleto automatico pone los dedos en cualquier
+ * lado: al reves, o todos juntos. Los rehace rectos, en la direccion del brazo y con el
+ * pulgar hacia adelante, que es como vienen en la pose T. La que estaba bien no se toca.
+ */
+export function rehacerManos(huesos) {
+  for (const side of LADOS) {
+    const at = (name) => huesos.get(side + name).p
+    const brazo = V().subVectors(at('Hand'), at('ForeArm')).normalize()
+    const frente = V(0, 0, 1).addScaledVector(brazo, -brazo.z).normalize()
+    const { dedos, pulgar } = ejesDe(huesos, side)
+    if (dedos.dot(brazo) > 0.7 && pulgar.dot(frente) > 0.4) continue
+    const palma = THREE.MathUtils.clamp(at('Hand').distanceTo(at('HandMiddle1')), 0.035, 0.06)
+    for (const [finger, [corre, largos]] of Object.entries(MANO)) {
+      largos.forEach((largo, n) => {
+        const one = huesos.get(side + 'Hand' + finger + (n + 1))
+        if (!one) return
+        one.p
+          .copy(at('Hand'))
+          .addScaledVector(brazo, largo * palma)
+          .addScaledVector(frente, corre * palma)
+      })
+    }
+  }
 }
 
 /**
@@ -322,16 +360,37 @@ export function ponerEnMano(malla, piezas, huesos, { mano, agarre = 0.5, escala 
 }
 
 /**
- * El arma que lleva la mano, en reposo: hacia donde va su punta, cuanto sobra para cada
- * lado del agarre y lo gorda que es cada punta, para que no toque el piso.
+ * Da vuelta en la mano un arma que vino con la punta hacia el menique.
  */
-export function medirArma(malla, piezas, huesos, mano) {
+export function darVuelta(malla, piezas, huesos, mano) {
+  const list = piezas.flatMap((one) => one.list)
+  const { dedos } = ejesDe(huesos, mano)
+  const { alto, asta } = ejeDe(list.map((i) => malla.p[i]))
+  const { medio } = asta(alto(huesos.get(mano + 'HandMiddle1').p))
+  const turn = new THREE.Quaternion().setFromAxisAngle(dedos, Math.PI)
+  for (const i of list) {
+    malla.p[i].sub(medio).applyQuaternion(turn).add(medio)
+    malla.n[i].applyQuaternion(turn)
+  }
+}
+
+/**
+ * El arma que lleva la mano, en reposo: hacia donde va su punta, cuanto sobra para cada
+ * lado del agarre y lo gorda que es cada punta, para que no toque el piso. En la pose T un
+ * arma recien puesta va acostada, asi que arriba no dice cual es la punta: con `pulgar`, es
+ * la que da a ese lado de la mano.
+ */
+export function medirArma(malla, piezas, huesos, mano, pulgar = false) {
   const hand = huesos.get(mano + 'Hand').p
   const points = piezas.flatMap(({ list }) => list.map((i) => malla.p[i]))
   const { largo, eje, alto, asta } = ejeDe(points)
-  const tail = alto(hand) * largo
   // Por el medio del asta a la altura de la mano, no por la linea entre las puntas.
   const agarre = asta(alto(hand)).medio.sub(hand)
+  let tail = alto(hand) * largo
+  if (pulgar && eje.dot(ejesDe(huesos, mano).pulgar) < 0) {
+    eje.negate()
+    tail = largo - tail
+  }
   const gordo = { punta: 0, cola: 0 }
   for (const p of points) {
     const v = V().subVectors(p, hand).sub(agarre)
@@ -353,15 +412,19 @@ function mezclar({ pesos }, i, want, share) {
 }
 
 // Lo que va atado entero a un hueso (un arma, una vaina) no es tela ni pelo.
-const dura = ({ list, pesos }) => Math.max(...pesos.values()) > list.length * 0.97
+export const dura = ({ list, pesos }) => Math.max(...pesos.values()) > list.length * 0.97
 
-/** El craneo no se dobla con el cuello ni con los hombros. */
-export function fijarCabeza(malla, huesos) {
+/**
+ * El craneo no se dobla con el cuello ni con los hombros. Lo de `aparte`, que pasa cerca
+ * pero cuelga de otro lado, queda como esta.
+ */
+export function fijarCabeza(malla, huesos, aparte = []) {
+  const fuera = new Set(aparte.flatMap(({ list }) => list))
   const { x, y, z } = huesos.get('Head').p
   // Hasta donde llega la cabeza: el cuerpo mide 1.
   const reach = (1 - y) * 0.8
   malla.p.forEach((p, i) => {
-    if (Math.hypot(p.x - x, p.z - z) > reach) return
+    if (fuera.has(i) || Math.hypot(p.x - x, p.z - z) > reach) return
     const share = paso(p.y, y + reach * 0.1, y + reach * 0.45)
     if (share) mezclar(malla, i, [['Head', 1]], share)
   })
@@ -543,6 +606,44 @@ export function colgarEscudo(malla, piezas, huesos, side) {
     malla.p[i].sub(medio).applyMatrix4(turn).add(sitio)
     malla.n[i].transformDirection(turn)
     malla.pesos[i] = new Map([[side + 'ForeArm', 1]])
+  }
+}
+
+/**
+ * Separa el brazo del cuerpo en los que los tienen juntos (una manga que cae, un brazo de
+ * piedra), donde el esqueleto automatico mezcla los dos: entre las alturas `desde` y
+ * `hasta`, de `x` para afuera todo es del brazo, y de ahi para adentro nada. Con `enteras`
+ * cada pieza va de un lado o del otro, segun donde tiene el medio.
+ */
+export function partirBrazos(malla, piezas, huesos, { x, desde = 0, hasta = 1, enteras }) {
+  const at = (name) => huesos.get(name).p
+  for (const one of piezas) {
+    if (dura(one)) continue
+    const medio = Math.abs(one.caja.getCenter(V()).x)
+    for (const i of one.list) {
+      const p = malla.p[i]
+      if (p.y < desde || p.y > hasta) continue
+      const side = p.x > 0 ? 'Left' : 'Right'
+      if ((enteras ? medio : Math.abs(p.x)) > x) {
+        const [a, b, c] = ['Arm', 'ForeArm', 'Hand'].map((part) => Math.abs(at(side + part).x))
+        const fore = paso(Math.abs(p.x), (a + b) / 2, (b + c) / 2)
+        const hand = paso(Math.abs(p.x), b + (c - b) * 0.75, c)
+        const pesos = [
+          [side + 'Arm', 1 - fore],
+          [side + 'ForeArm', fore * (1 - hand)],
+          [side + 'Hand', fore * hand]
+        ]
+        malla.pesos[i] = new Map(pesos.filter(([, w]) => w > 0))
+        continue
+      }
+      const mine = malla.pesos[i]
+      for (const [name, w] of [...mine]) {
+        if (!BRAZO.test(name)) continue
+        const host = TRONCO.findLast((one) => at(one).y <= p.y) || 'Hips'
+        mine.delete(name)
+        mine.set(host, (mine.get(host) || 0) + w)
+      }
+    }
   }
 }
 

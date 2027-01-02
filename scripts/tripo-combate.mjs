@@ -694,6 +694,57 @@ export function figureAction({ time, lunge, moving, dying, attackFor = 0.7 }) {
 }
 
 /**
+ * Los enemigos del reino con cuerpo propio (scripts/personajes/enemigos.mjs y bichos.mjs):
+ * lo que miden en metros con cuernos y todo y, el que no va a la de siempre, a que altura
+ * vuela. Su GLB viene de 1 de alto, parado en el piso y mirando hacia +z.
+ */
+export const FOE_BODIES = {
+  mosquito: { height: 1.35, hover: 0.45 },
+  slime: { height: 1.05 },
+  golem: { height: 2.5 },
+  espectro: { height: 2.1 },
+  skeleton: { height: 2.05 },
+  skeleton_knight: { height: 2.2 },
+  skeleton_archer: { height: 2.1 },
+  skeleton_elite: { height: 2.45 },
+  skeleton_king: { height: 2.95 },
+  barbarian_raider: { height: 2.15 },
+  barbarian_thrower: { height: 2.0 },
+  barbarian_chief: { height: 2.6 }
+}
+
+/**
+ * Los clips de un enemigo de cuerpo propio (scripts/personajes/enemigos.mjs), que los trae
+ * con su nombre: Guard, Attack y Attack_2, Hit y Fall. Los de otros modelos no: ahi va
+ * clipRoles.
+ * @param {{ name: string, duration?: number }[]} clips
+ * @param {{ lands?: number[] }} runa lo que trae su GLB: cuando cae cada golpe, en segundos
+ * @returns {{ guard: number, blows: { index: number, lands: number }[], hit: number, fall: number }|null}
+ */
+export function foeClips(clips, runa) {
+  const names = (Array.isArray(clips) ? clips : []).map((clip) => String((clip && clip.name) || ''))
+  const guard = names.indexOf('Guard')
+  const lands = (runa && runa.lands) || []
+  const blows = ['Attack', 'Attack_2']
+    .map((name, n) => ({ index: names.indexOf(name), lands: num(lands[n], 0.3) }))
+    .filter((blow) => blow.index >= 0)
+  if (guard < 0 || !blows.length) return null
+  return { guard, blows, hit: names.indexOf('Hit'), fall: names.indexOf('Fall') }
+}
+
+/**
+ * Cuando arranca un golpe para que caiga a la hora `at`: desde que momento de su clip, si ya
+ * es tarde para hacerlo entero. null si todavia falta. Nunca se ve menos de BLOW_LEAST antes
+ * de que caiga.
+ */
+export const BLOW_LEAST = 0.1
+export function blowStart(time, at, lands) {
+  const left = num(at) - num(time)
+  if (left > lands) return null
+  return Math.max(0, Math.min(lands - BLOW_LEAST, lands - left))
+}
+
+/**
  * Cuantas figuras con esqueleto puede tener la multitud a la vez: cada una
  * lleva su mezclador y sus huesos, y un telefono no da para muchas. Las demas
  * quedan con el doble de siempre (una malla por tipo).

@@ -185,9 +185,9 @@
       async function refresh() {
         try {
           const listed = await (await fetch('models.json', { cache: 'no-store' })).json()
-          // La gente con modelo propio (vecinos.js PERSON) y los otros cuerpos del heroe
-          // se ven en el juego, no aca.
-          const inGame = /^(?:pj-|heroe-(?!anim|viajero))/
+          // La gente con modelo propio (vecinos.js PERSON), los enemigos y los otros cuerpos
+          // del heroe se ven en el juego, no aca.
+          const inGame = /^(?:pj-|foe-|heroe-(?!anim|viajero))/
           const models = listed.filter((model) => !inGame.test(model.name))
           for (const model of models) show(model, baseline)
           const names = new Set(models.map((model) => model.name))
