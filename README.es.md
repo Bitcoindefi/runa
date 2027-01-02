@@ -12,8 +12,13 @@ mismas reglas dibujan un mundo 3D, y con `Tab` pasás de uno a otro en plena pel
 ![La misma arena en texto](docs/screens/coloso-texto.jpg)
 
 No hay que instalar nada ni crear una cuenta. Teclado en la computadora, controles táctiles en
-el teléfono, en español y en inglés. Ganó el premio a mejor juego en la Tripothon de São Paulo
-(octubre de 2026).
+el teléfono, en español y en inglés.
+
+## Premios
+
+- 🏆 **Mejor juego** en la Tripothon de São Paulo, el hackathon de Tripo (octubre de 2026).
+- 🏆 **Premiado en la Aleph Hackathon 2026**, donde RUNA nació como juego de terminal
+  ([anuncio](https://lnkd.in/p/dcNJqtAk)).
 
 ## Qué podés hacer
 

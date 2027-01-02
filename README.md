@@ -12,7 +12,13 @@ same rules draw a 3D world, and `Tab` switches between the two in the middle of 
 ![The same arena as text](docs/screens/coloso-texto.jpg)
 
 Nothing to install, no account. Keyboard on a computer, touch controls on a phone, in
-English and Spanish. Winner of Best Game at Tripothon São Paulo (October 2026).
+English and Spanish.
+
+## Awards
+
+- 🏆 **Best Game** at Tripothon São Paulo, Tripo's hackathon (October 2026).
+- 🏆 **Awarded at Aleph Hackathon 2026**, where RUNA began as a terminal game
+  ([announcement](https://lnkd.in/p/dcNJqtAk)).
 
 ## What you can do
 
