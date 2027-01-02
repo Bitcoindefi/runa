@@ -37,6 +37,8 @@ const MODULES = {
   'murallas.js': path.join(__dirname, 'tripo-murallas.js'),
   'terreno.js': path.join(__dirname, 'tripo-terreno.js'),
   'plantas.js': path.join(__dirname, 'tripo-plantas.js'),
+  'objetos.js': path.join(__dirname, 'tripo-objetos.js'),
+  'pintura.js': path.join(__dirname, 'tripo-pintura.js'),
   'titulo.js': path.join(__dirname, 'tripo-titulo.js'),
   'efectos.js': path.join(__dirname, 'tripo-efectos.js'),
   'pradera.js': path.join(__dirname, 'tripo-pradera.js'),

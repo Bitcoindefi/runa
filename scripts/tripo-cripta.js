@@ -1,6 +1,6 @@
 // La cripta en 3D: los tres pisos de lib/dungeon.js (las cisternas del limo, las
 // galerias del osario y la necropolis de la corona) armados con piezas hechas en
-// codigo y los modelos libres de KayKit (assets/cc0/kaykit-dungeon).
+// codigo y los objetos pintados (objetos.js).
 //
 // Es un lugar de adentro de la pradera (pradera.js addPlace): cryptPlace(PARTS)
 // devuelve { mode: 'dungeon', data, landmarks, hint }. data() trae el plano de
@@ -8,7 +8,7 @@
 // terreno, murallas ni la paleta de la ciudad y devuelve lo de aca:
 //
 //   group, toWorld(x, y), blocks, terrainHeight(x, z), update(t), dispose(),
-//   colossus() (null), loading (los modelos de KayKit) y crypt (lo que usa
+//   colossus() (null), loading (los objetos pintados) y crypt (lo que usa
 //   landmarks: las luces, el sello, las medidas)
 //
 // Lo fijo se arma una vez por piso: el piso de losas, las paredes de roca (solo
@@ -18,7 +18,7 @@
 // antorchas queda horneada en los vertices (con la vista de celda a celda, asi
 // no cruza la roca) y las cuatro antorchas mas cercanas al heroe (dos en un
 // celular) suman una luz de verdad que tiembla. Las llamas van todas en una
-// malla y los modelos de KayKit en InstancedMesh, uno por modelo.
+// malla y los objetos pintados en InstancedMesh, uno por forma.
 //
 // Lo que cambia en la partida se lee del Field en cada cuadro (landmarks): el
 // sello de la escalera de bajada (remaining), los carteles y el trono vacio.
@@ -26,13 +26,15 @@
 import * as THREE from 'three'
 import { cryptData, cryptHeights, cryptLights, cryptSees, CRYPT } from './lugares.js'
 import { labels } from './mundo.js'
+import { placeObjects } from './objetos.js'
+import { CALIDO, dibujo, FRIO } from './pintura.js'
 
 // Este modulo corre en el navegador; el lint del repo lo revisa como codigo de Node.
 const { document, performance } = globalThis
 
 // El aspecto de cada piso: la piedra de las paredes y del piso, el borde, el
 // musgo, las antorchas (llama de afuera y de adentro, y su luz), los braseros,
-// el agua, el acento de las runas y los estandartes de KayKit.
+// el agua, el acento de las runas y los estandartes.
 const LOOKS = {
   1: {
     wall: 0x7f897c,
@@ -58,7 +60,7 @@ const LOOKS = {
     brazierLight: 0xffa050,
     water: 0x1e2a26,
     rune: 0xff6a3a,
-    banners: ['banner_thin_red']
+    banners: ['estandarte']
   },
   3: {
     wall: 0x746e80,
@@ -73,13 +75,12 @@ const LOOKS = {
     rune: 0xc89aff,
     marble: 0xc4bcd4,
     gold: 0xd8a838,
-    banners: ['banner_patternA_red', 'banner_triple_red']
+    banners: ['estandarte-ancho', 'estandarte-grande']
   }
 }
 const IRON = 0x34343a
 const BONE = 0xe2dac2
-const KAYKIT = 'kaykit-dungeon/'
-// KayKit mide la pared en 4 unidades; aca mide CRYPT.wall.
+// Los objetos estan hechos para una pared de 4; aca mide CRYPT.wall.
 const KK = CRYPT.wall / 4
 
 // Cuanta luz da cada fuente fija y hasta donde: intensidad, radio suave y
@@ -100,7 +101,8 @@ function hash(x, y) {
 }
 
 // ---------------------------------------------------------------------------
-// La textura: un atlas de 1024 x 512 pintado una vez. Cada region va en
+// La textura: un atlas de 1024 x 512 pintado una vez con las pinceladas de pintura.js. El
+// rojo es el dibujo y el verde, cuanta luz devuelve esa piedra (GAIN). Cada region va en
 // [u0, v0, u1, v1] (v crece hacia arriba, como las UV de three.js).
 //   brick  la pared: 2 m de largo por todo el alto
 //   flag   una losa del piso de 1 x 1 m con su junta
@@ -116,6 +118,8 @@ const REGION = {
 // Un margen adentro de cada region para que los mipmaps no mezclen vecinas.
 const INSET = 3 / 1024
 
+const GAIN = { brick: 0.5, flag: 0.56, rough: 0.44, plain: 0.84 }
+
 let atlas = null
 function cryptAtlas() {
   if (atlas) return atlas
@@ -124,91 +128,42 @@ function cryptAtlas() {
   const canvas = document.createElement('canvas')
   canvas.width = W
   canvas.height = H
-  const g = canvas.getContext('2d')
-  let seed = 9173
-  const rand = () => {
-    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0
-    return seed / 4294967296
-  }
-  const grey = (v) => `rgb(${v},${v},${v})`
-  const speckle = (x0, y0, w, h, count, lo, hi, size = 2) => {
-    for (let i = 0; i < count; i++) {
-      const v = Math.round(lo + rand() * (hi - lo))
-      g.fillStyle = `rgba(${v},${v},${v},0.35)`
-      const s = size * (0.5 + rand())
-      g.fillRect(x0 + rand() * w, y0 + rand() * h, s, s)
-    }
-  }
-  // La pared: hiladas de bloques de alto parecido y largo distinto, con la
-  // junta oscura; se repite a lo ancho sin costura.
-  g.fillStyle = grey(52)
-  g.fillRect(0, 0, 512, 512)
-  const courses = [0, 46, 108, 172, 238, 302, 366, 430, 512]
-  for (let c = 0; c < courses.length - 1; c++) {
-    const top = courses[c]
-    const bottom = courses[c + 1]
-    let x = -rand() * 120
-    while (x < 512) {
-      const w = 70 + rand() * 110
-      const v = Math.round(150 + rand() * 70)
-      for (const shift of [0, -512, 512]) {
-        g.fillStyle = grey(v)
-        g.fillRect(x + shift + 3, top + 3, w - 6, bottom - top - 6)
-        // Un borde mas claro arriba y uno mas oscuro abajo: el bloque sobresale.
-        g.fillStyle = 'rgba(255,255,255,0.10)'
-        g.fillRect(x + shift + 3, top + 3, w - 6, 5)
-        g.fillStyle = 'rgba(0,0,0,0.16)'
-        g.fillRect(x + shift + 3, bottom - 9, w - 6, 6)
-      }
-      x += w
-    }
-  }
-  speckle(0, 0, 512, 512, 1500, 40, 240)
-  // Las losas: una piedra con la junta alrededor y alguna grieta.
-  g.fillStyle = grey(46)
+  const g = canvas.getContext('2d', { willReadFrequently: true })
+  const stone = dibujo('piedra')
+  // La pared: seis hiladas de bloques; se repite a lo ancho sin costura.
+  g.drawImage(dibujo('ladrillo'), 0, 0)
+  // La losa: una piedra de puntas gastadas, la luz arriba y la sombra abajo.
+  g.fillStyle = 'rgb(44,44,44)'
   g.fillRect(512, 0, 256, 256)
-  g.fillStyle = grey(196)
-  g.fillRect(512 + 7, 7, 242, 242)
-  g.fillStyle = 'rgba(255,255,255,0.08)'
-  g.fillRect(512 + 7, 7, 242, 8)
-  speckle(512 + 7, 7, 242, 242, 500, 90, 250)
-  g.strokeStyle = 'rgba(30,30,30,0.45)'
-  g.lineWidth = 2
+  g.save()
   g.beginPath()
-  g.moveTo(512 + 60, 40)
-  g.lineTo(512 + 92, 96)
-  g.lineTo(512 + 84, 150)
-  g.moveTo(512 + 92, 96)
-  g.lineTo(512 + 140, 120)
-  g.stroke()
+  g.roundRect(512 + 5, 5, 246, 246, 13)
+  g.clip()
+  g.drawImage(stone, 60, 20, 330, 330, 512, 0, 256, 256)
+  g.fillStyle = 'rgba(232,232,232,0.5)'
+  g.fillRect(512, 5, 256, 5)
+  g.fillRect(512 + 5, 0, 4, 256)
+  g.fillStyle = 'rgba(30,30,30,0.45)'
+  g.fillRect(512, 244, 256, 8)
+  g.fillRect(512 + 246, 0, 6, 256)
+  g.restore()
   // Piedra sin labrar.
-  g.fillStyle = grey(168)
-  g.fillRect(768, 0, 256, 256)
-  speckle(768, 0, 256, 256, 800, 70, 240, 3)
-  // Casi blanco.
-  g.fillStyle = grey(236)
+  g.drawImage(stone, 180, 180, 320, 320, 768, 0, 256, 256)
+  // Casi lisa: las pinceladas apenas se ven.
+  g.fillStyle = 'rgb(134,134,134)'
   g.fillRect(512, 256, 512, 256)
-  speckle(512, 256, 512, 256, 300, 200, 255)
-  // El grano: un cuadro de ruido de 128 px (sin leer el lienzo) pintado encima
-  // de todo el atlas.
-  const grain = document.createElement('canvas')
-  grain.width = 128
-  grain.height = 128
-  const gg = grain.getContext('2d')
-  const image = gg.createImageData(128, 128)
-  for (let i = 0; i < image.data.length; i += 4) {
-    const v = rand() < 0.5 ? 0 : 255
-    image.data[i] = v
-    image.data[i + 1] = v
-    image.data[i + 2] = v
-    image.data[i + 3] = Math.round(rand() * 26)
+  g.globalAlpha = 0.35
+  g.drawImage(stone, 0, 0, 512, 256, 512, 256, 512, 256)
+  g.globalAlpha = 1
+  const image = g.getImageData(0, 0, W, H)
+  const gain = Object.fromEntries(Object.entries(GAIN).map(([k, v]) => [k, Math.round(v * 255)]))
+  for (let i = 0, p = 0; i < image.data.length; i += 4, p++) {
+    const x = p % W
+    const low = p >= (W * H) / 2
+    image.data[i + 1] = x < 512 ? gain.brick : low ? gain.plain : x < 768 ? gain.flag : gain.rough
   }
-  gg.putImageData(image, 0, 0)
-  for (let y = 0; y < H; y += 128) {
-    for (let x = 0; x < W; x += 128) g.drawImage(grain, x, y)
-  }
+  g.putImageData(image, 0, 0)
   const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
   texture.anisotropy = 4
   atlas = texture
   return atlas
@@ -253,6 +208,11 @@ function bakedMaterial(options = {}, clock = null) {
         '#include <common>\nvarying vec3 vAlbedo;\nvarying vec2 vPlace;' +
           (clock ? '\nuniform float clock;' : '')
       )
+      .replace(
+        '#include <map_fragment>',
+        `vec4 painted = texture2D( map, vMapUv );
+        diffuseColor.rgb *= mix( ${FRIO}, ${CALIDO}, painted.r ) * painted.g;`
+      )
       .replace('#include <color_fragment>', 'diffuseColor.rgb *= vAlbedo;')
       .replace(
         '#include <emissivemap_fragment>',
@@ -270,12 +230,21 @@ function bakedMaterial(options = {}, clock = null) {
   return material
 }
 
-// Un modelo de KayKit con la luz horneada en el color de cada instancia.
-function propMaterial(source) {
-  const material = source.clone()
+// Un objeto pintado con la luz horneada en el color de cada instancia. Lo que se tine (los
+// pilares y el escombro) toma el color de la pared.
+function propMaterial(map, wall) {
+  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.88 })
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.wall = { value: new THREE.Color(wall) }
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute float tint;\nvarying float vTint;'
+      )
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = tint;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <color_fragment>', '')
+      .replace('#include <common>', '#include <common>\nuniform vec3 wall;\nvarying float vTint;')
+      .replace('#include <color_fragment>', 'diffuseColor.rgb *= mix( vec3( 1.0 ), wall, vTint );')
       .replace(
         '#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance += diffuseColor.rgb * vColor.rgb;\n#endif'
@@ -943,7 +912,7 @@ function buildCrypt(data, ctx, parts) {
     )
   }
 
-  // Las piezas que se instancian con KayKit: [ruta, lista de { x, y, z, ry,
+  // Los objetos pintados que se instancian: [ruta, lista de { x, y, z, ry,
   // s (escala [x, y, z]), cell }].
   const props = new Map()
   const prop = (name, item) => {
@@ -951,10 +920,10 @@ function buildCrypt(data, ctx, parts) {
     props.get(name).push(item)
   }
 
-  // Los pilares: el de KayKit, angosto para que entre en la celda.
+  // Los pilares: angosto para que entre en la celda.
   for (const p of plan.pillars) {
     const special = plan.floor === 3
-    prop(special ? 'pillar_decorated' : 'pillar', {
+    prop(special ? 'pilar-tallado' : 'pilar', {
       x: wx(p.x),
       y: 0,
       z: wz(p.y),
@@ -976,7 +945,7 @@ function buildCrypt(data, ctx, parts) {
     // El muerto tallado en la tapa, la cabeza al oeste.
     stone.box(0.72, 0.1, 0.26, x + 0.08, 0.7, z, shade(look.wall, 1.12), cell)
     stone.ball(0.12, x - 0.4, 0.72, z, shade(look.wall, 1.12), cell, { detail: 0, sy: 0.7 })
-    prop('candle_triple', {
+    prop('velas', {
       x: x + 0.56,
       y: 0.65,
       z: z - 0.2,
@@ -1248,11 +1217,11 @@ function buildCrypt(data, ctx, parts) {
     stone.cyl(0.3, 0.14, 0.2, 8, l.x, 1.05, l.z, shade(IRON, 1.2), cell)
   }
 
-  // Lo que se ve de la pared: antorchas de KayKit, estandartes, escombros y,
+  // Lo que se ve de la pared: antorchas, estandartes, escombros y,
   // junto a la escalera de subida, barriles y cajones (metidos en la roca).
   const torches = lights.filter((l) => l.kind === 'torch')
   for (const l of torches) {
-    prop('torch_mounted', {
+    prop('antorcha', {
       x: l.x - l.nx * 0.3,
       y: 1.36,
       z: l.z - l.nz * 0.3,
@@ -1295,12 +1264,12 @@ function buildCrypt(data, ctx, parts) {
       })
       banners++
     } else if (plan.floor < 3 && rubble < 5) {
-      prop(rubble % 2 ? 'rubble_half' : 'rubble_large', {
+      prop('escombro', {
         x: d.px - d.dx * 0.1,
         y: 0,
         z: d.pz - d.dy * 0.1,
-        ry: ry + Math.PI / 2,
-        s: rubble % 2 ? [0.18, 0.2, 0.18] : [0.14, 0.18, 0.14],
+        ry,
+        s: rubble % 2 ? 0.2 : 0.26,
         cell: d.cell
       })
       rubble++
@@ -1321,7 +1290,7 @@ function buildCrypt(data, ctx, parts) {
     if (spot) {
       const px = wx(spot.f.x0) + spot.dx * (CX / 2)
       const cell = idx(spot.f.x0 + spot.dx, spot.y)
-      prop('barrel_small_stack', {
+      prop('barriles', {
         x: px,
         y: 0,
         z: wz(spot.y) + 0.1,
@@ -1329,7 +1298,7 @@ function buildCrypt(data, ctx, parts) {
         s: [0.42, 0.42, 0.42],
         cell
       })
-      prop('crates_stacked', {
+      prop('cajones', {
         x: px,
         y: 0,
         z: wz(spot.y) + 1.1,
@@ -1347,7 +1316,7 @@ function buildCrypt(data, ctx, parts) {
       let y = t.y
       while (y > 0 && !rock(x, y - 1)) y--
       if (rock(x, y)) continue
-      prop('chest_gold', {
+      prop('cofre-oro', {
         x: wx(x),
         y: 0,
         z: y * CZ + 0.3,
@@ -1536,50 +1505,26 @@ function buildCrypt(data, ctx, parts) {
     seal = { slab, below, open: null, since: 0 }
   }
 
-  // Los modelos de KayKit, uno por InstancedMesh, con la luz horneada en el
-  // color de cada instancia. Si un modelo no llega, el piso sigue sin el.
-  const cc0 = ctx.cc0
+  // Los objetos pintados, con la luz horneada en el color de cada instancia. Si no llegan,
+  // el piso sigue sin ellos.
   let disposed = false
-  const loads = []
   const UP = [0, 1, 0]
-  const M = new THREE.Matrix4()
-  const Q = new THREE.Quaternion()
-  const P = new THREE.Vector3()
-  const S = new THREE.Vector3()
-  const C = new THREE.Color()
-  for (const [name, items] of props) {
-    if (!cc0 || !cc0.parts) break
-    const path = KAYKIT + name + (name.startsWith('chest') ? '.glb' : '.gltf.glb')
-    loads.push(
-      cc0
-        .parts(path)
-        .then((found) => {
-          if (disposed) return
-          for (const part of found) {
-            const material = propMaterial(part.material)
-            owned.materials.push(material)
-            const mesh = new THREE.InstancedMesh(part.geometry, material, items.length)
-            mesh.userData.shared = true
-            items.forEach((it, i) => {
-              Q.setFromAxisAngle(P.set(0, 1, 0), it.ry || 0)
-              M.compose(P.set(it.x, it.y, it.z), Q, S.set(...it.s))
-              mesh.setMatrixAt(i, M)
-              // Las piezas brillan menos que la piedra: son chicas y estan
-              // cerca de las antorchas.
-              const [r, g, b] = bake(it.x, it.y + 1, it.z, ...UP, it.cell, 0.75)
-              const k = 0.6 / Math.max(1, Math.max(r, g, b) * 0.6)
-              mesh.setColorAt(i, C.setRGB(r * k, g * k, b * k))
-            })
-            mesh.instanceMatrix.needsUpdate = true
-            if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-            mesh.computeBoundingSphere()
-            mesh.name = 'crypt-' + name
-            group.add(mesh)
-          }
-        })
-        .catch((error) => console.warn('cripta: sin ' + path, error))
-    )
-  }
+  const loading = placeObjects(group, props, {
+    prefix: 'crypt-',
+    shadow: false,
+    alive: () => !disposed,
+    dress(map) {
+      const material = propMaterial(map, look.wall)
+      owned.materials.push(material)
+      return material
+    },
+    tone(tone, item) {
+      // Brillan menos que la piedra: son chicos y estan cerca de las antorchas.
+      const [r, g, b] = bake(item.x, item.y + 1, item.z, ...UP, item.cell, 0.75)
+      const k = 0.6 / Math.max(1, Math.max(r, g, b) * 0.6)
+      return tone.setRGB(r * k, g * k, b * k)
+    }
+  })
 
   // La camara: los rectangulos que frenan (roca, pilares, tumbas, huesos y lo
   // solido de las escaleras y del trono) con su alto.
@@ -1632,7 +1577,7 @@ function buildCrypt(data, ctx, parts) {
     // de pegarse al heroe (la pagina, springArm).
     overhead: true,
     colossus: () => null,
-    loading: Promise.all(loads),
+    loading,
     crypt: { lights, seal, look, floor: plan.floor, CX, CZ, buildMs, dot },
     update(time) {
       clock.value = time

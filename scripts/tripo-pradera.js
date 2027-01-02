@@ -104,6 +104,8 @@ import {
 import { SWING } from './vecinos.js'
 import { hireHere } from './grupo-datos.js'
 import { CRAFTS, STYLES, arcOf, landsOf, styleOf } from './golpes.js'
+import { placeObjects } from './objetos.js'
+import { conPintura, esDe, pintar } from './pintura.js'
 
 // Este modulo corre en el navegador; el lint del repo lo revisa como codigo de Node.
 const { document, performance } = globalThis
@@ -413,6 +415,7 @@ function meadowMap(kit, field, names) {
       }))
     ],
     landmarks: [],
+    bare: true,
     // Donde arranca el recorrido: al lado del porton de RUNA, como en la partida.
     start: [gate.x + 1, gate.y],
     meadow: {
@@ -449,6 +452,7 @@ const TURN = new THREE.Quaternion()
 const S3 = new THREE.Vector3()
 
 function piece(geometry, hex, glow = 0) {
+  const { type } = geometry
   const g = geometry.index ? geometry.toNonIndexed() : geometry
   for (const name of Object.keys(g.attributes)) {
     if (name !== 'position') g.deleteAttribute(name)
@@ -464,7 +468,7 @@ function piece(geometry, hex, glow = 0) {
   }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(n).fill(glow), 1))
-  return g
+  return pintar(g, type, hex)
 }
 
 // Lleva una pieza a su lugar: posicion, giro en x, y, z (en ese orden) y escala.
@@ -533,8 +537,9 @@ class Kit {
 
 // Material con color por vertice y brillo propio: el atributo `glow` suma luz
 // emitida del mismo color (ventanas, runas, ojos). `pulse` es un uniform que lo
-// multiplica, para lo que late.
-function glowMaterial(options = {}, pulse = null) {
+// multiplica, para lo que late. Con `pintado`, cada pieza lleva la pintura de su material
+// (pintura.js).
+function glowMaterial({ pintado = false, ...options } = {}, pulse = null) {
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
     flatShading: true,
@@ -559,8 +564,10 @@ function glowMaterial(options = {}, pulse = null) {
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow' +
           (pulse ? ' * glowPulse;' : ';')
       )
+    if (pintado) conPintura(shader)
   }
-  material.customProgramCacheKey = () => (pulse ? 'runa-glow-pulse' : 'runa-glow')
+  material.customProgramCacheKey = () =>
+    (pulse ? 'runa-glow-pulse' : 'runa-glow') + (pintado ? '-pintado' : '')
   return material
 }
 
@@ -645,6 +652,11 @@ const WOOD = 0x6b4a2c
 const WOOD_DARK = 0x4a3220
 const IRON = 0x3c3c40
 const BONE = 0xe8e2cc
+// De que es lo que su color no dice solo (pintura.js materialDe).
+esDe('liso', IRON, BONE, 0xd8b050, 0xf2c94a, 0xe7b84a)
+esDe('ladrillo', ...[LOOK.runa, LOOK.nox].flatMap((look) => [look.stone, look.dark]))
+esDe('paja', 0x9a8250, LOOK.runa.roof, LOOK.nox.roof)
+esDe('cuero', 0xa88a60, 0x8a6a48)
 
 // Una muralla de reino a lo largo del borde del mapa (oeste para RUNA, este
 // para NOX), con torres y el porton en la fila de la puerta del juego. Queda
@@ -1076,6 +1088,7 @@ const CAMP_COLORS = {
   'hachas-negras': 0x2a2624,
   'cuervos-ceniza': 0x7a7a80
 }
+esDe('tela', ...Object.values(CAMP_COLORS))
 function campStake(kit, x, z, k) {
   const h = 2.1 + k * 0.5
   kit.cyl(0.13, 0.15, h, 6, x, h / 2, z, k > 0.5 ? WOOD : 0x5d4026)
@@ -1092,11 +1105,10 @@ function stakeLine(kit, a, b) {
     campStake(kit, x, z, hash(Math.round(x * 10), Math.round(z * 10)))
   }
 }
-// El porton: dos postes altos con calaveras y las hojas cerradas.
+// El porton: dos postes altos (las calaveras las pone barbarianCamp) y las hojas cerradas.
 function campGate(kit, gx, gz) {
   for (const dx of [-1.85, 1.85]) {
     kit.box(0.34, 3.4, 0.34, gx + dx, 1.7, gz, WOOD_DARK)
-    kit.ball(0.17, gx + dx, 3.55, gz + 0.05, BONE, { detail: 0 })
   }
   kit.box(3.4, 2.2, 0.16, gx, 1.15, gz, WOOD)
   for (const y of [0.55, 1.75]) kit.box(3.4, 0.16, 0.22, gx, y, gz + 0.05, WOOD_DARK)
@@ -1151,11 +1163,10 @@ function lowFence(kit, ax, bx, az) {
   kit.box(bx - ax, 0.12, 0.08, (ax + bx) / 2, 0.35, az, WOOD)
   for (let x = ax; x <= bx + 0.01; x += 0.9) kit.box(0.1, 0.95, 0.1, x, 0.47, az, WOOD_DARK)
 }
-// El estandarte: un mastil con calavera y el pano del color del campamento.
+// El estandarte: un mastil y el pano del color del campamento.
 function campBanner(kit, bx, bz, color) {
   kit.box(0.1, 4.2, 0.1, bx, 2.1, bz, WOOD_DARK)
   kit.box(0.05, 1.3, 0.9, bx + 0.05, 3.4, bz + 0.48, color)
-  kit.ball(0.14, bx, 4.3, bz, BONE, { detail: 0 })
 }
 const CAMP_PIECES = {
   stake: campStake,
@@ -1172,7 +1183,7 @@ const CAMP_PIECES = {
 // Una empalizada barbara como su arte: estacas en el contorno, dos torres de
 // guardia al norte, el porton cerrado al sur, las carpas de pieles y de botin,
 // el fogon con un totem y un estandarte con el color del campamento.
-function barbarianCamp(kit, flames, camp) {
+function barbarianCamp(kit, flames, camp, prop) {
   const cell = (col, row) => [wx(camp.left + col), wz(camp.top + row)]
   // El contorno: arriba (fila 2), los costados (columnas 2 y 32) y abajo (fila
   // 8), con el porton entre las columnas 12 y 20.
@@ -1182,23 +1193,27 @@ function barbarianCamp(kit, flames, camp) {
   stakeLine(kit, cell(3, 8), cell(12.3, 8))
   stakeLine(kit, cell(19.7, 8), cell(31, 8))
   const color = CAMP_COLORS[camp.id] || 0x8a3a2a
-  campGate(kit, ...cell(16, 8))
+  const [gx, gz] = cell(16, 8)
+  campGate(kit, gx, gz)
+  for (const dx of [-1.85, 1.85]) prop('calavera', { x: gx + dx, y: 3.58, z: gz + 0.05 })
+  prop('calavera-cuernos', { x: gx, y: 3.1, z: gz + 0.3, s: 1.5 })
+  for (const dx of [-0.85, 0.85]) prop('escudo', { x: gx + dx, y: 1.2, z: gz + 0.13, color })
   // Torres de guardia sobre el lado norte.
   for (const col of [7.5, 22.5]) watchtower(kit, ...cell(col, 1.2), color)
   // Las carpas: de pieles al oeste y del botin al este, con oro y un cofre.
-  const tent = (col, hex) => {
+  const tent = (name, col, color) => {
     const [x, z] = cell(col, 4.8)
-    hideTent(kit, x, z, hex)
+    prop(name, { x, z, s: 0.78, color })
     return [x, z]
   }
-  tent(8.5, 0xa88a60)
-  const [lx, lz] = tent(24.5, 0x8a6a48)
-  kit.box(0.7, 0.45, 0.45, lx + 1.6, 0.23, lz + 0.6, 0x7a4a24)
-  kit.box(0.74, 0.08, 0.49, lx + 1.6, 0.47, lz + 0.6, 0xd8b050)
-  kit.ball(0.32, lx - 1.7, 0.12, lz + 0.7, 0xf2c94a, { detail: 1, sy: 0.4, glow: 0.25 })
+  tent('carpa', 8.5, 0xa88a60)
+  const [lx, lz] = tent('carpa-abierta', 24.5, 0x8a6a48)
+  prop('cofre-oro', { x: lx + 1.9, z: lz + 0.7, s: 0.52 })
+  prop('vasija', { x: lx - 1.9, z: lz + 0.7, s: 0.9, color })
   // El fogon con piedras y el totem con calavera.
   firePit(kit, flames, ...cell(14.5, 4.2))
-  campTotem(kit, ...cell(17.5, 5.6))
+  const [tx, tz] = cell(17.5, 5.6)
+  prop('totem', { x: tx, z: tz, color })
   // El cerco bajo que separa las carpas del patio del porton.
   for (const [a, b] of [
     [4, 15.4],
@@ -1209,7 +1224,9 @@ function barbarianCamp(kit, flames, camp) {
     lowFence(kit, ax, bx, az)
   }
   // El estandarte junto al porton.
-  campBanner(kit, ...cell(21.5, 8.6), color)
+  const [bx, bz] = cell(21.5, 8.6)
+  campBanner(kit, bx, bz, color)
+  prop('calavera', { x: bx, y: 4.35, z: bz })
 }
 
 // Un remolino violeta para el centro del portal, en un canvas.
@@ -1338,15 +1355,32 @@ function buildLandmarks(layout, ctx, names) {
   signpost(solid, layout)
   cryptRuins(solid, flames, layout)
   colossusPortal(solid, runes, layout, facing)
-  for (const camp of layout.camps) barbarianCamp(solid, flames, camp)
+  const props = new Map()
+  const prop = (name, item) => props.set(name, [...(props.get(name) || []), item])
+  for (const camp of layout.camps) barbarianCamp(solid, flames, camp, prop)
   for (const [x, y, z, h, tint] of flames) flame(fire, x, y, z, h, tint)
 
   const pulse = { value: 1 }
   const clock = { value: 0 }
-  const mesh = new THREE.Mesh(solid.geometry(), glowMaterial({ roughness: 0.88 }))
+  const mesh = new THREE.Mesh(solid.geometry(), glowMaterial({ roughness: 0.88, pintado: true }))
   mesh.castShadow = true
   mesh.receiveShadow = true
   group.add(mesh)
+  // Los objetos pintados; si no llegan, las carpas y los totems hechos en codigo.
+  let gone = false
+  placeObjects(group, props, {
+    prefix: 'meadow-',
+    alive: () => !gone,
+    tone: (tone, item) => tone.setHex(item.color || 0xffffff),
+    spare() {
+      const kit = new Kit()
+      for (const name of ['carpa', 'carpa-abierta']) {
+        for (const { x, z, color } of props.get(name) || []) hideTent(kit, x, z, color)
+      }
+      for (const { x, z } of props.get('totem') || []) campTotem(kit, x, z)
+      group.add(new THREE.Mesh(kit.geometry(), glowMaterial({ roughness: 0.88, pintado: true })))
+    }
+  })
   group.add(new THREE.Mesh(runes.geometry(), glowMaterial({ roughness: 0.5 }, pulse)))
   const fires = new THREE.Mesh(fire.geometry(), flameMaterial(clock))
   fires.renderOrder = 3
@@ -1394,6 +1428,10 @@ function buildLandmarks(layout, ctx, names) {
       pulse.value = 0.75 + 0.35 * Math.sin(time * 2.2)
       swirl.rotation.z = -time * 1.6
       swirl.material.opacity = 0.75 + 0.2 * Math.sin(time * 3.1)
+    },
+    // Lo demas se libera con el mapa.
+    dispose() {
+      gone = true
     }
   }
 }

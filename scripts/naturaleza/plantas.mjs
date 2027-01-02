@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Hace assets/naturaleza/plantas.glb: llama a Blender con plantas.py, le pone a cada vertice
 // el color de la pintura que le toca (para las plantas del paisaje, que van todas juntas en
-// una malla sin textura) y pasa la textura a WebP.
+// una malla sin textura) y pasa la textura a WebP. Con `objetos` hace lo mismo con
+// objetos.py, lo de los campamentos y la cripta.
 //
-//   node scripts/naturaleza/plantas.mjs            pide Blender en ../tools/blender o BLENDER
-//   node scripts/naturaleza/plantas.mjs <otro.glb> para probar sin pisar el del juego
+//   node scripts/naturaleza/plantas.mjs                    pide Blender en ../tools/blender o BLENDER
+//   node scripts/naturaleza/plantas.mjs objetos
+//   node scripts/naturaleza/plantas.mjs [objetos] <otro.glb>  para probar sin pisar el del juego
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -14,12 +16,14 @@ import { abrirGltf, RAIZ } from '../personajes/glb.mjs'
 
 const LADO = 1024
 const AQUI = path.dirname(fileURLToPath(import.meta.url))
-const SALIDA = process.argv[2] || path.join(RAIZ, 'assets', 'naturaleza', 'plantas.glb')
+const pedido = process.argv.slice(2)
+const CUAL = pedido[0] === 'objetos' ? pedido.shift() : 'plantas'
+const SALIDA = pedido[0] || path.join(RAIZ, 'assets', 'naturaleza', CUAL + '.glb')
 
 const blender = process.env.BLENDER || path.join(RAIZ, '..', 'tools', 'blender', 'blender.exe')
 const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'plantas-'))
 const crudo = path.join(carpeta, 'plantas.glb')
-const args = ['-b', '--factory-startup', '-P', path.join(AQUI, 'plantas.py'), '--', crudo, LADO]
+const args = ['-b', '--factory-startup', '-P', path.join(AQUI, CUAL + '.py'), '--', crudo, LADO]
 const hecho = spawnSync(blender, args.map(String), { encoding: 'utf8' })
 if (!fs.existsSync(crudo)) {
   throw new Error('Blender no hizo el modelo:\n' + hecho.stdout + hecho.stderr)
@@ -65,6 +69,10 @@ for (const mesh of root.listMeshes()) {
         }
       })
     }
+    total += index.getCount() / 3
+    console.log(`${mesh.getName()}: ${index.getCount() / 3} triangulos`)
+    // Los objetos siempre llevan su textura.
+    if (CUAL === 'objetos') continue
     const color = new Uint8Array(uv.getCount() * 4)
     for (let v = 0; v < uv.getCount(); v++) {
       for (let e = 0; e < 3; e++) {
@@ -76,8 +84,6 @@ for (const mesh of root.listMeshes()) {
       'COLOR_0',
       doc.createAccessor().setType('VEC4').setArray(color).setNormalized(true).setBuffer(buffer)
     )
-    total += index.getCount() / 3
-    console.log(`${mesh.getName()}: ${index.getCount() / 3} triangulos`)
   }
 }
 doc.createExtension(EXTTextureWebP).setRequired(true)

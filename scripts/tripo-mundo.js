@@ -3072,7 +3072,9 @@ export function buildWorld(data, extras = {}) {
     label,
     glb: extras.glb
   })
-  const skip = (ramparts && ramparts.skip) || new Set()
+  const skip = new Set(ramparts && ramparts.skip)
+  // En la pradera y los campamentos cada pieza apoya en la tierra, sin tarima.
+  if (data.bare) skip.add('rubble')
   const taken = (ramparts && ramparts.cells) || new Uint8Array(width * height)
   const gates = (ramparts && ramparts.gates) || new Set()
 
