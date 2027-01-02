@@ -15,12 +15,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import * as THREE from '../../vendor/three/three.core.js'
 import { CRAFTS, MOVES, STYLES } from '../tripo-golpes.mjs'
+import { animar, BICHOS } from './bichos.mjs'
 import { ELENCO } from './elenco.mjs'
+import { ENEMIGOS } from './enemigos.mjs'
 import { HEROES } from './heroes.mjs'
-import { marcar, pintar } from './color.mjs'
+import { encender, marcar, pintar } from './color.mjs'
 import { abrirGltf, CUERPO, escribir, leer, RAIZ } from './glb.mjs'
 import * as mallas from './malla.mjs'
-import { AGARRE, forjar } from './forja.mjs'
+import { forjar } from './forja.mjs'
 import { DEL_HEROE, GESTOS } from './gestos.mjs'
 import { gesto, leerFuente, leerHeroe, pasar, preparar, soporteDe } from './pase.mjs'
 
@@ -75,6 +77,19 @@ function clipsDe(oficio) {
 async function hornear({ io, sharp }, { heroe, fuente }, nombre, fila) {
   const file = path.join(ORIGINALES, fila.original + '.glb')
   const doc = await io.read(file)
+  if (fila.clips) {
+    animar(doc, fila)
+    // Blender deja la pintura en PNG, que pesa el cuadruple.
+    for (const texture of doc.getRoot().listTextures()) {
+      if (!/color/.test(texture.getName())) continue
+      const image = await sharp(texture.getImage()).jpeg({
+        quality: 93,
+        chromaSubsampling: '4:4:4'
+      })
+      texture.setImage(await image.toBuffer()).setMimeType('image/jpeg')
+    }
+    return grabar(io, doc, nombre, doc.getRoot().listScenes()[0].getExtras())
+  }
   const mesh = doc.getRoot().listMeshes()[0].getName()
   const id = fila.tripo || 'opengame_' + fila.opengame
   if (!mesh.includes(id)) throw new Error(`${file} es ${mesh}, no el modelo ${id}`)
@@ -82,9 +97,15 @@ async function hornear({ io, sharp }, { heroe, fuente }, nombre, fila) {
   const { malla, huesos } = modelo
   if (!malla) throw new Error(file + ' no trae esqueleto: hay que exportarlo con rig')
   normalizar(modelo, fila.cresta)
+  if (fila.estilo && !fila.dos) mallas.rehacerManos(huesos)
   let piezas = mallas.separar(malla)
   if (listar) return mostrar(piezas)
+  const luces = fila.brilla && (await encender({ doc, malla, sharp }, fila.brilla))
   if (fila.tinte) await pintar({ doc, malla, sharp }, fila.tinte)
+  if (luces) {
+    await luces.apagar()
+    prender(doc, luces.imagen)
+  }
   const marcas = fila.partes && (await marcar({ doc, malla, sharp }, fila.partes))
 
   if (fila.vara) {
@@ -92,9 +113,13 @@ async function hornear({ io, sharp }, { heroe, fuente }, nombre, fila) {
     piezas = mallas.separar(malla)
   }
   let arma = fila.arma
-  if (arma && arma.espada) {
-    const caja = await forjar({ doc, malla, sharp }, arma.espada)
-    arma = { ...arma, agarre: AGARRE, suelta: [{ dentro: caja }] }
+  const forma = arma && ['espada', 'jabalina'].find((name) => arma[name])
+  if (forma) {
+    const { dentro, agarre } = await forjar({ doc, malla, sharp }, forma, arma[forma])
+    arma = { ...arma, agarre, suelta: [{ dentro }] }
+    for (const en of arma.espalda || []) {
+      await forjar({ doc, malla, sharp }, forma, arma[forma], en)
+    }
     piezas = mallas.separar(malla)
   }
   if (fila.puntas) mallas.achatar(malla, fila.puntas)
@@ -106,9 +131,11 @@ async function hornear({ io, sharp }, { heroe, fuente }, nombre, fila) {
       side,
       fila.heroe && (side === 'Left' || fila.punos)
         ? (side === 'Right' || !fila.puno) && 'cerrada'
-        : !agarra
-          ? 'suelta'
-          : arma.suelta && !arma.puno && 'cerrada'
+        : fila.dos || fila.quietas
+          ? null
+          : !agarra
+            ? 'suelta'
+            : arma.suelta && !arma.puno && 'cerrada'
     )
   }
   // Los dedos ya se movieron, pero ninguna de estas piezas es una mano.
@@ -123,30 +150,43 @@ async function hornear({ io, sharp }, { heroe, fuente }, nombre, fila) {
   piezas = mallas.separar(malla)
   let medida = null
   if (arma) {
-    if (arma.suelta) mallas.ponerEnMano(malla, mallas.elegir(piezas, arma.suelta), huesos, arma)
+    const suelta = arma.suelta && mallas.elegir(piezas, arma.suelta)
+    if (suelta) mallas.ponerEnMano(malla, suelta, huesos, arma)
+    for (const [side, cajas] of Object.entries(arma.reves || {})) {
+      mallas.darVuelta(malla, mallas.elegir(piezas, cajas), huesos, side)
+    }
     piezas = mallas.separar(malla)
     // La que vino en el puno: lo que va atado entero a esa mano.
     const held = piezas.filter(
       ({ list, pesos }) => (pesos.get(arma.mano + 'Hand') || 0) > list.length * 0.99
     )
-    medida = mallas.medirArma(malla, held, huesos, arma.mano)
+    medida = mallas.medirArma(
+      malla,
+      fila.estilo && suelta ? suelta : held,
+      huesos,
+      arma.mano,
+      !!fila.estilo
+    )
   }
   piezas = mallas.separar(malla)
   // Los de OpenGame ya vienen con los pesos bien puestos.
   if (!fila.opengame) {
-    mallas.fijarCabeza(malla, huesos)
-    mallas.soltarBrazos(malla, piezas, huesos, fila.gordo, fila.puno)
+    const colgadas = arma && arma.espalda ? piezas.filter(mallas.dura) : []
+    mallas.fijarCabeza(malla, huesos, colgadas)
+    mallas.soltarBrazos(malla, piezas, huesos, fila.gordo, fila.puno || fila.dos)
+    if (fila.brazos) mallas.partirBrazos(malla, piezas, huesos, fila.brazos)
     const listos = new Set([
       ...(fila.pies ? mallas.asentarPies(malla, huesos) : []),
       ...(fila.capa ? mallas.colgarCapa(malla, piezas, huesos, fila.capa) : [])
     ])
     mallas.igualarCapas(malla, piezas, huesos, fila.tunica || (fila.falda && 'angosta'), listos)
-    mallas.endurecer(malla, piezas, 0.12)
+    mallas.endurecer(malla, piezas, fila.duro || 0.12)
   }
 
   if (fila.heroe) return guardarHeroe(io, { doc, modelo, heroe, marcas }, nombre, fila)
 
   const cuerpo = preparar(heroe, modelo, { arma: medida, tunica: fila.tunica })
+  if (fila.estilo) return guardarEnemigo(io, { doc, modelo, heroe, cuerpo }, nombre, fila)
   const clips = clipsDe(fila.oficio).map((name) => pasar(heroe, cuerpo, name))
   // La mano libre es la derecha en la original: con el arma ahi, va dado vuelta.
   const libre = preparar(fuente, modelo, { arma: medida, tunica: fila.tunica })
@@ -158,6 +198,33 @@ async function hornear({ io, sharp }, { heroe, fuente }, nombre, fila) {
   await guardar(io, { doc, huesos, malla, clips, extras: { runa } }, `pj-${nombre}`)
 }
 
+// La luz propia va en su textura, del color que pide la tabla.
+function prender(doc, imagen) {
+  const [material] = doc.getRoot().listMaterials()
+  const texture = doc.createTexture('luces').setImage(imagen).setMimeType('image/png')
+  material.setEmissiveTexture(texture).setEmissiveFactor([1, 1, 1])
+}
+
+// Un enemigo: los clips van con el nombre que busca la pradera (tripo-combate.mjs
+// clipRoles), sin gestos: no habla.
+async function guardarEnemigo(io, { doc, modelo, heroe, cuerpo }, nombre, fila) {
+  const { malla, huesos } = modelo
+  const { guard, blows } = STYLES[fila.estilo]
+  const golpes = fila.golpes || blows
+  const pedidos = [
+    ['Idle', 'Idle'],
+    ['Walk', 'Walk'],
+    ['Guard', guard],
+    ...golpes.map((name, n) => [n ? `Attack_${n + 1}` : 'Attack', name]),
+    ['Hit', 'Hit'],
+    ['Fall', 'Fall']
+  ]
+  const clips = pedidos.map(([name, de]) => ({ ...pasar(heroe, cuerpo, de), nombre: name }))
+  const lands = golpes.map((name) => MOVES[name].lands)
+  const runa = { version: 1, paso: Number(clips[1].velocidad.toFixed(3)), lands }
+  await guardar(io, { doc, huesos, malla, clips, extras: { runa } }, nombre)
+}
+
 function marcha(clips) {
   const veloz = (name) => Number(clips.find((clip) => clip.nombre === name).velocidad.toFixed(3))
   return { version: 1, paso: veloz('Walk'), carrera: veloz('Run') }
@@ -165,13 +232,21 @@ function marcha(clips) {
 
 async function guardar(io, todo, nombre) {
   escribir(todo)
-  const bytes = await io.writeBinary(todo.doc)
+  await grabar(io, todo.doc, nombre, todo.extras)
+}
+
+async function grabar(io, doc, nombre, extras) {
+  const bytes = await io.writeBinary(doc)
   const out = path.join(SALIDA, nombre + '.glb')
   fs.mkdirSync(SALIDA, { recursive: true })
   fs.writeFileSync(out, bytes)
-  const { malla, extras } = todo
+  const indices = doc
+    .getRoot()
+    .listMeshes()
+    .flatMap((mesh) => mesh.listPrimitives())
+  const tris = indices.reduce((sum, part) => sum + part.getIndices().getCount() / 3, 0)
   console.log(
-    `${out}: ${Math.round(bytes.byteLength / 1024)} KB, ${malla.tri.length / 3} triangulos`,
+    `${out}: ${Math.round(bytes.byteLength / 1024)} KB, ${tris} triangulos`,
     JSON.stringify(extras.runa)
   )
 }
@@ -269,8 +344,9 @@ try {
   for (const [nombre, fila] of Object.entries(HEROES)) {
     filas['heroe-' + nombre] = { ...fila, heroe: true }
   }
+  for (const [tipo, fila] of Object.entries({ ...ENEMIGOS, ...BICHOS })) filas['foe-' + tipo] = fila
   for (const nombre of argv.length || delHeroe ? argv : Object.keys(filas)) {
-    if (!filas[nombre]) throw new Error(`${nombre} no esta en elenco.mjs ni en heroes.mjs`)
+    if (!filas[nombre]) throw new Error(`${nombre} no esta en ninguna de las listas`)
     await hornear(tools, de, nombre, filas[nombre])
   }
 } catch (error) {

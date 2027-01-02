@@ -802,9 +802,9 @@ export function createShowcase(ctx) {
     const listed = new Set(PIECES.flatMap((piece) => [piece.file, piece.fallback]))
     const extra = [...have.keys()]
       // La gente con modelo propio (vecinos.js) no va en un pedestal: se la ve en su mapa. Los
-      // otros cuerpos del heroe tampoco: se ven al elegirlo.
+      // otros cuerpos del heroe tampoco: se ven al elegirlo. Los enemigos, en el campo.
       .filter((file) => /\.glb$/i.test(file) && !listed.has(file) && !PERSON.test(file))
-      .filter((file) => !file.startsWith('heroe-'))
+      .filter((file) => !/^(?:heroe|foe)-/.test(file))
       .sort()
       .map((file) => ({
         key: file.replace(/\.glb$/i, ''),

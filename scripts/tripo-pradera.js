@@ -93,9 +93,12 @@ import {
   chargeLine,
   chargeAt,
   barLayout,
+  blowStart,
   clipRoles,
   figureAction,
+  FOE_BODIES,
   figureCap,
+  foeClips,
   fallLines
 } from './combate.js'
 import { SWING } from './vecinos.js'
@@ -1735,6 +1738,9 @@ const FOE_MODELS = {
   barbarian_chief: () => walker(barbarian('barbarian_chief'), 2.6, 1.2, 'red')
 }
 
+// Un doble quieto y liviano de cada uno de los FOE_BODIES (scripts/personajes/ligeros.mjs).
+const FOE_DOUBLES = 'foes-ligeros.glb'
+
 // Un monstruo que todavia no tiene figura: una gota violeta con ojos.
 function unknownModel() {
   const body = new Kit()
@@ -1755,7 +1761,12 @@ function unknownModel() {
 // Cada tipo se arma una vez y queda para toda la pagina.
 const models = new Map()
 function modelOf(kind) {
-  if (!models.has(kind)) models.set(kind, (FOE_MODELS[kind] || unknownModel)())
+  if (!models.has(kind)) {
+    const model = (FOE_MODELS[kind] || unknownModel)()
+    const body = FOE_BODIES[kind]
+    if (body && !model.glb) model.glb = { file: `foe-${kind}.glb`, unit: true, ...body }
+    models.set(kind, model)
+  }
   return models.get(kind)
 }
 
@@ -2099,9 +2110,12 @@ const TAG_HIDE = 2.5
 // sitio tiene el GLB. Cada monstruo es una copia propia (ctx.rig, que clona con
 // SkeletonUtils: la geometria y las texturas son las del GLB en cache, los
 // huesos son suyos) con su AnimationMixer: idle cuando espera, walk cuando
-// camina y el ataque cuando pega (tripo-combate.mjs clipRoles). Sin clips (un
-// modelo sin esqueleto) flota un poco. Mientras carga, si el GLB no esta o si
-// ya hay demasiadas (figureCap), va el doble de siempre en su InstancedMesh.
+// camina y el ataque cuando pega (tripo-combate.mjs clipRoles). Los del reino
+// (FOE_BODIES) ademas se ponen en guardia, alternan sus golpes, acusan los que
+// reciben y caen con su clip (foeClips). Sin clips (un modelo sin esqueleto)
+// flota un poco. Mientras carga, si el GLB no esta o si ya hay demasiadas
+// (figureCap), va su doble en un InstancedMesh: la misma figura, quieta y liviana
+// (FOE_DOUBLES) o, si el sitio no la trae, el modelo armado de arriba.
 
 // La medida de cada GLB, sacada de la primera copia: todas son iguales.
 const FIGURE_FIT = new Map()
@@ -2120,7 +2134,7 @@ function makeFigure(loaded, spec) {
   turn.add(loaded.object)
   const size = new THREE.Group()
   size.add(turn)
-  let fit = FIGURE_FIT.get(spec.file)
+  let fit = spec.unit ? { s: spec.height, x: 0, y: 0, z: 0 } : FIGURE_FIT.get(spec.file)
   if (!fit) {
     size.updateMatrixWorld(true)
     const box = new THREE.Box3().setFromObject(size)
@@ -2138,10 +2152,17 @@ function makeFigure(loaded, spec) {
   object.add(size)
   // La caja de una malla con huesos es la de su pose de reposo: se decide aca,
   // con la esfera del monstruo, si se dibuja.
+  const skins = []
   loaded.object.traverse((child) => {
     if (!child.isMesh) return
-    child.castShadow = true
+    child.castShadow = !child.material.transparent
     child.frustumCulled = false
+    // El destello al recibir un golpe es de este monstruo y no de todos los de su tipo.
+    if (spec.unit) {
+      const material = child.material.clone()
+      child.material = material
+      skins.push({ material, tone: material.color.clone() })
+    }
   })
   const clips = loaded.clips || []
   const figure = {
@@ -2153,7 +2174,9 @@ function makeFigure(loaded, spec) {
     idleSpeed: 1,
     attackFor: 0.7,
     current: null,
-    act: null
+    act: null,
+    own: null,
+    skins
   }
   if (clips.length) {
     const roles = clipRoles(clips)
@@ -2168,8 +2191,44 @@ function makeFigure(loaded, spec) {
     figure.idleSpeed = roles.idleSpeed
     const strike = clips[roles.attack]
     if (strike) figure.attackFor = Math.max(0.45, Math.min(0.9, strike.duration || 0.7))
+    const runa = loaded.object.userData.runa || {}
+    const own = foeClips(clips, runa)
+    if (own) {
+      const once = (index) => {
+        const one = action(index)
+        if (!one) return null
+        one.setLoop(THREE.LoopOnce, 1)
+        one.clampWhenFinished = true
+        return one
+      }
+      figure.actions.guard = action(own.guard)
+      figure.actions.hit = once(own.hit)
+      figure.actions.fall = once(own.fall)
+      figure.own = {
+        blows: own.blows.map((blow) => ({ ...blow, action: once(blow.index) })),
+        // El que sigue, hasta cuando dura lo que hace y el ultimo golpe que acuso.
+        turn: 0,
+        until: -10,
+        hurt: -10,
+        // Lo que camina por segundo su clip, en metros. El que flota no pisa.
+        pace: runa.paso > 0.1 ? runa.paso * spec.height : 0
+      }
+    }
   }
   return figure
+}
+
+// Arranca un clip que se hace una vez, desde `from` segundos.
+function playOnce(figure, act, action, from = 0) {
+  figure.act = act
+  action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1)
+  action.time = from
+  if (figure.current !== action) {
+    action.fadeIn(0.09)
+    if (figure.current) figure.current.fadeOut(0.09)
+  }
+  action.play()
+  figure.current = action
 }
 
 // Pasa de un clip a otro con un fundido corto. Si dos cosas usan el mismo clip
@@ -2198,8 +2257,18 @@ const NPC_EARSHOT = 18
 const NPC_LOUD = 0.55
 // El arma corta el aire este rato antes de dar.
 const WHIFF_LEAD = 0.1
+// Un monstruo se lanza este rato antes de que caiga su golpe.
+const STRIKE_LANDS = 0.16
 // Los del companero, que pelea al lado del heroe, se oyen un poco mas.
 const MATE_LOUD = 0.65
+
+// Cuanto brilla un monstruo: el destello del golpe que recibe y el de caer.
+function glare(state, time) {
+  const flash = time - state.flash
+  if (flash >= 0 && flash < 0.14) return 2.6
+  const fell = time - state.dying
+  return state.dying >= 0 && fell >= 0 && fell < 0.2 ? 2 : 1
+}
 
 class Crowd {
   constructor(ctx, world, L) {
@@ -2235,14 +2304,44 @@ class Crowd {
     const memory = (globalThis.navigator && globalThis.navigator.deviceMemory) || 0
     this.figureCap = figureCap({ touch, memory })
     this.disposed = false
+    // Los dobles pintados por tipo; null mientras cargan.
+    this.doubles = new Map()
+    this.loadDoubles()
+  }
+
+  // Trae los dobles pintados. Hasta que llegan no va nada en su lugar: si no, se verian un
+  // momento los modelos armados.
+  loadDoubles() {
+    const { rig, has } = this.ctx
+    if (!rig || !has || !has(FOE_DOUBLES)) return
+    this.doubles = null
+    const done = (loaded) => {
+      const found = new Map()
+      if (loaded && loaded.object) {
+        loaded.object.updateMatrixWorld(true)
+        loaded.object.traverse((child) => {
+          if (child.isMesh && FOE_BODIES[child.name]) found.set(child.name, child)
+        })
+      }
+      this.doubles = found
+    }
+    Promise.resolve(rig(FOE_DOUBLES))
+      .then(done)
+      .catch(() => done(null))
+  }
+
+  // Si un monstruo se ve con su cuerpo propio, el de la figura o el del doble.
+  bodied(state) {
+    if (state.figure && state.figure.object) return true
+    return !this.doubles || this.doubles.has(state.kind)
   }
 
   count() {
     return this.foes.size
   }
 
-  // Para medir y probar: las figuras de Tripo puestas, lo que hacen y el reloj
-  // de su mezclador (crece mientras se anima).
+  // Para medir y probar: las figuras de Tripo puestas, lo que hacen, el reloj de su
+  // mezclador (crece mientras se anima) y por donde va su clip.
   figureInfo() {
     const list = []
     for (const state of this.foes.values()) {
@@ -2254,6 +2353,7 @@ class Crowd {
         act: figure.act,
         rigged: !!figure.mixer,
         time: figure.mixer ? Math.round(figure.mixer.time * 1000) / 1000 : null,
+        clip: figure.current ? Math.round(figure.current.time * 1000) / 1000 : null,
         visible: figure.object.visible
       })
     }
@@ -2325,6 +2425,7 @@ class Crowd {
       figure.mixer.uncacheRoot(figure.rigged)
     }
     this.group.remove(figure.object)
+    for (const { material } of figure.skins) material.dispose()
     // Los huesos son de esta copia; la geometria y las texturas, del GLB en cache.
     if (this.ctx.dropRig) this.ctx.dropRig(figure.rigged)
   }
@@ -2339,11 +2440,17 @@ class Crowd {
     else this.dropFigure(figure)
   }
 
-  // Lo que mide un monstruo de pies a cabeza: su figura de Tripo o el doble.
+  // Lo que mide un monstruo de pies a cabeza: su cuerpo propio o el modelo armado.
   tall(state, scale = state.model.scale) {
-    const figure = state.figure
-    if (figure && figure.object) return figure.height * (scale / state.model.scale)
+    const { glb } = state.model
+    if (glb && this.bodied(state)) return glb.height * (scale / state.model.scale)
     return state.model.height * scale
+  }
+
+  // A que altura del piso esta.
+  hover(state) {
+    const { glb, hover } = state.model
+    return glb && glb.hover !== undefined && this.bodied(state) ? glb.hover : hover
   }
 
   // Pone la figura de un monstruo en su pose y la anima si se ve. dt es el del
@@ -2367,6 +2474,15 @@ class Crowd {
       FIGURE_SPHERE.center.distanceTo(this.ctx.camera.position) < FIGURE_FAR
     object.visible = seen
     if (!figure.mixer || !seen) return
+    if (figure.own) {
+      this.playFoe(state, figure, time, moving)
+      figure.mixer.update(dt)
+      const bright = glare(state, time)
+      for (const { material, tone } of figure.skins) {
+        material.color.copy(tone).multiplyScalar(bright)
+      }
+      return
+    }
     const act = figureAction({
       time,
       lunge: state.lunge,
@@ -2378,6 +2494,51 @@ class Crowd {
     if (!act) return
     playFigure(figure, act)
     figure.mixer.update(dt)
+  }
+
+  // Lo que hace un monstruo de cuerpo propio: cae, pega para que el golpe llegue a su hora,
+  // acusa el que recibio o, si no, camina, espera en guardia o mira.
+  playFoe(state, figure, time, moving) {
+    const { own, actions } = figure
+    if (state.dying >= 0 && time >= state.dying) {
+      if (figure.act !== 'fall' && actions.fall) playOnce(figure, 'fall', actions.fall)
+      return
+    }
+    // Los que ya pasaron (estaba fuera de la vista) no se hacen.
+    while (state.blows.length && state.blows[0] < time - 0.1) state.blows.shift()
+    if (state.blows.length) {
+      const blow = own.blows[own.turn % own.blows.length]
+      const from = blowStart(time, state.blows[0], blow.lands)
+      if (from !== null) {
+        state.blows.shift()
+        own.turn++
+        own.until = time + blow.action.getClip().duration - from - 0.12
+        playOnce(figure, 'attack', blow.action, from)
+        return
+      }
+    }
+    if (time < own.until) return
+    if (actions.hit && state.recoil > own.hurt && time - state.recoil < 0.15) {
+      own.hurt = state.recoil
+      own.until = time + actions.hit.getClip().duration - 0.1
+      playOnce(figure, 'hit', actions.hit)
+      return
+    }
+    // El que ya perdio espera en guardia el golpe que lo voltea.
+    const fights = state.id === this.engaged || state.rival || state.dying >= 0
+    playFigure(figure, moving ? 'walk' : fights ? 'guard' : 'idle')
+    if (moving && own.pace) {
+      const speed = state.from.distanceTo(state.to) / state.moveDur
+      figure.current.setEffectiveTimeScale(Math.max(0.6, Math.min(2.2, speed / own.pace)))
+    }
+  }
+
+  // El doble pintado como una parte mas, del tamano que lo deja en su altura con la escala
+  // de siempre del tipo.
+  doublePart(kind, double) {
+    const size = FOE_BODIES[kind].height / modelOf(kind).scale
+    const fit = new THREE.Matrix4().makeScale(size, size, size).multiply(double.matrixWorld)
+    return { geometry: double.geometry, own: double.material, motion: 'body', fit }
   }
 
   // Las mallas de un tipo, con lugar para `need` monstruos (crecen de a dobles).
@@ -2393,16 +2554,18 @@ class Crowd {
         mesh.dispose()
       }
     }
-    const parts = model.parts.map((part) => {
+    const double = this.doubles.get(kind)
+    const parts = (double ? [this.doublePart(kind, double)] : model.parts).map((part) => {
       const mesh = new THREE.InstancedMesh(
         part.geometry,
-        materials[part.material || 'solid'],
+        part.own || materials[part.material || 'solid'],
         capacity
       )
       mesh.frustumCulled = false
       mesh.castShadow = part.motion !== 'wings'
       mesh.count = 0
       mesh.userData.motion = part.motion
+      mesh.userData.fit = part.fit || null
       mesh.userData.pivot = new THREE.Vector3(...(part.pivot || [0, 0, 0]))
       mesh.setColorAt(0, TINT.setRGB(1, 1, 1))
       this.group.add(mesh)
@@ -2451,6 +2614,8 @@ class Crowd {
       born: this.populated ? time : -10,
       flash: -10,
       lunge: -10,
+      // Cuando caen sus proximos golpes, para el que los anima.
+      blows: [],
       recoil: -10,
       dying: -1,
       gone: false,
@@ -2572,7 +2737,7 @@ class Crowd {
     shot.start = start
     shot.flight = flight
     shot.from.set(from.x, 1.35, from.z)
-    shot.to.set(state.pos.x, state.model.hover + this.tall(state) * 0.55, state.pos.z)
+    shot.to.set(state.pos.x, this.hover(state) + this.tall(state) * 0.55, state.pos.z)
     shot.mesh.position.copy(shot.from)
     shot.mesh.lookAt(shot.to)
   }
@@ -2722,7 +2887,7 @@ class Crowd {
     }
     let blobs = 0
     for (const [state, pose, slot] of poses) {
-      if (slot >= 0) {
+      if (slot >= 0 && this.doubles) {
         this.write(this.meshes(state.kind, counts.get(state.kind)), slot, pose, state, time)
       }
       // La sombra blanda, mas chica si vuela alto.
@@ -2751,8 +2916,11 @@ class Crowd {
   // lo que hacen sus partes (alas, brazos). null si ya termino de caer.
   pose(state, time, k, moving) {
     const t = time + state.phase
-    const style = state.model.style
-    const base = state.model.hover
+    // El de cuerpo propio ya se mueve con sus clips: entero solo se mueve el que flota.
+    const own = state.figure && state.figure.own
+    const floats = ['fly', 'float'].includes(state.model.style)
+    const style = own && !floats ? 'own' : state.model.style
+    const base = this.hover(state)
     let y = base
     let tilt = 0
     let roll = 0
@@ -2777,7 +2945,7 @@ class Crowd {
       const hop = moving ? Math.sin(k * Math.PI) : Math.max(0, Math.sin(t * 2.6)) * 0.25
       y += hop * 0.45
       squash = 1 + (moving ? -Math.cos(k * Math.PI * 2) * 0.12 : Math.sin(t * 5.2) * 0.06)
-    } else {
+    } else if (style !== 'own') {
       y += moving ? Math.abs(Math.sin(k * Math.PI * 2)) * 0.06 : 0
       roll = Math.sin(t * 1.3) * 0.03
       squash = 1 + Math.sin(t * 2) * 0.012
@@ -2787,7 +2955,7 @@ class Crowd {
     let reach = 0
     if (lunge >= 0 && lunge < 0.42) {
       const s = Math.sin((lunge / 0.42) * Math.PI)
-      reach = s * (style === 'stomp' ? 0.35 : 0.6)
+      reach = s * (style === 'stomp' || own ? 0.35 : 0.6)
       if (style === 'stomp') arms = -1.3 * s
       if (style === 'bounce') y += s * 0.3
     }
@@ -2813,7 +2981,8 @@ class Crowd {
       y,
       z: state.pos.z + state.offset.z + fz * (reach - back),
       yaw: state.yaw,
-      tilt: tilt - fall * 1.45,
+      // El que trae su caida no se tumba entero.
+      tilt: tilt - (own && state.figure.actions.fall ? 0 : fall * 1.45),
       roll,
       squash,
       wing,
@@ -2827,20 +2996,16 @@ class Crowd {
     Q4.setFromEuler(E3)
     const wide = pose.scale / Math.sqrt(pose.squash)
     BASE.compose(V3.set(pose.x, pose.y, pose.z), Q4, S3.set(wide, pose.scale * pose.squash, wide))
-    const flash = time - state.flash
-    const bright =
-      flash >= 0 && flash < 0.14 ? 2.6 : state.dying >= 0 && time - state.dying < 0.2 ? 2 : 1
-    TINT.setRGB(bright, bright, bright)
+    TINT.setScalar(glare(state, time))
     for (const mesh of entry.parts) {
-      const motion = mesh.userData.motion
-      const pivot = mesh.userData.pivot
+      const { motion, pivot, fit } = mesh.userData
       if (motion === 'wings' || (motion === 'arms' && pose.arms)) {
         LOCAL.makeTranslation(pivot.x, pivot.y, pivot.z)
         if (motion === 'wings') LOCAL.multiply(PART.makeScale(1, pose.wing, 1))
         else LOCAL.multiply(PART.makeRotationX(pose.arms))
         LOCAL.multiply(PART.makeTranslation(-pivot.x, -pivot.y, -pivot.z))
         mesh.setMatrixAt(slot, PART.multiplyMatrices(BASE, LOCAL))
-      } else mesh.setMatrixAt(slot, BASE)
+      } else mesh.setMatrixAt(slot, fit ? PART.multiplyMatrices(BASE, fit) : BASE)
       mesh.setColorAt(slot, TINT)
     }
   }
@@ -2855,7 +3020,18 @@ class Crowd {
 
   strike(id, time) {
     const state = this.foes.get(id)
-    if (state) state.lunge = time
+    if (!state) return
+    state.lunge = time
+    // El golpe que no se aviso con windUp, el de un aventurero, cae enseguida.
+    const own = state.figure && state.figure.own
+    const busy = own && state.figure.act === 'attack' && time < own.until
+    if (own && !busy && !state.blows.length) state.blows.push(time + STRIKE_LANDS)
+  }
+
+  // Un golpe suyo va a caer a la hora `at`: el que tiene su clip empieza antes.
+  windUp(id, at) {
+    const state = this.foes.get(id)
+    if (state && state.figure && state.figure.own) state.blows.push(at)
   }
 
   // El de la pelea se da vuelta hacia el companero del heroe hasta `until`.
@@ -2871,7 +3047,7 @@ class Crowd {
     return {
       x: state.pos.x + state.offset.x,
       z: state.pos.z + state.offset.z,
-      top: state.model.hover + this.tall(state),
+      top: this.hover(state) + this.tall(state),
       style: state.model.style,
       kind: state.kind,
       name: state.name
@@ -3452,6 +3628,7 @@ class Effects {
         }
       } else if (event.who === 'foe' && event.target === 'ally') {
         allyHp = Math.max(0, allyHp - event.amount)
+        this.crowd.windUp(before.id, at)
         this.queue.push(
           {
             at: Math.max(time, at - 0.42),
@@ -3460,7 +3637,7 @@ class Effects {
             until: at + 0.35,
             mate
           },
-          { at: Math.max(time, at - 0.16), kind: 'foe-swing', id: before.id, mate },
+          { at: Math.max(time, at - STRIKE_LANDS), kind: 'foe-swing', id: before.id, mate },
           {
             at,
             kind: 'ally-hit',
@@ -3477,7 +3654,12 @@ class Effects {
         at += 0.32
       } else if (event.who === 'foe') {
         hp = Math.max(0, hp - event.amount)
-        this.queue.push({ at: Math.max(time, at - 0.16), kind: 'foe-swing', id: before.id })
+        this.crowd.windUp(before.id, at)
+        this.queue.push({
+          at: Math.max(time, at - STRIKE_LANDS),
+          kind: 'foe-swing',
+          id: before.id
+        })
         this.queue.push({
           at,
           kind: 'hero-hit',

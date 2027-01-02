@@ -11,14 +11,13 @@ function tonoDe(r, g, b) {
   return [(turn * 60 + 360) % 360, range / top, top / 255]
 }
 
-// Los pixeles que usan los triangulos que entran en la caja, con dos de margen.
-function zonaDe({ p, uv, tri }, caja, width, height) {
-  const zone = new Uint8Array(width * height)
-  const [min, max] = caja
-  const mine = (i) => p[i].toArray().every((v, k) => v >= min[k] && v <= max[k])
+// Recorre los pixeles de los triangulos que `usa` acepta, con dos de margen: a `cada` le
+// llegan su lugar en la textura y su punto del cuerpo.
+function recorrer({ p, uv, tri }, width, height, usa, cada) {
   for (let t = 0; t < tri.length; t += 3) {
     const at = [tri[t], tri[t + 1], tri[t + 2]]
-    if (!at.every(mine)) continue
+    const body = at.map((i) => p[i].toArray())
+    if (!usa(body)) continue
     const [a, b, c] = at.map((i) => [uv[i * 2] * width, uv[i * 2 + 1] * height])
     const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
     if (!area) continue
@@ -27,20 +26,59 @@ function zonaDe({ p, uv, tri }, caja, width, height) {
       Math.min(size - 1, Math.ceil(Math.max(a[k], b[k], c[k])) + 2)
     ]
     const [[left, right], [top, bottom]] = [reach(0, width), reach(1, height)]
-    // Cuanto sale el punto de cada lado, en pixeles.
-    const side = (from, to, x, y) => {
-      const cross = (to[0] - from[0]) * (y - from[1]) - (to[1] - from[1]) * (x - from[0])
-      return (cross * Math.sign(area)) / Math.hypot(to[0] - from[0], to[1] - from[1])
-    }
+    // Cada punto contra cada lado: cuanto pesa el vertice de enfrente, de 0 a 1, y cuanto
+    // sale de ese lado, en pixeles.
+    const sides = [
+      [b, c],
+      [c, a],
+      [a, b]
+    ].map(([from, to]) => {
+      const long = Math.hypot(to[0] - from[0], to[1] - from[1])
+      return { from, to, px: Math.abs(area) / long }
+    })
     for (let y = top; y <= bottom; y++) {
       for (let x = left; x <= right; x++) {
-        const [px, py] = [x + 0.5, y + 0.5]
-        if (side(a, b, px, py) > -2 && side(b, c, px, py) > -2 && side(c, a, px, py) > -2) {
-          zone[y * width + x] = 1
-        }
+        const parts = sides.map(({ from, to }) => {
+          const cross =
+            (to[0] - from[0]) * (y + 0.5 - from[1]) - (to[1] - from[1]) * (x + 0.5 - from[0])
+          return cross / area
+        })
+        if (!parts.every((part, k) => part * sides[k].px > -2)) continue
+        cada(
+          y * width + x,
+          [0, 1, 2].map((n) => parts.reduce((sum, part, k) => sum + part * body[k][n], 0))
+        )
       }
     }
   }
+}
+
+const adentro =
+  ([min, max]) =>
+  (at) =>
+    at.every((v, k) => v >= min[k] && v <= max[k])
+
+// Los pixeles de una parte del cuerpo, o null si es todo. `dentro`: los triangulos que
+// entran enteros en la caja. `corte`: lo que cae en la caja, cortando por donde sea. `en` y
+// `radio`: lo que cae en esa bola.
+function zonaDe(malla, { dentro, corte, en, radio }, width, height) {
+  if (!dentro && !corte && !en) return null
+  const zone = new Uint8Array(width * height)
+  const cabe = dentro && adentro(dentro)
+  const test = corte
+    ? adentro(corte)
+    : en
+      ? (at) => Math.hypot(...at.map((v, k) => v - en[k])) < radio
+      : () => true
+  recorrer(
+    malla,
+    width,
+    height,
+    (body) => !cabe || body.every(cabe),
+    (i, at) => {
+      if (test(at)) zone[i] = 1
+    }
+  )
   return zone
 }
 
@@ -48,7 +86,7 @@ function zonaDe({ p, uv, tri }, caja, width, height) {
  * Pinta la textura del documento. Cada tinte es { tono: [desde, hasta], satura, brillo, a,
  * dentro }: los pixeles de ese tono, con al menos esa saturacion y ese brillo (o entre dos,
  * si es una lista), pasan al color `a` ('#rrggbb'), que es el de su brillo medio. Con
- * `dentro`, solo los de esa caja del cuerpo. `sombra` es cuanto queda de lo claro y lo oscuro
+ * `dentro`, `corte` o `en` (ver zonaDe), solo los de esa parte del cuerpo. `sombra` es cuanto queda de lo claro y lo oscuro
  * de antes (0: un color parejo, para borrar algo dibujado). Van en orden: uno ve lo que pinto el anterior.
  * Avisa si un tinte no encuentra que pintar.
  */
@@ -59,8 +97,9 @@ export async function pintar({ doc, malla, sharp }, tintes) {
     .raw()
     .toBuffer({ resolveWithObject: true })
   const { width, height } = info
-  for (const { tono, satura = 0.3, brillo = 0, a, dentro, sombra = 0.7 } of tintes) {
-    const zone = dentro && zonaDe(malla, dentro, width, height)
+  for (const tinte of tintes) {
+    const { tono, satura = 0.3, brillo = 0, a, sombra = 0.7 } = tinte
+    const zone = zonaDe(malla, tinte, width, height)
     const [dark, clear = 1] = [brillo].flat()
     const [pale, vivid = 1] = [satura].flat()
     const found = []
@@ -83,6 +122,56 @@ export async function pintar({ doc, malla, sharp }, tintes) {
       to.forEach((value, k) => (data[i * 3 + k] = Math.min(255, value * shade)))
     }
   }
+  await grabar(texture, sharp, data, width, height)
+}
+
+/**
+ * La textura de lo que da luz propia: negra, con los pixeles de cada `brilla` (como un tinte
+ * de pintar) del color `a`, mas vivos donde la original era mas clara. Se mira la textura
+ * como vino: va antes que pintar. Devuelve { imagen, apagar }: despues de pintar, apagar()
+ * deja oscuro lo de abajo, o la luz saldria mezclada con ese color.
+ */
+export async function encender({ doc, malla, sharp }, luces) {
+  const [texture] = doc.getRoot().listTextures()
+  const { data, info } = await sharp(texture.getImage())
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  const { width, height } = info
+  const out = Buffer.alloc(width * height * 3)
+  for (const luz of luces) {
+    const { tono, satura = 0.3, brillo = 0, a } = luz
+    const zone = zonaDe(malla, luz, width, height)
+    const to = [1, 3, 5].map((k) => parseInt(a.slice(k, k + 2), 16))
+    const [dark, clear = 1] = [brillo].flat()
+    const [pale, vivid = 1] = [satura].flat()
+    let all = 0
+    for (let i = 0; i < width * height; i++) {
+      if (zone && !zone[i]) continue
+      const [h, s, v] = tonoDe(data[i * 3], data[i * 3 + 1], data[i * 3 + 2])
+      if (h < tono[0] || h > tono[1] || s < pale || s > vivid || v < dark || v > clear) continue
+      to.forEach((value, k) => (out[i * 3 + k] = value * (0.55 + 0.45 * v)))
+      all++
+    }
+    if (all < 30) throw new Error('no hay nada que encender de ' + tono.join(' a '))
+  }
+  const imagen = await sharp(out, { raw: { width, height, channels: 3 } })
+    .blur(0.8)
+    .resize(LADO, LADO, { kernel: 'cubic' })
+    .png({ compressionLevel: 9 })
+    .toBuffer()
+  const apagar = async () => {
+    const base = await sharp(texture.getImage()).removeAlpha().raw().toBuffer()
+    for (let i = 0; i < base.length; i += 3) {
+      if (!out[i] && !out[i + 1] && !out[i + 2]) continue
+      for (let c = 0; c < 3; c++) base[i + c] = out[i + c] * 0.3
+    }
+    await grabar(texture, sharp, base, width, height)
+  }
+  return { imagen, apagar }
+}
+
+async function grabar(texture, sharp, data, width, height) {
   const image = await sharp(data, { raw: { width, height, channels: 3 } })
     .jpeg({ quality: 93, chromaSubsampling: '4:4:4' })
     .toBuffer()
@@ -129,14 +218,15 @@ export async function marcar({ doc, malla, sharp }, partes) {
     .toBuffer({ resolveWithObject: true })
   const { width, height } = info
   const out = Buffer.alloc(width * height * 3)
-  const usados = zonaDe(malla, [Array(3).fill(-Infinity), Array(3).fill(Infinity)], width, height)
+  const todo = [Array(3).fill(-Infinity), Array(3).fill(Infinity)]
+  const usados = zonaDe(malla, { dentro: todo }, width, height)
   // Cuanto entra `x` entre `a` y `b`, con el borde de ese ancho.
   const entre = (x, a, b, borde) => Math.max(0, Math.min(1, Math.min(x - a, b - x) / borde + 0.5))
   const brillos = {}
   PARTES.forEach((parte, canal) => {
     let [light, all] = [0, 0]
     for (const { tono, satura = 0.3, brillo = 0, dentro } of partes[parte] || []) {
-      const zone = dentro ? zonaDe(malla, dentro, width, height) : usados
+      const zone = zonaDe(malla, { dentro }, width, height) || usados
       const [dark, clear = 2] = [brillo].flat()
       const [pale, vivid = 2] = [satura].flat()
       const [from, to] = tono[0] <= tono[1] ? tono : [tono[0] - 360, tono[1]]

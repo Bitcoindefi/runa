@@ -578,6 +578,55 @@ test('combate: la figura con esqueleto ataca, camina, espera o queda quieta al c
   t.is(combate.figureAction({ ...now, dying: 11 }), 'idle', 'hasta que cae, sigue')
 })
 
+test('combate: un enemigo de cuerpo propio trae su guardia, sus golpes y su caida', (t) => {
+  const names = ['Idle', 'Walk', 'Guard', 'Attack', 'Attack_2', 'Hit', 'Fall']
+  const all = combate.foeClips(
+    names.map((name) => ({ name })),
+    { lands: [0.4, 0.5] }
+  )
+  t.alike(all, {
+    guard: 2,
+    blows: [
+      { index: 3, lands: 0.4 },
+      { index: 4, lands: 0.5 }
+    ],
+    hit: 5,
+    fall: 6
+  })
+  const one = combate.foeClips([{ name: 'Guard' }, { name: 'Attack' }], null)
+  t.alike(one.blows, [{ index: 1, lands: 0.3 }], 'con un solo golpe y sin su hora')
+  t.is(one.fall, -1, 'sin caida se tumba entero, como siempre')
+  t.is(combate.foeClips([{ name: 'idle' }, { name: 'slash' }]), null, 'los otros, con clipRoles')
+  t.is(combate.foeClips(null), null)
+})
+
+test('combate: el golpe de un enemigo arranca para caer a su hora', (t) => {
+  t.is(combate.blowStart(10, 11, 0.4), null, 'todavia falta')
+  t.is(combate.blowStart(10, 10.5, 0.5), 0, 'justo: se ve entero')
+  t.ok(Math.abs(combate.blowStart(10, 10.25, 0.4) - 0.15) < 1e-9, 'tarde: empieza adelantado')
+  const late = combate.blowStart(10, 9.95, 0.4)
+  t.ok(Math.abs(late - (0.4 - combate.BLOW_LEAST)) < 1e-9, 'ya cayo: se ve igual el final')
+  t.is(combate.blowStart(10, 10, 0.05), 0, 'nunca antes del principio')
+})
+
+test('combate: todos los enemigos del reino tienen cuerpo propio', async (t) => {
+  const { foes } = require('../lib/content.js')
+  const { ENEMIGOS } = await import('../scripts/personajes/enemigos.mjs')
+  const { STYLES } = await import('../scripts/tripo-golpes.mjs')
+  for (const [kind, { height, hover = 0 }] of Object.entries(combate.FOE_BODIES)) {
+    t.ok(foes[kind], kind + ' es un monstruo del juego')
+    t.ok(height >= 1 && height <= 3 && hover >= 0 && hover < 1, kind + ' mide como un monstruo')
+  }
+  for (const [kind, { original, tripo, estilo }] of Object.entries(ENEMIGOS)) {
+    t.ok(combate.FOE_BODIES[kind], kind + ' tiene su altura')
+    t.ok(
+      /^runa-e-[a-z]+$/.test(original) && /^[0-9a-f-]{36}$/.test(tripo),
+      kind + ' dice de donde sale'
+    )
+    t.ok(STYLES[estilo], kind + ' pelea con un estilo que existe')
+  }
+})
+
 test('combate: el tope de figuras con esqueleto es mas bajo en un telefono', (t) => {
   const desk = combate.figureCap({ touch: false, memory: 8 })
   const phone = combate.figureCap({ touch: true, memory: 4 })

@@ -106,6 +106,28 @@ Teo, Mara, Gael, Nora, Vera and Elian (`pj-teo.glb`, `pj-mara.glb`, `pj-gael.glb
 `pj-nora.glb`, `pj-vera.glb`, `pj-elian.glb`) are not Tripo models: they are adapted from
 OpenGame Game Character Database.
 
+## Foes of the kingdom
+
+The foes of the meadow, the crypt and the barbarian camps ([docs/enemigos.md](../enemigos.md))
+come from the same account and go through the same preparation. Our own pass also recolors
+them to match their portraits and adds the glow of their eyes.
+
+| File                        | Who               | Studio export      | Tripo model                            |
+| --------------------------- | ----------------- | ------------------ | -------------------------------------- |
+| `foe-skeleton.glb`          | Skeleton          | `runa-e-esqueleto` | `eac2496d-3655-40bc-969e-1a4bdb81c340` |
+| `foe-skeleton_archer.glb`   | Skeleton archer   | `runa-e-arquero`   | `927104ed-7b11-49b8-a960-42ecaa3d362f` |
+| `foe-skeleton_knight.glb`   | Skeleton knight   | `runa-e-caballero` | `8045d3db-cd12-4254-afc0-7025f6202bdd` |
+| `foe-skeleton_elite.glb`    | Elite skeleton    | `runa-e-elite`     | `cf3805da-6665-45d5-8020-153afc0f10f1` |
+| `foe-skeleton_king.glb`     | Skeleton king     | `runa-e-rey`       | `6faa797b-6828-4b8e-83e4-547474bc82fa` |
+| `foe-golem.glb`             | Golem             | `runa-e-golem`     | `e31a508c-4c94-4f3f-bf77-d4c1d67467d5` |
+| `foe-espectro.glb`          | Specter           | `runa-e-espectro`  | `a8e7658f-4686-417a-ac29-476585636971` |
+| `foe-barbarian_raider.glb`  | Barbarian raider  | `runa-e-saqueador` | `023f12b9-8cfd-4e26-8c15-1e967337ecb7` |
+| `foe-barbarian_thrower.glb` | Barbarian thrower | `runa-e-lanzador`  | `3f38748f-466a-4911-b201-6464dc9903b9` |
+| `foe-barbarian_chief.glb`   | Barbarian chief   | `runa-e-caudillo`  | `2a7d3342-f956-4875-957c-b7fe010f81c3` |
+
+The mosquito and the slime are not Tripo models: `scripts/personajes/bichos.py` builds and
+paints them in Blender.
+
 ## What we use
 
 - **Tripo API v3, text to model**, model `P1-20260311`, with texture and PBR, through `scripts/tripo-generate.js` (existing, unchanged).
