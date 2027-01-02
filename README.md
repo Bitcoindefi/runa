@@ -17,8 +17,8 @@ English and Spanish.
 ## Awards
 
 - 🏆 **Best Game** at Tripothon São Paulo, Tripo's hackathon (October 2026).
-- 🏆 **Awarded at Aleph Hackathon 2026**, where RUNA began as a terminal game
-  ([announcement](https://lnkd.in/p/dcNJqtAk)).
+- 🏆 **Winner in the General track** at Aleph Hackathon 2026, where RUNA began as a terminal
+  game ([announcement](https://lnkd.in/p/dcNJqtAk)).
 
 ## What you can do
 

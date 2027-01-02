@@ -17,8 +17,8 @@ el teléfono, en español y en inglés.
 ## Premios
 
 - 🏆 **Mejor juego** en la Tripothon de São Paulo, el hackathon de Tripo (octubre de 2026).
-- 🏆 **Premiado en la Aleph Hackathon 2026**, donde RUNA nació como juego de terminal
-  ([anuncio](https://lnkd.in/p/dcNJqtAk)).
+- 🏆 **Ganador del track general** en la Aleph Hackathon 2026, donde RUNA nació como juego de
+  terminal ([anuncio](https://lnkd.in/p/dcNJqtAk)).
 
 ## Qué podés hacer
 
