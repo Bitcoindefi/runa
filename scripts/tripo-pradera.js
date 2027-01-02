@@ -655,7 +655,8 @@ const BONE = 0xe8e2cc
 // De que es lo que su color no dice solo (pintura.js materialDe).
 esDe('liso', IRON, BONE, 0xd8b050, 0xf2c94a, 0xe7b84a)
 esDe('ladrillo', ...[LOOK.runa, LOOK.nox].flatMap((look) => [look.stone, look.dark]))
-esDe('paja', 0x9a8250, LOOK.runa.roof, LOOK.nox.roof)
+esDe('teja', 0x3f5a36, LOOK.runa.roof, LOOK.nox.roof)
+esDe('paja', 0x9a8250)
 esDe('cuero', 0xa88a60, 0x8a6a48)
 
 // Una muralla de reino a lo largo del borde del mapa (oeste para RUNA, este
@@ -686,12 +687,11 @@ function kingdomWall(kit, flames, layout, side) {
   ]) {
     for (let z = a; z < b; z += 4) {
       const end = Math.min(b, z + 4)
-      const tone = new THREE.Color(look.stone).offsetHSL(
-        0,
-        0,
-        (hash(Math.round(z), 7) - 0.5) * 0.06
-      )
-      kit.box(thick, tall, end - z, cx, tall / 2, (z + end) / 2, tone.getHex())
+      const tone = new THREE.Color(look.stone)
+        .offsetHSL(0, 0, (hash(Math.round(z), 7) - 0.5) * 0.06)
+        .getHex()
+      esDe('ladrillo', tone)
+      kit.box(thick, tall, end - z, cx, tall / 2, (z + end) / 2, tone)
       for (let m = z + 0.4; m < end - 0.3; m += 1.3) {
         kit.box(0.5, 0.7, 0.7, face + out * 0.25, tall + 0.35, m + 0.35, look.dark)
       }
@@ -843,7 +843,9 @@ function rangerCabin(kit, flames, layout) {
   const span = Math.hypot(rise, d / 2) + 0.45
   for (const side of [-1, 1]) {
     kit.box(w + 0.9, 0.16, span, cx, wall + rise / 2 + 0.08, cz + side * (d / 4 + 0.08), 0x3f5a36, {
-      rx: side * slope
+      rx: side * slope,
+      // Las tejuelas solapan hacia abajo de los dos lados.
+      ry: side > 0 ? Math.PI : 0
     })
   }
   kit.box(w + 0.95, 0.14, 0.22, cx, wall + rise + 0.1, cz, 0x2f4428)

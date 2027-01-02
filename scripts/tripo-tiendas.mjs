@@ -33,8 +33,8 @@ export const ROOM = {
 
 // Cada tienda con su clima. `wall` y `floor` son colores; `stone` dice si la
 // pared es de piedra (la herreria) o de madera y revoque; `light` la luz de las
-// lamparas y `glow` la del fuego (la fragua o el caldero). `props` son modelos
-// libres de assets/cc0 que ya usan la cripta y los campamentos.
+// lamparas y `glow` la del fuego (la fragua o el caldero). `props` son
+// los objetos pintados de objetos.js, los de la cripta y los campamentos.
 const THEMES = {
   weapons: {
     wall: 0x5a4636,
@@ -46,11 +46,11 @@ const THEMES = {
     hearth: 'forge',
     fog: 0x120c08,
     props: [
-      { file: 'kaykit-dungeon/barrel_large.gltf.glb', at: [-3.5, 0, 1.6], size: 1.05, yaw: 0.3 },
-      { file: 'kaykit-dungeon/crates_stacked.gltf.glb', at: [3.5, 0, 0.6], size: 1.2, yaw: -0.4 },
-      { file: 'kaykit-dungeon/torch_mounted.gltf.glb', at: [-2.2, 2.2, -3.1], size: 0.7 },
-      { file: 'kaykit-dungeon/torch_mounted.gltf.glb', at: [3.6, 2.2, -3.1], size: 0.7 },
-      { file: 'kaykit-dungeon/banner_red.gltf.glb', at: [0.7, 3.0, -3.12], size: 1.0 }
+      { name: 'barriles', at: [-3.3, 0, 1.7], s: 0.55, ry: 0.5 },
+      { name: 'cajones', at: [3.4, 0, 0.7], s: 0.6, ry: -1.3 },
+      { name: 'antorcha', at: [-2.2, 2.1, -3.2], s: 0.8 },
+      { name: 'antorcha', at: [3.6, 2.1, -3.2], s: 0.8 },
+      { name: 'estandarte', at: [0.7, 2.05, -3.36], s: 0.4 }
     ]
   },
   armor: {
@@ -63,16 +63,11 @@ const THEMES = {
     hearth: 'brazier',
     fog: 0x100c0a,
     props: [
-      { file: 'kaykit-dungeon/chest.glb', at: [-3.4, 0, 1.6], size: 0.95, yaw: 0.6 },
-      {
-        file: 'kaykit-dungeon/barrel_small_stack.gltf.glb',
-        at: [3.5, 0, 0.5],
-        size: 1.0,
-        yaw: -0.3
-      },
-      { file: 'kaykit-dungeon/banner_shield_white.gltf.glb', at: [-0.6, 3.0, -3.12], size: 1.0 },
-      { file: 'kaykit-dungeon/banner_shield_white.gltf.glb', at: [2.0, 3.0, -3.12], size: 1.0 },
-      { file: 'kaykit-dungeon/candle_triple.gltf.glb', at: [-2.6, 1.04, 0.45], size: 0.32 }
+      { name: 'cofre', at: [-3.3, 0, 1.7], s: 0.6, ry: 0.9 },
+      { name: 'barriles', at: [3.4, 0, 0.6], s: 0.5, ry: -1.3 },
+      { name: 'estandarte', at: [-0.6, 2.05, -3.36], s: 0.4 },
+      { name: 'estandarte', at: [2.0, 2.05, -3.36], s: 0.4 },
+      { name: 'velas', at: [-2.6, 1.04, 0.45], s: 0.32 }
     ]
   },
   potions: {
@@ -85,11 +80,12 @@ const THEMES = {
     hearth: 'cauldron',
     fog: 0x0a100a,
     props: [
-      { file: 'kaykit-dungeon/keg_decorated.gltf.glb', at: [-3.5, 0, 1.6], size: 1.0, yaw: 0.4 },
-      { file: 'kaykit-dungeon/barrel_small.gltf.glb', at: [3.5, 0, 0.6], size: 0.8 },
-      { file: 'kaykit-dungeon/candle_lit.gltf.glb', at: [-2.6, 1.04, 0.45], size: 0.28 },
-      { file: 'kaykit-dungeon/candle_triple.gltf.glb', at: [-2.6, 1.04, -1.4], size: 0.3 },
-      { file: 'kaykit-dungeon/banner_patternA_blue.gltf.glb', at: [0.7, 3.0, -3.12], size: 1.0 }
+      { name: 'barriles', at: [-3.3, 0, 1.7], s: 0.55, ry: 0.5 },
+      { name: 'vasija', at: [3.5, 0, 0.3], s: 1.1 },
+      { name: 'saco', at: [3.4, 0, 1.0], s: 0.9, ry: 0.4 },
+      { name: 'velas', at: [-2.6, 1.04, 0.45], s: 0.28 },
+      { name: 'velas', at: [-2.6, 1.04, -1.4], s: 0.32, ry: 2 },
+      { name: 'estandarte', at: [0.7, 2.05, -3.36], s: 0.4 }
     ]
   }
 }
@@ -109,6 +105,8 @@ export function themeOf(shopId, mapId) {
   const theme = { ...base, props: base.props.map((prop) => ({ ...prop })) }
   if (mapId === 'nox') {
     Object.assign(theme, NOX)
+    // El estandarte lleva la corona de RUNA.
+    theme.props = theme.props.filter((prop) => prop.name !== 'estandarte')
     if (shopId === 'weapons') theme.glow = 0x9a6aff
   }
   return theme
